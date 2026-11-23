@@ -1,0 +1,855 @@
+import { create } from 'zustand';
+import type { ProjectActivityItem, ProjectCategory, ProjectRecord } from '@/types/project';
+import type { AircraftDesignState, AircraftGeometryParams } from '@/types/aircraft';
+import { animationRuntime } from '@/three/animationRuntime';
+import {
+  DEFAULT_JET_ENGINE_PARAMS,
+  type EngineCoverMode,
+  type EngineFocusIsolation,
+  type EngineSectionId,
+  type JetEngineDesignParams,
+} from '@/modules/jet-engine/parametricEngine';
+import type { EngineeringMaterial } from '@/types/material';
+import type { LibraryComponent } from '@/types/component';
+import type { CalculationHistoryEntry } from '@/types/engineering';
+import type { SimulationResult } from '@/types/simulation';
+import { DEFAULT_MATERIALS } from '@/core/materials/database';
+import { DEFAULT_LIBRARY_COMPONENTS } from '@/core/components/library';
+import {
+  craftlabRepository,
+  DEFAULT_PREFERENCES,
+  loadPreferences,
+  savePreferences,
+  type UserPreferences,
+} from '@/core/project/project-persistence';
+import {
+  createBlankProject,
+  createDefaultF22AircraftState,
+  createExampleF22Project,
+} from '@/core/project/project-manager/defaults';
+import { applyParametricUpdate } from '@/modules/aircraft/geometry/parametricAircraft';
+
+const SESSION_ENGINE_KEY = 'craftlab.jetEngineParams.v1';
+const SESSION_UI_KEY = 'craftlab.sessionUi.v1';
+
+interface SavedSessionUi {
+  activeRoute?: AppRoute;
+  activeProjectId?: string | null;
+  modelSource?: ModelSourceId;
+}
+
+function loadSavedJetEngineParams(): JetEngineDesignParams {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return { ...DEFAULT_JET_ENGINE_PARAMS };
+    const raw = window.localStorage.getItem(SESSION_ENGINE_KEY);
+    if (!raw) return { ...DEFAULT_JET_ENGINE_PARAMS };
+    const parsed = JSON.parse(raw) as Partial<JetEngineDesignParams>;
+    return { ...DEFAULT_JET_ENGINE_PARAMS, ...parsed };
+  } catch {
+    return { ...DEFAULT_JET_ENGINE_PARAMS };
+  }
+}
+
+function saveJetEngineParams(params: JetEngineDesignParams): void {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.setItem(SESSION_ENGINE_KEY, JSON.stringify(params));
+    }
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function loadSavedSessionUi(): SavedSessionUi {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return {};
+    const raw = window.localStorage.getItem(SESSION_UI_KEY);
+    if (!raw) return {};
+    return JSON.parse(raw) as SavedSessionUi;
+  } catch {
+    return {};
+  }
+}
+
+function saveSessionUi(patch: SavedSessionUi): void {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return;
+    const prev = loadSavedSessionUi();
+    window.localStorage.setItem(SESSION_UI_KEY, JSON.stringify({ ...prev, ...patch }));
+  } catch {
+    // ignore
+  }
+}
+
+export type AppRoute =
+  | 'dashboard'
+  | 'projects'
+  | 'design'
+  | 'calculator'
+  | 'scientific_library'
+  | 'components'
+  | 'simulation'
+  | 'materials'
+  | 'documentation'
+  | 'settings';
+
+export type CameraPreset =
+  | 'isometric'
+  | 'front'
+  | 'rear'
+  | 'top'
+  | 'bottom'
+  | 'left'
+  | 'right'
+  | 'reset';
+
+export type VisualizationMode =
+  | 'solid'
+  | 'wireframe'
+  | 'transparent'
+  | 'xray'
+  | 'exploded'
+  | 'isolate'
+  | 'section'
+  | 'measure';
+
+export type DesignSubTab =
+  | 'geometry'
+  | 'weight_balance'
+  | 'propulsion'
+  | 'fuel'
+  | 'electrical'
+  | 'structures';
+
+export type ModelSourceId = 'real_f22' | 'parametric_cad' | 'f110_turbofan' | 'simple_microjet';
+export type EngineSystemFocus = 'all' | 'rotating' | 'fuel' | 'electrical' | 'casings';
+export type RepoCadOverlay = 'none' | 'kj66_cutaway' | 'kj66_full' | 'fuel_chamber';
+export type AircraftResetSection =
+  | 'all'
+  | 'wing_fuselage'
+  | 'tail_intake'
+  | 'aero'
+  | 'symmetry'
+  | 'weight_balance'
+  | 'propulsion'
+  | 'fuel'
+  | 'electrical'
+  | 'structures';
+
+interface ViewportState {
+  cameraProjection: 'perspective' | 'orthographic';
+  cameraPreset: CameraPreset;
+  cameraRequestNonce: number;
+  visualizationMode: VisualizationMode;
+  showGrid: boolean;
+  showAxes: boolean;
+  showCenterline: boolean;
+  showBoundingBoxes: boolean;
+  showLabels: boolean;
+  showCGMarker: boolean;
+  sectionClipPercent: number;
+  selectedPartId: string | null;
+  modelSource: ModelSourceId;
+  assemblyProgress: number;
+  assemblyPlaying: boolean;
+  assemblyDirection: 'disassemble' | 'assemble';
+  assemblyLoop: boolean;
+  assemblySpeed: number;
+  engineRunning: boolean;
+  engineThrottlePct: number;
+  windEnabled: boolean;
+  gearDeployed: boolean;
+  engineCutaway: boolean;
+  engineSystemFocus: EngineSystemFocus;
+  engineCoverMode: EngineCoverMode;
+  engineSectionFocus: EngineSectionId;
+  engineFocusIsolation: EngineFocusIsolation;
+  repoCadOverlay: RepoCadOverlay;
+}
+
+interface AppStoreState {
+  initialized: boolean;
+  loading: boolean;
+  error: string | null;
+  activeRoute: AppRoute;
+  mobileToolsOpen: boolean;
+  designSubTab: DesignSubTab;
+
+  preferences: UserPreferences;
+  projects: ProjectRecord[];
+  activeProjectId: string | null;
+  activity: ProjectActivityItem[];
+  materials: EngineeringMaterial[];
+  components: LibraryComponent[];
+  calcHistory: CalculationHistoryEntry[];
+  simulations: SimulationResult[];
+  viewport: ViewportState;
+  jetEngineParams: JetEngineDesignParams;
+
+  initialize: () => Promise<void>;
+  setRoute: (route: AppRoute) => void;
+  setMobileToolsOpen: (open: boolean) => void;
+  setDesignSubTab: (tab: DesignSubTab) => void;
+  updatePreferences: (patch: Partial<UserPreferences>) => void;
+  resetPreferences: () => void;
+
+  // Project actions
+  selectProject: (id: string) => void;
+  createProject: (name: string, category: ProjectCategory, description: string) => Promise<ProjectRecord>;
+  loadExampleProject: () => Promise<ProjectRecord>;
+  renameProject: (id: string, newName: string) => Promise<void>;
+  duplicateProject: (id: string) => Promise<void>;
+  toggleArchiveProject: (id: string) => Promise<void>;
+  deleteProject: (id: string) => Promise<void>;
+  saveProjectVersion: (id: string, label: string, notes: string) => Promise<void>;
+
+  // Aircraft engineering state actions
+  updateActiveAircraft: (updater: (current: AircraftDesignState) => AircraftDesignState) => void;
+  updateGeometryParam: (key: keyof AircraftGeometryParams, value: number | boolean | string) => void;
+  resetAircraftSection: (section: AircraftResetSection) => void;
+
+  // Parametric Jet Engine designer actions
+  updateJetEngineParam: <K extends keyof JetEngineDesignParams>(
+    key: K,
+    value: JetEngineDesignParams[K]
+  ) => void;
+  applyJetEnginePreset: (params: JetEngineDesignParams) => void;
+  resetJetEngineParams: (group?: 'all' | 'dimensions' | 'compressor' | 'turbine' | 'cycle' | 'fuel' | 'shaft_cover') => void;
+
+  // Viewport actions
+  setViewport: (patch: Partial<ViewportState>) => void;
+  triggerCameraPreset: (preset: CameraPreset) => void;
+  startDisassembly: () => void;
+  startAssembly: () => void;
+  stopAssembly: () => void;
+  toggleAssemblyPlay: () => void;
+  setAssemblyProgress: (p: number) => void;
+  toggleEngine: () => void;
+  toggleWind: () => void;
+
+  // Materials & Components & History & Simulations
+  addCustomMaterial: (mat: EngineeringMaterial) => Promise<void>;
+  deleteCustomMaterial: (id: string) => Promise<void>;
+  addComponent: (comp: LibraryComponent) => Promise<void>;
+  updateComponent: (comp: LibraryComponent) => Promise<void>;
+  deleteComponent: (id: string) => Promise<void>;
+  recordCalculation: (entry: CalculationHistoryEntry) => Promise<void>;
+  addSimulationResult: (res: SimulationResult) => void;
+  resetAllLocalData: () => Promise<void>;
+}
+
+const initialSessionUi = loadSavedSessionUi();
+
+export const useAppStore = create<AppStoreState>((set, get) => ({
+  initialized: false,
+  loading: true,
+  error: null,
+  activeRoute: initialSessionUi.activeRoute ?? 'dashboard',
+  mobileToolsOpen: false,
+  designSubTab: 'geometry',
+
+  preferences: loadPreferences(),
+  projects: [],
+  activeProjectId: null,
+  activity: [],
+  materials: DEFAULT_MATERIALS,
+  components: DEFAULT_LIBRARY_COMPONENTS,
+  calcHistory: [],
+  simulations: [],
+  viewport: {
+    cameraProjection: 'perspective',
+    cameraPreset: 'isometric',
+    cameraRequestNonce: 0,
+    visualizationMode: 'solid',
+    showGrid: true,
+    showAxes: true,
+    showCenterline: true,
+    showBoundingBoxes: false,
+    showLabels: false,
+    showCGMarker: true,
+    sectionClipPercent: 50,
+    selectedPartId: null,
+    modelSource: initialSessionUi.modelSource ?? 'real_f22',
+    assemblyProgress: 0,
+    assemblyPlaying: false,
+    assemblyDirection: 'disassemble',
+    assemblyLoop: false,
+    assemblySpeed: 1,
+    engineRunning: false,
+    engineThrottlePct: 65,
+    windEnabled: false,
+    gearDeployed: true,
+    engineCutaway: true,
+    engineSystemFocus: 'all',
+    engineCoverMode: 'no_cover',
+    engineSectionFocus: 'all',
+    engineFocusIsolation: 'isolate_only',
+    repoCadOverlay: 'none',
+  },
+  jetEngineParams: loadSavedJetEngineParams(),
+
+  initialize: async () => {
+    set({ loading: true, error: null });
+    try {
+      const prefs = loadPreferences();
+      const [storedProjects, storedActivity, customMats, customComps, calcHistory] =
+        await Promise.all([
+          craftlabRepository.listProjects(),
+          craftlabRepository.listActivity(),
+          craftlabRepository.listCustomMaterials(),
+          craftlabRepository.listCustomComponents(),
+          craftlabRepository.listCalcHistory(),
+        ]);
+
+      let projects = storedProjects;
+      // Provide a clearly labeled Example Project on first run if database is empty
+      if (projects.length === 0) {
+        const example = createExampleF22Project();
+        await craftlabRepository.saveProject(example);
+        projects = [example];
+      }
+
+      const savedUi = loadSavedSessionUi();
+      const restoredProject = savedUi.activeProjectId
+        ? projects.find((p) => p.id === savedUi.activeProjectId)
+        : undefined;
+      const activeProject =
+        restoredProject ?? projects.find((p) => !p.archived) ?? projects[0] ?? null;
+
+      set({
+        initialized: true,
+        loading: false,
+        preferences: prefs,
+        projects,
+        activeProjectId: activeProject?.id ?? null,
+        activity: storedActivity,
+        materials: [...DEFAULT_MATERIALS, ...customMats],
+        components: [...DEFAULT_LIBRARY_COMPONENTS, ...customComps],
+        calcHistory,
+        viewport: {
+          ...get().viewport,
+          showGrid: prefs.showGridByDefault,
+          showAxes: prefs.showAxesByDefault,
+          showCenterline: prefs.showCenterlineByDefault,
+        },
+      });
+    } catch (err) {
+      set({
+        initialized: true,
+        loading: false,
+        error: err instanceof Error ? err.message : 'Failed to initialize local IndexedDB workspace.',
+      });
+    }
+  },
+
+  setRoute: (route) => {
+    saveSessionUi({ activeRoute: route });
+    set({ activeRoute: route, mobileToolsOpen: false });
+  },
+  setMobileToolsOpen: (open) => set({ mobileToolsOpen: open }),
+  setDesignSubTab: (tab) => set({ designSubTab: tab }),
+
+  updatePreferences: (patch) => {
+    const next = { ...get().preferences, ...patch };
+    savePreferences(next);
+    set({ preferences: next });
+  },
+
+  resetPreferences: () => {
+    const next = { ...DEFAULT_PREFERENCES };
+    savePreferences(next);
+    set((s) => ({
+      preferences: next,
+      viewport: {
+        ...s.viewport,
+        showGrid: next.showGridByDefault,
+        showAxes: next.showAxesByDefault,
+        showCenterline: next.showCenterlineByDefault,
+      },
+    }));
+  },
+
+  selectProject: (id) => {
+    saveSessionUi({ activeProjectId: id });
+    set({ activeProjectId: id });
+  },
+
+  createProject: async (name, category, description) => {
+    const proj = createBlankProject(name, category, description);
+    await craftlabRepository.saveProject(proj);
+    const act: ProjectActivityItem = {
+      id: `act_${Date.now()}`,
+      projectId: proj.id,
+      projectName: proj.name,
+      action: `Created project (${category})`,
+      timestamp: proj.createdAt,
+    };
+    await craftlabRepository.appendActivity(act);
+    set((s) => ({
+      projects: [proj, ...s.projects],
+      activeProjectId: proj.id,
+      activity: [act, ...s.activity].slice(0, 30),
+    }));
+    return proj;
+  },
+
+  loadExampleProject: async () => {
+    const existing = get().projects.find((p) => p.id === 'example_f22_twin_rc_jet');
+    if (existing) {
+      set({ activeProjectId: existing.id });
+      return existing;
+    }
+    const example = createExampleF22Project();
+    await craftlabRepository.saveProject(example);
+    const act: ProjectActivityItem = {
+      id: `act_${Date.now()}`,
+      projectId: example.id,
+      projectName: example.name,
+      action: 'Loaded reference F-22 example project',
+      timestamp: example.createdAt,
+    };
+    await craftlabRepository.appendActivity(act);
+    set((s) => ({
+      projects: [example, ...s.projects],
+      activeProjectId: example.id,
+      activity: [act, ...s.activity].slice(0, 30),
+    }));
+    return example;
+  },
+
+  renameProject: async (id, newName) => {
+    const trimmed = newName.trim();
+    if (!trimmed) return;
+    const target = get().projects.find((p) => p.id === id);
+    if (!target) return;
+    const updated: ProjectRecord = { ...target, name: trimmed, updatedAt: new Date().toISOString() };
+    await craftlabRepository.saveProject(updated);
+    const act: ProjectActivityItem = {
+      id: `act_${Date.now()}`,
+      projectId: id,
+      projectName: trimmed,
+      action: `Renamed project from "${target.name}"`,
+      timestamp: updated.updatedAt,
+    };
+    await craftlabRepository.appendActivity(act);
+    set((s) => ({
+      projects: s.projects.map((p) => (p.id === id ? updated : p)),
+      activity: [act, ...s.activity].slice(0, 30),
+    }));
+  },
+
+  duplicateProject: async (id) => {
+    const src = get().projects.find((p) => p.id === id);
+    if (!src) return;
+    const now = new Date().toISOString();
+    const copy: ProjectRecord = {
+      ...structuredClone(src),
+      id: `proj_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      name: `${src.name} (Copy)`,
+      isExample: false,
+      archived: false,
+      createdAt: now,
+      updatedAt: now,
+    };
+    await craftlabRepository.saveProject(copy);
+    const act: ProjectActivityItem = {
+      id: `act_${Date.now()}`,
+      projectId: copy.id,
+      projectName: copy.name,
+      action: `Duplicated from "${src.name}"`,
+      timestamp: now,
+    };
+    await craftlabRepository.appendActivity(act);
+    set((s) => ({
+      projects: [copy, ...s.projects],
+      activeProjectId: copy.id,
+      activity: [act, ...s.activity].slice(0, 30),
+    }));
+  },
+
+  toggleArchiveProject: async (id) => {
+    const target = get().projects.find((p) => p.id === id);
+    if (!target) return;
+    const updated: ProjectRecord = {
+      ...target,
+      archived: !target.archived,
+      updatedAt: new Date().toISOString(),
+    };
+    await craftlabRepository.saveProject(updated);
+    set((s) => ({
+      projects: s.projects.map((p) => (p.id === id ? updated : p)),
+    }));
+  },
+
+  deleteProject: async (id) => {
+    await craftlabRepository.deleteProject(id);
+    set((s) => {
+      const remaining = s.projects.filter((p) => p.id !== id);
+      const nextActive =
+        s.activeProjectId === id ? remaining.find((p) => !p.archived)?.id ?? remaining[0]?.id ?? null : s.activeProjectId;
+      return { projects: remaining, activeProjectId: nextActive };
+    });
+  },
+
+  saveProjectVersion: async (id, label, notes) => {
+    const target = get().projects.find((p) => p.id === id);
+    if (!target) return;
+    const now = new Date().toISOString();
+    const snap = {
+      id: `ver_${Date.now()}`,
+      label: label.trim() || `Snapshot ${target.versions.length + 1}`,
+      createdAt: now,
+      notes: notes.trim() || 'Manual engineering snapshot.',
+      aircraftData: target.aircraftData ? structuredClone(target.aircraftData) : undefined,
+    };
+    const updated: ProjectRecord = {
+      ...target,
+      updatedAt: now,
+      versions: [snap, ...target.versions],
+    };
+    await craftlabRepository.saveProject(updated);
+    const act: ProjectActivityItem = {
+      id: `act_${Date.now()}`,
+      projectId: id,
+      projectName: target.name,
+      action: `Saved version "${snap.label}"`,
+      timestamp: now,
+    };
+    await craftlabRepository.appendActivity(act);
+    set((s) => ({
+      projects: s.projects.map((p) => (p.id === id ? updated : p)),
+      activity: [act, ...s.activity].slice(0, 30),
+    }));
+  },
+
+  updateActiveAircraft: (updater) => {
+    const { activeProjectId, projects } = get();
+    const target = projects.find((p) => p.id === activeProjectId);
+    if (!target || !target.aircraftData) return;
+    const nextAircraft = updater(target.aircraftData);
+    const updated: ProjectRecord = {
+      ...target,
+      aircraftData: nextAircraft,
+      updatedAt: new Date().toISOString(),
+    };
+    set((s) => ({
+      projects: s.projects.map((p) => (p.id === updated.id ? updated : p)),
+    }));
+    void craftlabRepository.saveProject(updated);
+  },
+
+  updateGeometryParam: (key, value) => {
+    get().updateActiveAircraft((curr) => ({
+      ...curr,
+      geometry: applyParametricUpdate(curr.geometry, key, value),
+    }));
+  },
+
+  resetAircraftSection: (section) => {
+    const base = createDefaultF22AircraftState();
+    get().updateActiveAircraft((curr) => {
+      if (section === 'all') return base;
+      if (section === 'wing_fuselage') {
+        return {
+          ...curr,
+          geometry: {
+            ...curr.geometry,
+            wingspanMm: base.geometry.wingspanMm,
+            overallLengthMm: base.geometry.overallLengthMm,
+            fuselageWidthMm: base.geometry.fuselageWidthMm,
+            fuselageHeightMm: base.geometry.fuselageHeightMm,
+            wingRootChordMm: base.geometry.wingRootChordMm,
+            wingTipChordMm: base.geometry.wingTipChordMm,
+            wingSweepDeg: base.geometry.wingSweepDeg,
+            wingDihedralDeg: base.geometry.wingDihedralDeg,
+            wingThicknessRatio: base.geometry.wingThicknessRatio,
+            wingXPositionMm: base.geometry.wingXPositionMm,
+          },
+        };
+      }
+      if (section === 'tail_intake') {
+        return {
+          ...curr,
+          geometry: {
+            ...curr.geometry,
+            hStabSpanMm: base.geometry.hStabSpanMm,
+            hStabRootChordMm: base.geometry.hStabRootChordMm,
+            hStabTipChordMm: base.geometry.hStabTipChordMm,
+            hStabSweepDeg: base.geometry.hStabSweepDeg,
+            vStabHeightMm: base.geometry.vStabHeightMm,
+            vStabRootChordMm: base.geometry.vStabRootChordMm,
+            vStabTipChordMm: base.geometry.vStabTipChordMm,
+            vStabCantDeg: base.geometry.vStabCantDeg,
+            noseLengthMm: base.geometry.noseLengthMm,
+            canopyLengthMm: base.geometry.canopyLengthMm,
+            canopyHeightMm: base.geometry.canopyHeightMm,
+            intakeWidthMm: base.geometry.intakeWidthMm,
+            intakeHeightMm: base.geometry.intakeHeightMm,
+            intakeLengthMm: base.geometry.intakeLengthMm,
+            engineSpacingMm: base.geometry.engineSpacingMm,
+            nozzleLengthMm: base.geometry.nozzleLengthMm,
+          },
+        };
+      }
+      if (section === 'symmetry') {
+        return {
+          ...curr,
+          geometry: {
+            ...curr.geometry,
+            editMode: base.geometry.editMode,
+            symmetryLocked: base.geometry.symmetryLocked,
+            rightWingSpanOffsetMm: 0,
+            rightWingDihedralOffsetDeg: 0,
+          },
+        };
+      }
+      if (section === 'aero') {
+        return { ...curr, aeroTestConditions: base.aeroTestConditions };
+      }
+      if (section === 'weight_balance') {
+        return {
+          ...curr,
+          massItems: base.massItems,
+          cgReferenceRegionMm: base.cgReferenceRegionMm,
+        };
+      }
+      if (section === 'propulsion') {
+        return {
+          ...curr,
+          propulsion: base.propulsion,
+          comparisonPropulsion: base.comparisonPropulsion,
+        };
+      }
+      if (section === 'fuel') {
+        return { ...curr, fuelTanks: base.fuelTanks };
+      }
+      if (section === 'electrical') {
+        return {
+          ...curr,
+          electricalComponents: base.electricalComponents,
+          electricalConnections: base.electricalConnections,
+        };
+      }
+      return { ...curr, structuralLoadCase: base.structuralLoadCase };
+    });
+  },
+
+  setViewport: (patch) =>
+    set((s) => {
+      const next = { ...s.viewport, ...patch };
+      if (patch.engineCoverMode !== undefined) {
+        next.engineCutaway = patch.engineCoverMode !== 'full_cover';
+      } else if (patch.engineCutaway !== undefined) {
+        next.engineCoverMode = patch.engineCutaway ? 'no_cover' : 'full_cover';
+      }
+      if (patch.modelSource !== undefined) {
+        saveSessionUi({ modelSource: patch.modelSource });
+      }
+      return { viewport: next };
+    }),
+
+  updateJetEngineParam: (key, value) =>
+    set((s) => {
+      const next = { ...s.jetEngineParams, [key]: value };
+      saveJetEngineParams(next);
+      return { jetEngineParams: next };
+    }),
+
+  applyJetEnginePreset: (presetParams) =>
+    set(() => {
+      const next = { ...presetParams };
+      saveJetEngineParams(next);
+      return { jetEngineParams: next };
+    }),
+
+  resetJetEngineParams: (group = 'all') =>
+    set((s) => {
+      const d = DEFAULT_JET_ENGINE_PARAMS;
+      const cur = s.jetEngineParams;
+      let next: JetEngineDesignParams;
+      if (group === 'all') {
+        next = { ...d };
+      } else if (group === 'dimensions') {
+        next = {
+          ...cur,
+          outerDiameterMm: d.outerDiameterMm,
+          engineLengthMm: d.engineLengthMm,
+          compressorDiameterMm: d.compressorDiameterMm,
+          hubTipRatio: d.hubTipRatio,
+          nozzleExitDiameterMm: d.nozzleExitDiameterMm,
+          coverThicknessMm: d.coverThicknessMm,
+          intakeLengthMm: d.intakeLengthMm,
+          tipClearanceMm: d.tipClearanceMm,
+        };
+      } else if (group === 'compressor') {
+        next = {
+          ...cur,
+          compressorBladeCount: d.compressorBladeCount,
+          compressorStages: d.compressorStages,
+          diffuserVaneCount: d.diffuserVaneCount,
+          bladeChordMm: d.bladeChordMm,
+          bladeThicknessMm: d.bladeThicknessMm,
+          bladePitchDeg: d.bladePitchDeg,
+        };
+      } else if (group === 'turbine') {
+        next = {
+          ...cur,
+          turbineNgvCount: d.turbineNgvCount,
+          turbineBladeCount: d.turbineBladeCount,
+          turbineStages: d.turbineStages,
+          turbineDiameterMm: d.turbineDiameterMm,
+        };
+      } else if (group === 'shaft_cover') {
+        next = {
+          ...cur,
+          shaftDiameterMm: d.shaftDiameterMm,
+          bearingSpanMm: d.bearingSpanMm,
+          coverThicknessMm: d.coverThicknessMm,
+          tipClearanceMm: d.tipClearanceMm,
+        };
+      } else if (group === 'fuel') {
+        next = {
+          ...cur,
+          accessoryMode: d.accessoryMode,
+          fuelInjectorCount: d.fuelInjectorCount,
+          fuelLineDiameterMm: d.fuelLineDiameterMm,
+        };
+      } else {
+        next = {
+          ...cur,
+          designRpm: d.designRpm,
+          turbineInletTempK: d.turbineInletTempK,
+        };
+      }
+      saveJetEngineParams(next);
+      return { jetEngineParams: next };
+    }),
+
+  triggerCameraPreset: (preset) =>
+    set((s) => ({
+      viewport: {
+        ...s.viewport,
+        cameraPreset: preset,
+        cameraRequestNonce: s.viewport.cameraRequestNonce + 1,
+      },
+    })),
+
+  startDisassembly: () => {
+    if (animationRuntime.assemblyProgress > 0.65) animationRuntime.assemblyProgress = 0;
+    set((s) => ({
+      viewport: {
+        ...s.viewport,
+        assemblyDirection: 'disassemble',
+        assemblyPlaying: true,
+        assemblyProgress: animationRuntime.assemblyProgress,
+      },
+    }));
+  },
+
+  startAssembly: () => {
+    if (animationRuntime.assemblyProgress < 0.35) animationRuntime.assemblyProgress = 1;
+    set((s) => ({
+      viewport: {
+        ...s.viewport,
+        assemblyDirection: 'assemble',
+        assemblyPlaying: true,
+        assemblyProgress: animationRuntime.assemblyProgress,
+      },
+    }));
+  },
+
+  stopAssembly: () =>
+    set((s) => ({
+      viewport: {
+        ...s.viewport,
+        assemblyPlaying: false,
+        assemblyProgress: animationRuntime.assemblyProgress,
+      },
+    })),
+
+  toggleAssemblyPlay: () => {
+    const v = get().viewport;
+    if (v.assemblyPlaying) {
+      get().stopAssembly();
+    } else if (v.assemblyDirection === 'assemble') {
+      get().startAssembly();
+    } else {
+      get().startDisassembly();
+    }
+  },
+
+  setAssemblyProgress: (p) => {
+    const clamped = Math.min(1, Math.max(0, p));
+    animationRuntime.assemblyProgress = clamped;
+    set((s) => ({
+      viewport: { ...s.viewport, assemblyProgress: clamped, assemblyPlaying: false },
+    }));
+  },
+
+  toggleEngine: () =>
+    set((s) => ({ viewport: { ...s.viewport, engineRunning: !s.viewport.engineRunning } })),
+
+  toggleWind: () =>
+    set((s) => ({ viewport: { ...s.viewport, windEnabled: !s.viewport.windEnabled } })),
+
+  addCustomMaterial: async (mat) => {
+    await craftlabRepository.saveCustomMaterial(mat);
+    set((s) => ({ materials: [...s.materials, mat] }));
+  },
+
+  deleteCustomMaterial: async (id) => {
+    await craftlabRepository.deleteCustomMaterial(id);
+    set((s) => ({ materials: s.materials.filter((m) => m.id !== id) }));
+  },
+
+  addComponent: async (comp) => {
+    await craftlabRepository.saveCustomComponent(comp);
+    set((s) => ({ components: [comp, ...s.components] }));
+  },
+
+  updateComponent: async (comp) => {
+    if (comp.isCustom) {
+      await craftlabRepository.saveCustomComponent(comp);
+    }
+    set((s) => ({
+      components: s.components.map((c) => (c.id === comp.id ? comp : c)),
+    }));
+  },
+
+  deleteComponent: async (id) => {
+    await craftlabRepository.deleteCustomComponent(id);
+    set((s) => ({ components: s.components.filter((c) => c.id !== id) }));
+  },
+
+  recordCalculation: async (entry) => {
+    await craftlabRepository.appendCalcHistory(entry);
+    set((s) => ({ calcHistory: [entry, ...s.calcHistory].slice(0, 50) }));
+  },
+
+  addSimulationResult: (res) =>
+    set((s) => ({ simulations: [res, ...s.simulations].slice(0, 20) })),
+
+  resetAllLocalData: async () => {
+    await craftlabRepository.clearAllData();
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        window.localStorage.removeItem(SESSION_ENGINE_KEY);
+        window.localStorage.removeItem(SESSION_UI_KEY);
+      }
+    } catch {
+      // ignore
+    }
+    const example = createExampleF22Project();
+    await craftlabRepository.saveProject(example);
+    set({
+      projects: [example],
+      activeProjectId: example.id,
+      activity: [],
+      materials: DEFAULT_MATERIALS,
+      components: DEFAULT_LIBRARY_COMPONENTS,
+      calcHistory: [],
+      simulations: [],
+      jetEngineParams: { ...DEFAULT_JET_ENGINE_PARAMS },
+    });
+  },
+}));

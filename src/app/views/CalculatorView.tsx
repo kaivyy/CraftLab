@@ -1,0 +1,550 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { Download, Play, Save, Search } from 'lucide-react';
+import {
+  SCIENTIFIC_DOMAIN_LABELS,
+  type ScientificDomain,
+} from '@/types/engineering';
+import {
+  evaluateFormula,
+  evaluateSafeExpression,
+  FORMULA_CATALOG,
+  searchFormulas,
+} from '@/core/engineering/formula-engine';
+import { convertUnit, formatEngineeringNumber, getUnitsForDimension, toSI } from '@/core/engineering/unit-system';
+import { evaluateFormulaInputHealth } from '@/core/engineering/validation/designHealth';
+import { useAppStore } from '@/stores/useAppStore';
+import {
+  AlertBanner,
+  EmptyState,
+  FitStatusBadge,
+  Panel,
+  ProvenanceTag,
+  ResetButton,
+} from '@/components/ui/CadPrimitives';
+
+export function CalculatorView() {
+  const { calcHistory, recordCalculation, preferences, activeProjectId } = useAppStore();
+  const [query, setQuery] = useState('');
+  const [domain, setDomain] = useState<ScientificDomain | 'all'>('all');
+  const [selectedId, setSelectedId] = useState<string>(FORMULA_CATALOG[0].id);
+
+  // Per-formula variable values & selected units
+  const [inputs, setInputs] = useState<Record<string, { value: number; unit: string }>>({});
+  const [outputUnit, setOutputUnit] = useState<string>('');
+  const [savedNotice, setSavedNotice] = useState<string>('');
+
+  // Safe Custom Calculation Sheet state (no eval/Function)
+  const [customExpr, setCustomExpr] = useState('0.5 * rho * v^2 * S * CL');
+  const [customVars, setCustomVars] = useState<Array<{ name: string; value: number }>>([
+    { name: 'rho', value: 1.225 },
+    { name: 'v', value: 45 },
+    { name: 'S', value: 0.52 },
+    { name: 'CL', value: 0.42 },
+  ]);
+
+  const filtered = useMemo(() => searchFormulas(query, domain), [query, domain]);
+  const formula = useMemo(
+    () => FORMULA_CATALOG.find((f) => f.id === selectedId) ?? FORMULA_CATALOG[0],
+    [selectedId]
+  );
+
+  useEffect(() => {
+    const initial: Record<string, { value: number; unit: string }> = {};
+    for (const v of formula.inputs) {
+      let unit = v.defaultUnit;
+      let val = v.defaultValue ?? 1;
+      if (v.dimension === 'length' && preferences.lengthDisplayUnit !== v.defaultUnit) {
+        unit = preferences.lengthDisplayUnit;
+        val = Number(convertUnit(val, v.defaultUnit, unit).toPrecision(6));
+      } else if (v.dimension === 'mass' && preferences.massDisplayUnit !== v.defaultUnit) {
+        unit = preferences.massDisplayUnit;
+        val = Number(convertUnit(val, v.defaultUnit, unit).toPrecision(6));
+      }
+      initial[v.key] = { value: val, unit };
+    }
+    setInputs(initial);
+    let outUnit = formula.output.defaultUnit;
+    if (formula.output.dimension === 'length') outUnit = preferences.lengthDisplayUnit;
+    else if (formula.output.dimension === 'mass') outUnit = preferences.massDisplayUnit;
+    setOutputUnit(outUnit);
+    setSavedNotice('');
+  }, [formula, preferences.lengthDisplayUnit, preferences.massDisplayUnit]);
+
+  const evalOutput = useMemo(() => {
+    if (Object.keys(inputs).length !== formula.inputs.length) return null;
+    try {
+      const res = evaluateFormula(formula.id, inputs, outputUnit || formula.output.defaultUnit, {
+        rule: preferences.roundingRule,
+        precision: preferences.precisionDigits,
+      });
+      return { ok: true as const, res };
+    } catch (err) {
+      return {
+        ok: false as const,
+        error: err instanceof Error ? err.message : 'Invalid calculation inputs.',
+      };
+    }
+  }, [formula, inputs, outputUnit, preferences]);
+
+  const customEval = useMemo(() => {
+    try {
+      const scope = Object.fromEntries(customVars.map((v) => [v.name.trim(), v.value]));
+      const val = evaluateSafeExpression(customExpr, scope);
+      return { ok: true as const, value: val };
+    } catch (err) {
+      return {
+        ok: false as const,
+        error: err instanceof Error ? err.message : 'Invalid expression.',
+      };
+    }
+  }, [customExpr, customVars]);
+
+  const handleSave = async () => {
+    if (!evalOutput?.ok) return;
+    await recordCalculation({
+      id: `calc_${Date.now()}`,
+      timestamp: new Date().toISOString(),
+      formulaId: formula.id,
+      formulaName: formula.name,
+      inputs,
+      resultValue: evalOutput.res.displayValue,
+      resultUnit: evalOutput.res.displayUnit,
+      provenance: evalOutput.res.provenance,
+      projectId: activeProjectId ?? undefined,
+    });
+    setSavedNotice('Calculation recorded to local history.');
+  };
+
+  const handleExportReport = () => {
+    if (!evalOutput?.ok) return;
+    const lines = [
+      `# CRAFTLAB Engineering Calculation Report`,
+      `Date: ${new Date().toISOString()}`,
+      `Formula: ${formula.name} (${formula.id})`,
+      `Equation: ${formula.expression}`,
+      `Provenance: ${formula.provenance}`,
+      `Reference: ${formula.reference}`,
+      ``,
+      `## Inputs`,
+      ...formula.inputs.map(
+        (v) => `- ${v.name} (${v.symbol}): ${inputs[v.key]?.value} ${inputs[v.key]?.unit}`
+      ),
+      ``,
+      `## Result`,
+      `- ${formula.output.name} (${formula.output.symbol}): ${evalOutput.res.formatted} ${evalOutput.res.displayUnit} (SI: ${evalOutput.res.valueSI} ${evalOutput.res.siUnit})`,
+      ``,
+      `## Assumptions`,
+      ...formula.assumptions.map((a) => `- ${a}`),
+    ];
+    const blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `craftlab-${formula.id}.md`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const resetFormulaInputs = () => {
+    const initial: Record<string, { value: number; unit: string }> = {};
+    for (const v of formula.inputs) {
+      initial[v.key] = { value: v.defaultValue ?? 1, unit: v.defaultUnit };
+    }
+    setInputs(initial);
+    setOutputUnit(formula.output.defaultUnit);
+    setSavedNotice('Inputs reset to scientific baseline values.');
+  };
+
+  const resetCustomSheet = () => {
+    setCustomExpr('0.5 * rho * v^2 * S * CL');
+    setCustomVars([
+      { name: 'rho', value: 1.225 },
+      { name: 'v', value: 45 },
+      { name: 'S', value: 0.52 },
+      { name: 'CL', value: 0.42 },
+    ]);
+  };
+
+  const outputUnits = getUnitsForDimension(formula.output.dimension);
+
+  return (
+    <div className="p-3 sm:p-4 lg:p-5 space-y-4 max-w-[1600px] w-full mx-auto">
+      <div className="border-b border-[#292929] pb-3">
+        <h1 className="text-lg sm:text-xl font-semibold text-[#F5F5F5]">
+          Global Engineering Calculator
+        </h1>
+        <p className="text-xs text-[#8A8A8A] mt-0.5">
+          Unit-aware scientific formula engine with SI dimensional analysis, explicit equations, assumptions, and restricted safe expression sheet.
+        </p>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        {/* Left: Formula Selector */}
+        <div className="lg:col-span-4 space-y-3">
+          <Panel title="Formula Catalog" subtitle={`${filtered.length} matching formulas`}>
+            <div className="space-y-2 mb-3">
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-[#8A8A8A] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+                <label htmlFor="calc-search" className="sr-only">
+                  Search engineering formulas
+                </label>
+                <input
+                  id="calc-search"
+                  type="search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Search formula, symbol, or domain..."
+                  className="w-full min-h-[36px] bg-[#080808] border border-[#292929] rounded-[2px] pl-8 pr-2.5 py-1.5 text-xs text-[#F5F5F5]"
+                />
+              </div>
+              <label htmlFor="calc-domain" className="sr-only">
+                Filter by scientific domain
+              </label>
+              <select
+                id="calc-domain"
+                value={domain}
+                onChange={(e) => setDomain(e.target.value as ScientificDomain | 'all')}
+                className="w-full min-h-[36px] bg-[#080808] border border-[#292929] rounded-[2px] px-2.5 text-xs text-[#F5F5F5]"
+              >
+                <option value="all">All Scientific Domains ({FORMULA_CATALOG.length})</option>
+                {(Object.keys(SCIENTIFIC_DOMAIN_LABELS) as ScientificDomain[]).map((d) => (
+                  <option key={d} value={d}>
+                    {SCIENTIFIC_DOMAIN_LABELS[d]}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <ul className="space-y-1 max-h-[420px] overflow-y-auto pr-1">
+              {filtered.map((f) => {
+                const active = f.id === formula.id;
+                return (
+                  <li key={f.id}>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedId(f.id)}
+                      className={`w-full text-left px-2.5 py-2 rounded-[2px] border text-xs transition-colors ${
+                        active
+                          ? 'bg-[#171717] border-[#00D9FF] text-[#F5F5F5]'
+                          : 'bg-[#0D0D0D] border-[#292929] text-[#D4D4D4] hover:border-[#3A3A3A]'
+                      }`}
+                    >
+                      <div className="font-medium truncate">{f.name}</div>
+                      <div className="font-mono-num text-[11px] text-[#00D9FF] mt-0.5 truncate">
+                        {f.expression}
+                      </div>
+                    </button>
+                  </li>
+                );
+              })}
+              {filtered.length === 0 && (
+                <li className="text-xs text-[#8A8A8A] py-4 text-center">No formulas match your filter.</li>
+              )}
+            </ul>
+          </Panel>
+        </div>
+
+        {/* Center/Right: Active Formula Workbench */}
+        <div className="lg:col-span-8 space-y-4">
+          <Panel
+            title={formula.name}
+            subtitle={`${SCIENTIFIC_DOMAIN_LABELS[formula.domain]} | Reference: ${formula.reference}`}
+            action={
+              <div className="flex items-center gap-1.5">
+                <ProvenanceTag provenance={formula.provenance} />
+                <ResetButton
+                  label="Reset"
+                  title="Reset formula inputs to default values"
+                  onClick={resetFormulaInputs}
+                />
+              </div>
+            }
+          >
+            {/* Equation Banner */}
+            <div className="bg-[#080808] border border-[#292929] rounded-[2px] px-3 py-2.5 mb-3">
+              <div className="text-[11px] text-[#8A8A8A] mb-1">Governing Equation</div>
+              <div className="font-mono-num text-base text-[#00D9FF] font-semibold">
+                {formula.expression}
+              </div>
+              <p className="text-xs text-[#D4D4D4] mt-1.5">{formula.description}</p>
+            </div>
+
+            {/* Variable Inputs with Unit Selectors & Live Validity Fit Badges */}
+            <div className="space-y-2.5">
+              {formula.inputs.map((v) => {
+                const availUnits = getUnitsForDimension(v.dimension);
+                const cur = inputs[v.key] ?? { value: v.defaultValue ?? 0, unit: v.defaultUnit };
+                let siVal = NaN;
+                try {
+                  siVal = toSI(cur.value, cur.unit, v.dimension);
+                } catch {
+                  siVal = NaN;
+                }
+                const varHealth = evaluateFormulaInputHealth(v, siVal);
+                return (
+                  <div
+                    key={v.key}
+                    className={`grid grid-cols-1 sm:grid-cols-12 gap-2 items-center bg-[#171717] border rounded-[2px] p-2.5 ${
+                      varHealth.status === 'critical'
+                        ? 'border-[#EF5350]/70'
+                        : varHealth.status === 'over' || varHealth.status === 'low'
+                          ? 'border-[#F2B84B]/60'
+                          : 'border-[#292929]'
+                    }`}
+                  >
+                    <div className="sm:col-span-6 min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <label htmlFor={`var-${v.key}`} className="text-xs font-medium text-[#F5F5F5]">
+                          <span className="font-mono-num text-[#00D9FF] mr-1.5">{v.symbol}</span>
+                          {v.name}
+                        </label>
+                        <FitStatusBadge status={varHealth.status} text={varHealth.badgeText} />
+                      </div>
+                      <span className="text-[11px] text-[#8A8A8A] block truncate">
+                        {varHealth.status === 'optimal' ? v.description : varHealth.reason}
+                      </span>
+                    </div>
+                    <div className="sm:col-span-3">
+                      <input
+                        id={`var-${v.key}`}
+                        type="number"
+                        step="any"
+                        value={cur.value}
+                        onChange={(e) => {
+                          const parsed = parseFloat(e.target.value);
+                          setInputs((prev) => ({
+                            ...prev,
+                            [v.key]: { ...cur, value: Number.isFinite(parsed) ? parsed : 0 },
+                          }));
+                        }}
+                        className="w-full min-h-[34px] bg-[#080808] border border-[#292929] rounded-[2px] px-2.5 py-1 font-mono-num text-xs text-right text-[#F5F5F5]"
+                      />
+                    </div>
+                    <div className="sm:col-span-3">
+                      <select
+                        aria-label={`Unit for ${v.name}`}
+                        value={cur.unit}
+                        onChange={(e) =>
+                          setInputs((prev) => ({
+                            ...prev,
+                            [v.key]: { ...cur, unit: e.target.value },
+                          }))
+                        }
+                        className="w-full min-h-[34px] bg-[#080808] border border-[#292929] rounded-[2px] px-2 py-1 font-mono-num text-xs text-[#F5F5F5]"
+                      >
+                        {availUnits.map((u) => (
+                          <option key={u.id} value={u.id}>
+                            {u.symbol} ({u.name})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Live Result Readout */}
+            <div className="mt-4 bg-[#0D0D0D] border border-[#00D9FF]/50 rounded-[2px] p-3">
+              {evalOutput?.ok ? (
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <div className="text-[11px] text-[#8A8A8A]">
+                      {formula.output.name} ({formula.output.symbol})
+                    </div>
+                    <div className="flex items-baseline gap-2 mt-0.5">
+                      <span className="font-mono-num text-2xl font-semibold text-[#00D9FF]">
+                        {evalOutput.res.formatted}
+                      </span>
+                      <select
+                        aria-label="Output display unit"
+                        value={outputUnit}
+                        onChange={(e) => setOutputUnit(e.target.value)}
+                        className="bg-[#171717] border border-[#292929] rounded-[2px] px-2 py-1 font-mono-num text-xs text-[#F5F5F5]"
+                      >
+                        {outputUnits.map((u) => (
+                          <option key={u.id} value={u.id}>
+                            {u.symbol}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="font-mono-num text-[11px] text-[#8A8A8A] mt-1">
+                      Internal SI value: {evalOutput.res.valueSI.toPrecision(6)} {evalOutput.res.siUnit}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void handleSave()}
+                      className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#00D9FF] text-[#080808] font-semibold text-xs rounded-[2px]"
+                    >
+                      <Save className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Save Result</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleExportReport}
+                      className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#171717] border border-[#292929] text-xs text-[#F5F5F5] rounded-[2px] hover:border-[#00D9FF]"
+                    >
+                      <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Export Report</span>
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <AlertBanner
+                  tone="error"
+                  title="Calculation Error"
+                  message={evalOutput?.error ?? 'Check input values.'}
+                />
+              )}
+
+              {evalOutput?.ok && evalOutput.res.warnings.length > 0 && (
+                <div className="mt-2.5 space-y-1.5">
+                  {evalOutput.res.warnings.map((w, i) => (
+                    <AlertBanner key={i} tone="warning" message={w} />
+                  ))}
+                </div>
+              )}
+
+              {savedNotice && (
+                <div className="mt-2 text-xs text-[#28C78A]" role="status">
+                  {savedNotice}
+                </div>
+              )}
+            </div>
+
+            {/* Validity & Assumptions */}
+            <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div className="bg-[#171717] border border-[#292929] rounded-[2px] p-2.5">
+                <div className="font-semibold text-[#F5F5F5] mb-1">Validity Conditions</div>
+                <ul className="list-disc list-inside space-y-0.5 text-[#D4D4D4]">
+                  {formula.validityConditions.map((c, i) => (
+                    <li key={i}>{c}</li>
+                  ))}
+                </ul>
+              </div>
+              <div className="bg-[#171717] border border-[#292929] rounded-[2px] p-2.5">
+                <div className="font-semibold text-[#F5F5F5] mb-1">Model Assumptions</div>
+                <ul className="list-disc list-inside space-y-0.5 text-[#D4D4D4]">
+                  {formula.assumptions.map((a, i) => (
+                    <li key={i}>{a}</li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          </Panel>
+
+          {/* Safe Custom Calculation Sheet */}
+          <Panel
+            title="Custom Calculation Sheet (Restricted Math Parser)"
+            subtitle="Evaluates pure scalar math expressions via sandboxed math.js without JavaScript code execution"
+            action={
+              <ResetButton
+                label="Reset Sheet"
+                title="Reset custom calculation sheet to default example"
+                onClick={resetCustomSheet}
+              />
+            }
+          >
+            <div className="space-y-3">
+              <div>
+                <label htmlFor="custom-expr" className="block text-xs text-[#D4D4D4] mb-1">
+                  Mathematical Expression
+                </label>
+                <input
+                  id="custom-expr"
+                  type="text"
+                  value={customExpr}
+                  onChange={(e) => setCustomExpr(e.target.value)}
+                  className="w-full bg-[#080808] border border-[#292929] rounded-[2px] px-3 py-2 font-mono-num text-xs text-[#00D9FF]"
+                />
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {customVars.map((cv, idx) => (
+                  <div key={idx} className="bg-[#171717] border border-[#292929] p-2 rounded-[2px]">
+                    <label htmlFor={`cvar-${idx}`} className="block font-mono-num text-[11px] text-[#8A8A8A] mb-1">
+                      {cv.name}
+                    </label>
+                    <input
+                      id={`cvar-${idx}`}
+                      type="number"
+                      step="any"
+                      value={cv.value}
+                      onChange={(e) => {
+                        const val = parseFloat(e.target.value);
+                        setCustomVars((prev) =>
+                          prev.map((item, i) =>
+                            i === idx ? { ...item, value: Number.isFinite(val) ? val : 0 } : item
+                          )
+                        );
+                      }}
+                      className="w-full bg-[#080808] border border-[#292929] rounded-[2px] px-2 py-1 font-mono-num text-xs text-[#F5F5F5]"
+                    />
+                  </div>
+                ))}
+              </div>
+              <div className="flex items-center justify-between bg-[#080808] border border-[#292929] rounded-[2px] px-3 py-2 text-xs">
+                <span className="inline-flex items-center gap-1.5 text-[#8A8A8A]">
+                  <Play className="w-3.5 h-3.5 text-[#00D9FF]" aria-hidden="true" />
+                  Evaluated Scalar Output:
+                </span>
+                {customEval.ok ? (
+                  <span className="font-mono-num text-sm font-semibold text-[#28C78A]">
+                    {formatEngineeringNumber(customEval.value, {
+                      rule: preferences.roundingRule,
+                      precision: preferences.precisionDigits,
+                    })}
+                  </span>
+                ) : (
+                  <span className="text-[#EF5350]">{customEval.error}</span>
+                )}
+              </div>
+            </div>
+          </Panel>
+
+          {/* Calculation History */}
+          <Panel title="Saved Calculation History" subtitle={`${calcHistory.length} recorded entries`}>
+            {calcHistory.length === 0 ? (
+              <EmptyState
+                title="No saved calculations yet"
+                description="Click 'Save Result' above to store unit-verified calculations in IndexedDB."
+              />
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead>
+                    <tr className="border-b border-[#292929] text-[#8A8A8A]">
+                      <th className="py-1.5 pr-2">Formula</th>
+                      <th className="py-1.5 px-2">Result</th>
+                      <th className="py-1.5 px-2">Provenance</th>
+                      <th className="py-1.5 pl-2">Time</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#292929]">
+                    {calcHistory.slice(0, 10).map((item) => (
+                      <tr key={item.id}>
+                        <td className="py-1.5 pr-2 text-[#F5F5F5]">{item.formulaName}</td>
+                        <td className="py-1.5 px-2 font-mono-num text-[#00D9FF]">
+                          {item.resultValue.toPrecision(5)} {item.resultUnit}
+                        </td>
+                        <td className="py-1.5 px-2">
+                          <ProvenanceTag provenance={item.provenance} compact />
+                        </td>
+                        <td className="py-1.5 pl-2 font-mono-num text-[11px] text-[#8A8A8A]">
+                          {new Date(item.timestamp).toLocaleTimeString()}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Panel>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,333 @@
+import { test, expect } from '@playwright/test';
+
+test.describe('CRAFTLAB Desktop, Tablet & Mobile Verification', () => {
+  test('Desktop navigation across all 10 sections, asset checks, and aircraft tabs with zero console errors', async ({ page }) => {
+    const consoleErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+    page.on('pageerror', (err) => consoleErrors.push(err.message));
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/');
+
+    await expect(page.getByRole('heading', { name: 'Engineering Workspace' })).toBeVisible();
+
+    // Verify no em dash in visible text
+    const bodyText = await page.locator('body').innerText();
+    expect(bodyText.includes('—')).toBe(false);
+
+    // Test Create Project Modal + Escape close
+    await page.getByRole('button', { name: 'New Engineering Project' }).click();
+    await expect(page.getByRole('dialog', { name: 'Create New Engineering Project' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    // Projects Registry
+    await page.getByRole('button', { name: 'Projects', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Projects Registry' })).toBeVisible();
+
+    // Verify F-22 3D & F110 Turbofan GLB assets serve cleanly with HTTP 200
+    const glbResp = await page.request.get('/models/f22-raptor.glb');
+    expect(glbResp.status()).toBe(200);
+    const f110Resp = await page.request.get('/models/f110-turbofan.glb');
+    expect(f110Resp.status()).toBe(200);
+    const f110PartsResp = await page.request.get('/models/f110-parts.json');
+    expect(f110PartsResp.status()).toBe(200);
+
+    // Design Studio aircraft engineering tabs
+    await page.getByRole('button', { name: 'Design Studio', exact: true }).click();
+    await expect(page.getByText('Live Parametric Measurements & Conceptual Aerodynamics')).toBeVisible();
+    await expect(page.getByText('All parameters aligned with scientific baseline')).toBeVisible();
+
+    await page.getByRole('tab', { name: 'Weight & Balance' }).click();
+    await expect(page.getByText('Total Takeoff Mass')).toBeVisible();
+    await page.getByRole('tab', { name: 'Propulsion' }).click();
+    await expect(page.getByText('Certified Commercial Subsystem Policy')).toBeVisible();
+    await page.getByRole('tab', { name: 'Fuel System' }).click();
+    await expect(page.getByText('Fuel Depletion CG Scenario Table')).toBeVisible();
+    await page.getByRole('tab', { name: 'Electrical' }).click();
+    await expect(page.getByText('Logical Bus Architecture Diagram')).toBeVisible();
+    await page.getByRole('tab', { name: 'Structures' }).click();
+    await expect(page.getByText('Analytical Beam Approximation (Not FEA)')).toBeVisible();
+
+    // Engineering Calculator + Save Result
+    await page.getByRole('button', { name: 'Engineering Calculator' }).click();
+    await expect(page.getByRole('heading', { name: 'Global Engineering Calculator' })).toBeVisible();
+    await page.getByRole('button', { name: 'Save Result' }).click();
+    await expect(page.getByText('Calculation recorded to local history.')).toBeVisible();
+
+    // Scientific Library
+    await page.getByRole('button', { name: 'Scientific Library' }).click();
+    await expect(page.getByRole('heading', { name: 'Scientific Reference Library' })).toBeVisible();
+
+    // Components Library
+    await page.getByRole('button', { name: 'Components Library' }).click();
+    await expect(page.getByRole('heading', { name: 'Reusable Components Library' })).toBeVisible();
+
+    // Simulation Center + run simulation
+    await page.getByRole('button', { name: 'Simulation Center' }).click();
+    await expect(page.getByRole('heading', { name: 'Simulation Center' })).toBeVisible();
+    await page.getByRole('button', { name: 'Run Selected Simulation' }).click();
+    await expect(page.getByText('Wingspan Parametric Sensitivity Sweep')).toBeVisible();
+
+    // Material Database
+    await page.getByRole('button', { name: 'Material Database' }).click();
+    await expect(page.getByRole('heading', { name: 'Engineering Material Database' })).toBeVisible();
+
+    // Documentation
+    await page.getByRole('button', { name: 'Documentation' }).click();
+    await expect(page.getByRole('heading', { name: 'CRAFTLAB Engineering Documentation' })).toBeVisible();
+
+    // Settings
+    await page.getByRole('button', { name: 'Settings' }).click();
+    await expect(page.getByRole('heading', { name: 'Platform Settings' })).toBeVisible();
+
+    // Horizontal overflow check on desktop
+    const overflowDesktop = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth
+    );
+    expect(overflowDesktop).toBe(false);
+
+    // Filter out benign Three.js WebGL context messages only if software GL unavailable
+    const realErrors = consoleErrors.filter(
+      (e) => !e.toLowerCase().includes('webgl') && !e.toLowerCase().includes('font')
+    );
+    expect(realErrors).toEqual([]);
+  });
+
+  test('Desktop 3D Studio F110 Jet Engine Bare-Engine Cover & Section Focus (A-G)', async ({ page }) => {
+    const consoleErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+    page.on('pageerror', (err) => consoleErrors.push(err.message));
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/');
+
+    await page.getByRole('button', { name: 'Design Studio', exact: true }).click();
+    await expect(page.getByText('Live Parametric Measurements & Conceptual Aerodynamics')).toBeVisible();
+
+    // Switch to F110 Jet Engine 3D (defaults to Tanpa Cover Bare Engine) & section focus
+    await page.getByRole('button', { name: 'F110 Jet', exact: true }).click();
+    await expect(page.getByText('F110-GE-129 Turbofan (MIT 3D)')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Tanpa Cover (Bare)' })).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('button', { name: 'B: Compressor' }).click();
+    await page.getByRole('button', { name: 'D: Turbine' }).click();
+    await page.getByRole('button', { name: 'Semua' }).click();
+
+    const realErrors = consoleErrors.filter(
+      (e) => !e.toLowerCase().includes('webgl') && !e.toLowerCase().includes('font')
+    );
+    expect(realErrors).toEqual([]);
+  });
+
+  test('Desktop 3D Studio Parametric Multi-Stage Micro-Jet, DIY Fuel Line & Recommendations', async ({ page }) => {
+    const consoleErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+    page.on('pageerror', (err) => consoleErrors.push(err.message));
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/');
+
+    await page.getByRole('button', { name: 'Design Studio', exact: true }).click();
+    await page.getByRole('button', { name: 'Micro-Jet', exact: true }).click();
+    await expect(page.getByText('Parametric Micro-Jet Core')).toBeVisible();
+    await expect(page.getByText('All turbomachinery parameters aligned with journal limits')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Fuel Saja (Default DIY)' })).toHaveAttribute('aria-pressed', 'true');
+    const stagesInput = page.getByLabel('Compressor Rotor Stages (Bagian Baling)', { exact: true });
+    await expect(stagesInput).toHaveValue('3');
+    await stagesInput.fill('4');
+    const injInput = page.getByLabel('Fuel Ring Injector Ports', { exact: true });
+    await injInput.fill('10');
+    const bladeInput = page.getByLabel('Compressor Rotor Blade Count', { exact: true });
+    await bladeInput.fill('10');
+    await expect(page.getByText('Saran Penyesuaian Parameter Terkait (Jurnal Ilmiah)')).toBeVisible();
+    await expect(page.getByText(/Naikkan Inlet Hub-to-Tip Ratio/).first()).toBeVisible();
+    await bladeInput.fill('6');
+    await expect(page.getByText('CRITICAL LOW').first()).toBeVisible();
+    await page.getByRole('button', { name: 'Reset All' }).click();
+    await expect(page.getByText('All turbomachinery parameters aligned with journal limits')).toBeVisible();
+
+    // Verify Cover Mode UI dropdown works cleanly (no native select / toast)
+    const coverBtn = page.getByRole('button', { name: 'Tanpa Cover (Bare)' });
+    await expect(coverBtn).toHaveAttribute('aria-pressed', 'true');
+    await coverBtn.click();
+    await page.getByRole('listbox', { name: 'Engine Cover Mode' }).getByRole('option', { name: 'Half Cutaway (180 deg)' }).click();
+    await expect(page.getByRole('button', { name: 'Half Cutaway (180 deg)' })).toBeVisible();
+    await page.getByRole('button', { name: 'Half Cutaway (180 deg)' }).click();
+    await page.getByRole('listbox', { name: 'Engine Cover Mode' }).getByRole('option', { name: 'Tanpa Cover (Bare)' }).click();
+    await expect(page.getByRole('button', { name: 'Tanpa Cover (Bare)' })).toHaveAttribute('aria-pressed', 'true');
+
+    // Verify 3D Component Quick-Select UI dropdown updates the inspector selected-part card (compressor, shaft/bearings, etc.)
+    const partPicker = page.getByRole('button', { name: /Komponen:/ });
+    await partPicker.click();
+    await page
+      .getByRole('listbox', { name: 'Pilih Komponen 3D' })
+      .getByRole('option', { name: 'Bagian B: Parametric Compressor Rotor(s)' })
+      .click();
+    await expect(page.getByText('Bagian B: Parametric Compressor Rotor(s)').first()).toBeVisible();
+
+    await page.getByRole('button', { name: /Komponen:/ }).click();
+    await page
+      .getByRole('listbox', { name: 'Pilih Komponen 3D' })
+      .getByRole('option', { name: 'Bagian E: Main Rotor Shaft & Bearings' })
+      .click();
+    await expect(page.getByText('Bagian E: Main Rotor Shaft & Bearings').first()).toBeVisible();
+
+    // Verify Ref CAD overlay dropdown (Aditya200247 KJ-66 STL)
+    await page.getByRole('button', { name: /^Ref CAD:/ }).click();
+    await page
+      .getByRole('listbox', { name: 'Referensi CAD Repo' })
+      .getByRole('option', { name: 'KJ-66 Cutaway (Aditya200247)' })
+      .click();
+    await expect(page.getByRole('button', { name: 'Ref CAD: KJ-66 Cutaway' })).toBeVisible();
+    await page.getByRole('button', { name: 'Ref CAD: KJ-66 Cutaway' }).click();
+    await page.getByRole('listbox', { name: 'Referensi CAD Repo' }).getByRole('option', { name: 'Off' }).click();
+
+    // Verify Visualization Mode & Engine Subsystem Focus custom UI dropdowns
+    await page.getByRole('button', { name: /^Mode:/ }).click();
+    await page.getByRole('listbox', { name: 'Visualization Mode' }).getByRole('option', { name: 'Wireframe' }).click();
+    await expect(page.getByRole('button', { name: 'Mode: Wireframe' })).toBeVisible();
+    await page.getByRole('button', { name: 'Mode: Wireframe' }).click();
+    await page.getByRole('listbox', { name: 'Visualization Mode' }).getByRole('option', { name: 'Solid' }).click();
+
+    await page.getByRole('button', { name: 'All Parts', exact: true }).click();
+    await page.getByRole('listbox', { name: 'Engine Subsystem Focus' }).getByRole('option', { name: 'Focus: Fuel System' }).click();
+    await expect(page.getByRole('button', { name: 'Fuel', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Fuel', exact: true }).click();
+    await page.getByRole('listbox', { name: 'Engine Subsystem Focus' }).getByRole('option', { name: 'System: All Parts' }).click();
+
+    // Verify Combustor 1D Screening, Standalone Presets, CAD/FEA Export & Knowledge Base tabs
+    await expect(page.getByText('Combustor 1D Screening & 7-Station Brayton')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'CadQuery STEP (.py)' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'CalculiX FEA (.inp)' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Spec & ISO (.json)' })).toBeVisible();
+
+    await page.getByRole('button', { name: /^Preset:/ }).click();
+    await page
+      .getByRole('listbox', { name: 'Standalone Scientific Preset' })
+      .getByRole('option', { name: 'KJ-66 Classic 1-Stage (GTBA)' })
+      .click();
+    await expect(stagesInput).toHaveValue('1');
+    await page.getByRole('button', { name: /^Preset:/ }).click();
+    await page
+      .getByRole('listbox', { name: 'Standalone Scientific Preset' })
+      .getByRole('option', { name: 'CRAFTLAB 3-Stage Hybrid (Default)' })
+      .click();
+    await expect(stagesInput).toHaveValue('3');
+
+    await page.getByRole('tab', { name: 'Bearings' }).click();
+    await expect(page.getByText('ISO 608 Hybrid Si3N4 (Angular Contact)')).toBeVisible();
+    await page.getByRole('tab', { name: 'ISO & Safety' }).click();
+    await expect(page.getByText('Test-Cell Physical Safety Gates')).toBeVisible();
+
+    // Verify animated fuel spray + electric start spark trigger works cleanly
+    await page.getByRole('button', { name: 'Start Jet Engine' }).click();
+    await expect(page.getByRole('button', { name: 'Stop Jet Engine' })).toBeVisible();
+    await page.getByRole('button', { name: 'Trigger Electric Start Spark' }).click();
+    await page.getByRole('button', { name: 'Stop Jet Engine' }).click();
+
+    const realErrors = consoleErrors.filter(
+      (e) => !e.toLowerCase().includes('webgl') && !e.toLowerCase().includes('font')
+    );
+    expect(realErrors).toEqual([]);
+  });
+
+  test('Desktop 3D Studio F-22 Coupled Recommendations, Reset, FX & Fullscreen', async ({ page }) => {
+    const consoleErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+    page.on('pageerror', (err) => consoleErrors.push(err.message));
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/');
+
+    await page.getByRole('button', { name: 'Design Studio', exact: true }).click();
+    await expect(page.getByText('Live Parametric Measurements & Conceptual Aerodynamics')).toBeVisible();
+
+    const wingspanInput = page.getByLabel('Wingspan', { exact: true });
+    await wingspanInput.fill('1500');
+    await expect(page.getByText('Saran Penyesuaian Parameter Terkait (Jurnal Ilmiah)')).toBeVisible();
+    await expect(page.getByText(/Naikkan Wing Sweep Angle/).first()).toBeVisible();
+    await page.getByRole('button', { name: 'Reset All' }).click();
+    await expect(page.getByText('All parameters aligned with scientific baseline')).toBeVisible();
+
+    // Test interactive Assembly/Disassembly Start/Stop, Jet Engine, Wind Flow & Fullscreen controls
+    await page.getByRole('button', { name: 'Disassemble', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Stop animation' })).toBeVisible();
+    await page.getByRole('button', { name: 'Stop animation' }).click();
+    await page.getByRole('button', { name: 'Assemble', exact: true }).click();
+    await page.getByRole('button', { name: 'Stop animation' }).click();
+
+    await page.getByRole('button', { name: 'Start Jet Engine' }).click();
+    await expect(page.getByRole('button', { name: 'Stop Jet Engine' })).toBeVisible();
+    await page.getByRole('button', { name: 'Stop Jet Engine' }).click();
+
+    await page.getByRole('button', { name: 'Start Wind Flow' }).click();
+    await expect(page.getByRole('button', { name: 'Stop Wind Flow' })).toBeVisible();
+    await page.getByRole('button', { name: 'Stop Wind Flow' }).click();
+
+    await page.getByRole('button', { name: 'Fullscreen', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Exit Fullscreen' })).toBeVisible();
+    await page.getByRole('button', { name: 'Exit Fullscreen' }).click();
+    await expect(page.getByRole('button', { name: 'Fullscreen', exact: true })).toBeVisible();
+
+    const realErrors = consoleErrors.filter(
+      (e) => !e.toLowerCase().includes('webgl') && !e.toLowerCase().includes('font')
+    );
+    expect(realErrors).toEqual([]);
+  });
+
+  test('Mobile (390px) & Tablet (820px) responsive layout, bottom nav, and zero horizontal overflow', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    await expect(page.getByRole('heading', { name: 'Engineering Workspace' })).toBeVisible();
+
+    // Mobile fixed bottom navigation bar must be visible with 5 items
+    const mobileNav = page.getByRole('navigation', { name: 'Mobile Primary Navigation' });
+    await expect(mobileNav).toBeVisible();
+    for (const label of ['Home', 'Projects', 'Design', 'Tools', 'Settings']) {
+      await expect(mobileNav.getByRole('button', { name: label })).toBeVisible();
+    }
+
+    // Open mobile Tools drawer and navigate to Calculator
+    await mobileNav.getByRole('button', { name: 'Tools' }).click();
+    await expect(page.getByRole('dialog', { name: 'Engineering Tools Menu' })).toBeVisible();
+    await page.getByRole('dialog', { name: 'Engineering Tools Menu' }).getByRole('button', { name: 'Calculator' }).click();
+    await expect(page.getByRole('heading', { name: 'Global Engineering Calculator' })).toBeVisible();
+
+    // Open Design Studio on mobile, test F-22 assembly/jet/wind controls and expand bottom parameter sheet
+    await mobileNav.getByRole('button', { name: 'Design' }).click();
+    await expect(page.getByRole('button', { name: 'Disassemble', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Start Jet Engine' }).click();
+    await expect(page.getByRole('button', { name: 'Stop Jet Engine' })).toBeVisible();
+    await page.getByRole('button', { name: 'Stop Jet Engine' }).click();
+    await page.getByRole('button', { name: 'Start Wind Flow' }).click();
+    await expect(page.getByRole('button', { name: 'Stop Wind Flow' })).toBeVisible();
+    await page.getByRole('button', { name: 'Stop Wind Flow' }).click();
+
+    const sheetBtn = page.getByRole('button', { name: 'Parametric Geometry & Symmetry Inspector' });
+    await expect(sheetBtn).toBeVisible();
+    await sheetBtn.click();
+    await expect(page.getByLabel('Wingspan', { exact: true })).toBeVisible();
+
+    // Verify zero horizontal overflow on mobile
+    const overflowMobile = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth
+    );
+    expect(overflowMobile).toBe(false);
+
+    // Check tablet width (820px)
+    await page.setViewportSize({ width: 820, height: 1024 });
+    await page.waitForTimeout(200);
+    const overflowTablet = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth
+    );
+    expect(overflowTablet).toBe(false);
+  });
+});

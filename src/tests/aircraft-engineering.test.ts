@@ -1,0 +1,301 @@
+import { describe, expect, it } from 'vitest';
+import { createDefaultF22AircraftState } from '@/core/project/project-manager/defaults';
+import { computeWeightAndBalance } from '@/modules/aircraft/weight-balance';
+import { computeAircraftAerodynamics } from '@/modules/aircraft/aerodynamics';
+import { comparePropulsionSystems } from '@/modules/aircraft/propulsion';
+import { analyzeElectricalSystem } from '@/modules/aircraft/electrical';
+import { computePreliminarySparAnalysis } from '@/modules/aircraft/structures';
+import { evaluateAircraftDesignHealth } from '@/core/engineering/validation/designHealth';
+import {
+  computeJetEngineCycleAndGeometry,
+  DEFAULT_JET_ENGINE_PARAMS,
+  evaluateJetEngineHealth,
+} from '@/modules/jet-engine/parametricEngine';
+import { MICROJET_PRESETS } from '@/data/microJetKnowledgeBase';
+import {
+  generateCadQueryScript,
+  generateCalculixRotorDeck,
+  generateStandaloneSpecJson,
+} from '@/modules/jet-engine/cadAndFeaExport';
+import { DEFAULT_MATERIALS } from '@/core/materials/database';
+
+describe('Aircraft Engineering Modules', () => {
+  it('calculates Weight & Balance, total mass, CG coordinates, and fuel-burn CG scenarios', () => {
+    const state = createDefaultF22AircraftState();
+    const wb = computeWeightAndBalance(state);
+    expect(wb.totalMassKg).toBeGreaterThan(6);
+    expect(wb.cgMm.x).toBeGreaterThan(800);
+    expect(Math.abs(wb.lateralOffsetMm)).toBeLessThan(1);
+    expect(wb.fuelScenarios).toHaveLength(5);
+    expect(wb.fuelScenarios[0].totalMassGrams).toBeGreaterThan(wb.fuelScenarios[4].totalMassGrams);
+  });
+
+  it('recomputes aerodynamics automatically when wingspan changes', () => {
+    const state = createDefaultF22AircraftState();
+    const wb = computeWeightAndBalance(state);
+    const aero1 = computeAircraftAerodynamics(state, wb.totalMassKg);
+    const wider = {
+      ...state,
+      geometry: { ...state.geometry, wingspanMm: 1850 },
+    };
+    const aero2 = computeAircraftAerodynamics(wider, wb.totalMassKg);
+    expect(aero2.wingAreaM2).toBeGreaterThan(aero1.wingAreaM2);
+    expect(aero2.aspectRatio).toBeGreaterThan(aero1.aspectRatio);
+    expect(aero2.wingLoadingGDm2).toBeLessThan(aero1.wingLoadingGDm2);
+  });
+
+  it('compares twin micro-turbojet vs EDF propulsion specs', () => {
+    const state = createDefaultF22AircraftState();
+    const wb = computeWeightAndBalance(state);
+    const { primary, comparison } = comparePropulsionSystems(state, wb.totalMassKg);
+    expect(primary.totalRatedThrustN).toBeCloseTo(90, 4);
+    expect(primary.thrustToWeightRatio).toBeGreaterThan(1.0);
+    expect(comparison.estimatedElectricalPowerW).toBeGreaterThan(4000);
+  });
+
+  it('detects voltage incompatibility faults on electrical buses', () => {
+    const state = createDefaultF22AircraftState();
+    const clean = analyzeElectricalSystem(state.electricalComponents, state.electricalConnections);
+    expect(clean.warnings).toHaveLength(0);
+
+    const faultedConns = state.electricalConnections.map((c, idx) =>
+      idx === 2 ? { ...c, busVoltageV: 12.6 } : c
+    );
+    const faulted = analyzeElectricalSystem(state.electricalComponents, faultedConns);
+    expect(faulted.warnings.some((w) => w.severity === 'error')).toBe(true);
+  });
+
+  it('computes preliminary Euler-Bernoulli spar bending stress and safety factor', () => {
+    const state = createDefaultF22AircraftState();
+    const wb = computeWeightAndBalance(state);
+    const cfrp = DEFAULT_MATERIALS.find((m) => m.id === 'cfrp_t300_quasi')!;
+    const est = computePreliminarySparAnalysis(state, wb.totalMassKg, cfrp);
+    expect(est.rootBendingMomentNm).toBeGreaterThan(10);
+    expect(est.maxBendingStressMPa).toBeGreaterThan(1);
+    expect(est.safetyFactor).toBeGreaterThan(1);
+    expect(est.methodologyNotice).toContain('NOT finite element analysis');
+  });
+
+  it('validates scientific baseline defaults as 100% optimal and flags out-of-range edits', () => {
+    const state = createDefaultF22AircraftState();
+    const wb = computeWeightAndBalance(state);
+    const aero = computeAircraftAerodynamics(state, wb.totalMassKg);
+    const prop = comparePropulsionSystems(state, wb.totalMassKg).primary;
+    const elec = analyzeElectricalSystem(state.electricalComponents, state.electricalConnections);
+    const cfrp = DEFAULT_MATERIALS.find((m) => m.id === state.structuralLoadCase.materialId)!;
+    const struct = computePreliminarySparAnalysis(state, wb.totalMassKg, cfrp);
+
+    const baselineHealth = evaluateAircraftDesignHealth(state, wb, aero, prop, elec, struct);
+    expect(baselineHealth.criticalCount).toBe(0);
+    expect(baselineHealth.warningCount).toBe(0);
+    expect(baselineHealth.overallStatus).toBe('optimal');
+
+    // Break fuselage width below twin propulsion clearance -> must flag critical
+    const broken = {
+      ...state,
+      geometry: { ...state.geometry, fuselageWidthMm: 140 },
+    };
+    const brokenProp = comparePropulsionSystems(broken, wb.totalMassKg).primary;
+    const brokenHealth = evaluateAircraftDesignHealth(broken, wb, aero, brokenProp, elec, struct);
+    expect(brokenHealth.criticalCount).toBeGreaterThan(0);
+    expect(brokenHealth.overallStatus).toBe('critical');
+    expect(brokenHealth.fields.fuselageWidthMm.status).toBe('critical');
+  });
+
+  it('validates multi-stage KJ-66 / Zweifel / de Haller jet engine baseline as 100% optimal and flags turbomachinery limit violations', () => {
+    expect(DEFAULT_JET_ENGINE_PARAMS.compressorStages).toBe(3);
+    expect(DEFAULT_JET_ENGINE_PARAMS.compressorBladeCount).toBe(24);
+    expect(DEFAULT_JET_ENGINE_PARAMS.turbineStages).toBe(2);
+    expect(DEFAULT_JET_ENGINE_PARAMS.accessoryMode).toBe('fuel_only');
+    expect(DEFAULT_JET_ENGINE_PARAMS.fuelInjectorCount).toBe(8);
+    expect(DEFAULT_JET_ENGINE_PARAMS.coverThicknessMm).toBe(2);
+    expect(DEFAULT_JET_ENGINE_PARAMS.shaftDiameterMm).toBe(12);
+    expect(DEFAULT_JET_ENGINE_PARAMS.bearingSpanMm).toBe(115);
+    expect(DEFAULT_JET_ENGINE_PARAMS.turbineDiameterMm).toBe(62);
+    expect(DEFAULT_JET_ENGINE_PARAMS.bladeChordMm).toBe(14);
+    expect(DEFAULT_JET_ENGINE_PARAMS.bladeThicknessMm).toBe(1.8);
+    expect(DEFAULT_JET_ENGINE_PARAMS.bladePitchDeg).toBe(38);
+    expect(DEFAULT_JET_ENGINE_PARAMS.tipClearanceMm).toBe(0.35);
+
+    const cycle = computeJetEngineCycleAndGeometry(DEFAULT_JET_ENGINE_PARAMS);
+    expect(cycle.deHallerRatio).toBeGreaterThanOrEqual(0.72);
+    expect(cycle.zweifelCoefficient).toBeGreaterThanOrEqual(0.8);
+    expect(cycle.zweifelCoefficient).toBeLessThanOrEqual(1.08);
+    expect(cycle.ngvTurbineGcd).toBeLessThanOrEqual(2);
+    expect(cycle.totalRotatingBlades).toBe(3 * 24 + 2 * 27);
+    expect(cycle.shaftCriticalRpmRatio).toBeGreaterThanOrEqual(1.25);
+    expect(cycle.hotTipClearanceMarginMm).toBeGreaterThan(0.1);
+    expect(cycle.rotorMassG).toBeGreaterThan(150);
+    expect(cycle.rotorMassG).toBeLessThan(1200);
+    // ISO 21940-11 Grade G2.5: U_per = (1000 * 2.5 * m_kg) / omega < 1.0 g-mm (fixes 1000x unit bug)
+    const omega = (2 * Math.PI * DEFAULT_JET_ENGINE_PARAMS.designRpm) / 60;
+    const expectedGmm = (2.5 * cycle.rotorMassG) / omega;
+    expect(cycle.isoBalanceMaxUnbalanceGmm).toBeLessThan(1.0);
+    expect(Math.abs(cycle.isoBalanceMaxUnbalanceGmm - expectedGmm)).toBeLessThan(0.002);
+    expect(cycle.isoShaftFitCode).toContain('ISO 286-2 h5 (0/-8 um)');
+    expect(cycle.isoCasingToleranceMm).toBe(0.15);
+    expect(cycle.fuelAirRatio).toBeGreaterThan(0.01);
+    expect(cycle.fuelAirRatio).toBeLessThan(0.04);
+    expect(cycle.exhaustVelocityMs).toBeGreaterThan(300);
+    expect(cycle.tsfcGKnS).toBeGreaterThan(15);
+    expect(cycle.rotorLumpedCriticalRpm).toBeGreaterThan(10000);
+    expect(cycle.combustorResidenceTimeMs).toBeGreaterThanOrEqual(1.8);
+    expect(cycle.combustorLdRatio).toBeGreaterThanOrEqual(0.7);
+    expect(cycle.combustorLdRatio).toBeLessThanOrEqual(2.0);
+    expect(cycle.combustorPressureDropPct).toBeGreaterThanOrEqual(2.5);
+    expect(cycle.diffuserVaneAngleDeg).toBeGreaterThan(30);
+    expect(cycle.stations).toHaveLength(7);
+
+    // Verify all standalone presets & CAD/FEA exporters produce valid output
+    expect(MICROJET_PRESETS).toHaveLength(4);
+    for (const preset of MICROJET_PRESETS) {
+      const c = computeJetEngineCycleAndGeometry(preset.params);
+      expect(Number.isFinite(c.estimatedThrustN)).toBe(true);
+      expect(c.estimatedThrustN).toBeGreaterThan(20);
+    }
+    const cqScript = generateCadQueryScript(DEFAULT_JET_ENGINE_PARAMS, cycle);
+    expect(cqScript).toContain('import cadquery as cq');
+    expect(cqScript).toContain('craftlab_microjet.step');
+    const ccxDeck = generateCalculixRotorDeck(DEFAULT_JET_ENGINE_PARAMS, cycle);
+    expect(ccxDeck).toContain('*DLOAD');
+    expect(ccxDeck).toContain('CENTRIF');
+    const specJson = JSON.parse(
+      generateStandaloneSpecJson(DEFAULT_JET_ENGINE_PARAMS, cycle, evaluateJetEngineHealth(DEFAULT_JET_ENGINE_PARAMS))
+    );
+    expect(specJson.schema).toBe('craftlab-microjet-standalone-v2');
+    expect(specJson.referenceDatabase.alloys.length).toBeGreaterThanOrEqual(8);
+
+    // Sync checks: choked Station 8 pressure > ambient 101.325 kPa, tipMachNumber tracks RPM, and shaft whirl recommendation restores >= 1.25x
+    const chokedCycle = computeJetEngineCycleAndGeometry({
+      ...DEFAULT_JET_ENGINE_PARAMS,
+      designRpm: 130000,
+    });
+    expect(chokedCycle.nozzleChoked).toBe(true);
+    expect(chokedCycle.stations[6].pressureKPa).toBeGreaterThan(101.325);
+
+    const lowRpmCycle = computeJetEngineCycleAndGeometry({
+      ...DEFAULT_JET_ENGINE_PARAMS,
+      designRpm: 80000,
+    });
+    expect(lowRpmCycle.tipMachNumber).toBeLessThan(cycle.tipMachNumber * 0.72);
+
+    const stiffFail = evaluateJetEngineHealth({
+      ...DEFAULT_JET_ENGINE_PARAMS,
+      shaftDiameterMm: 10,
+      bearingSpanMm: 125,
+    });
+    const diaRec = stiffFail.coupledRecommendations.find((r) => r.id === 'eng_shaft_whirl_dia');
+    expect(diaRec).toBeDefined();
+    if (diaRec) {
+      const fixed = computeJetEngineCycleAndGeometry({
+        ...DEFAULT_JET_ENGINE_PARAMS,
+        shaftDiameterMm: diaRec.suggestedValue,
+        bearingSpanMm: 125,
+      });
+      expect(fixed.shaftCriticalRpmRatio).toBeGreaterThanOrEqual(1.25);
+    }
+
+    // Dynamic ISO 286-2 & ISO 2768-1 lookup verification across diameter ranges
+    expect(computeJetEngineCycleAndGeometry({ ...DEFAULT_JET_ENGINE_PARAMS, shaftDiameterMm: 6 }).isoShaftFitCode).toContain('0/-5 um');
+    expect(computeJetEngineCycleAndGeometry({ ...DEFAULT_JET_ENGINE_PARAMS, shaftDiameterMm: 10 }).isoShaftFitCode).toContain('0/-6 um');
+    expect(computeJetEngineCycleAndGeometry({ ...DEFAULT_JET_ENGINE_PARAMS, shaftDiameterMm: 20 }).isoShaftFitCode).toContain('0/-9 um');
+    expect(computeJetEngineCycleAndGeometry({ ...DEFAULT_JET_ENGINE_PARAMS, outerDiameterMm: 150 }).isoCasingToleranceMm).toBe(0.2);
+
+    expect(cycle.inducerRelMach).toBeLessThan(0.9);
+    expect(cycle.impellerTipSpeedMs).toBeLessThanOrEqual(520);
+    expect(cycle.turbineTipSpeedMs).toBeLessThanOrEqual(450);
+    expect(cycle.turbineAn2).toBeLessThan(6e7);
+    expect(cycle.impellerBurstMargin).toBeGreaterThanOrEqual(1.5);
+    expect(cycle.kj66Benchmark.rpm).toBe(117000);
+    expect(cycle.compressorExitTempK).toBeGreaterThan(288.15);
+    expect(cycle.egtCelsius).toBeGreaterThan(400);
+
+    const overSpeedHealth = evaluateJetEngineHealth({
+      ...DEFAULT_JET_ENGINE_PARAMS,
+      designRpm: 165000,
+    });
+    const impellerCheck = overSpeedHealth.systemChecks.find(
+      (c) => c.key === 'eng_impeller_tip_speed'
+    );
+    expect(impellerCheck?.status).not.toBe('optimal');
+
+    const baselineHealth = evaluateJetEngineHealth(DEFAULT_JET_ENGINE_PARAMS);
+    expect(baselineHealth.criticalCount).toBe(0);
+    expect(baselineHealth.warningCount).toBe(0);
+    expect(baselineHealth.overallStatus).toBe('optimal');
+    expect(baselineHealth.coupledRecommendations).toHaveLength(0);
+
+    // Thin shaft + long bearing span -> critical whirl violation & coupled shaft recommendation
+    const whirlEngine = evaluateJetEngineHealth({
+      ...DEFAULT_JET_ENGINE_PARAMS,
+      shaftDiameterMm: 6,
+      bearingSpanMm: 240,
+    });
+    expect(whirlEngine.overallStatus).toBe('critical');
+    expect(whirlEngine.systemChecks.find((c) => c.key === 'eng_shaft_whirl')?.status).toBe('critical');
+    expect(
+      whirlEngine.coupledRecommendations.some((s) => s.targetKey === 'shaftDiameterMm')
+    ).toBe(true);
+
+    // Too few turbine blades -> Zweifel overload critical; too few compressor blades -> de Haller stall critical; gcd(23, 12)=1 vs explicit resonance test
+    const badEngine = evaluateJetEngineHealth({
+      ...DEFAULT_JET_ENGINE_PARAMS,
+      compressorBladeCount: 6,
+      turbineNgvCount: 18,
+      turbineBladeCount: 12,
+      hubTipRatio: 0.22,
+      designRpm: 170000,
+    });
+    expect(badEngine.overallStatus).toBe('critical');
+    expect(badEngine.criticalCount).toBeGreaterThanOrEqual(3);
+    expect(badEngine.fields.hubTipRatio.status).toBe('critical');
+    expect(badEngine.systemChecks.find((c) => c.key === 'eng_de_haller')?.status).toBe('critical');
+    expect(badEngine.systemChecks.find((c) => c.key === 'eng_zweifel')?.status).toBe('critical');
+    expect(badEngine.systemChecks.find((c) => c.key === 'eng_resonance')?.status).toBe('critical');
+  });
+
+  it('computes journal-backed coupled recommendations when blades, stages, fuel injectors, or wingspan are changed', () => {
+    // 1. Micro-jet compressor blades reduced to 10 -> coupled suggestions with Lieblein / Saravanamuttoo refs
+    const engine10 = evaluateJetEngineHealth({
+      ...DEFAULT_JET_ENGINE_PARAMS,
+      compressorBladeCount: 10,
+    });
+    expect(engine10.coupledRecommendations.length).toBeGreaterThanOrEqual(2);
+    const hubSug = engine10.coupledRecommendations.find((s) => s.targetKey === 'hubTipRatio');
+    const stageSug = engine10.coupledRecommendations.find((s) => s.targetKey === 'compressorStages');
+    expect(hubSug?.suggestedValue).toBeGreaterThanOrEqual(0.48);
+    expect(hubSug?.journalReference).toContain('Lieblein');
+    expect(stageSug?.suggestedValue).toBe(1);
+    expect(stageSug?.journalReference).toContain('Saravanamuttoo');
+
+    // Fuel injector customization out of range -> Lefebvre & Ballal recommendation
+    const fuelOut = evaluateJetEngineHealth({
+      ...DEFAULT_JET_ENGINE_PARAMS,
+      fuelInjectorCount: 4,
+    });
+    expect(
+      fuelOut.coupledRecommendations.some((s) => s.journalReference.includes('Lefebvre'))
+    ).toBe(true);
+
+    // 2. Aircraft wingspan set to 1500 mm -> coupled Raymer / Polhamus suggestions for sweep, length, and tail
+    const state = createDefaultF22AircraftState();
+    const widerState = {
+      ...state,
+      geometry: { ...state.geometry, wingspanMm: 1500 },
+    };
+    const wb = computeWeightAndBalance(widerState);
+    const aero = computeAircraftAerodynamics(widerState, wb.totalMassKg);
+    const prop = comparePropulsionSystems(widerState, wb.totalMassKg).primary;
+    const elec = analyzeElectricalSystem(widerState.electricalComponents, widerState.electricalConnections);
+    const cfrp = DEFAULT_MATERIALS.find((m) => m.id === widerState.structuralLoadCase.materialId)!;
+    const struct = computePreliminarySparAnalysis(widerState, wb.totalMassKg, cfrp);
+
+    const widerHealth = evaluateAircraftDesignHealth(widerState, wb, aero, prop, elec, struct);
+    expect(widerHealth.coupledRecommendations.length).toBeGreaterThanOrEqual(4);
+    expect(widerHealth.coupledRecommendations.find((s) => s.targetKey === 'wingSweepDeg')?.suggestedValue).toBe(43);
+    expect(widerHealth.coupledRecommendations.find((s) => s.targetKey === 'overallLengthMm')?.suggestedValue).toBe(2030);
+    expect(widerHealth.coupledRecommendations.find((s) => s.targetKey === 'hStabSpanMm')?.suggestedValue).toBe(810);
+    expect(widerHealth.coupledRecommendations.find((s) => s.targetKey === 'vStabHeightMm')?.suggestedValue).toBe(265);
+    expect(widerHealth.coupledRecommendations.find((s) => s.targetKey === 'wingSweepDeg')?.journalReference).toContain('Raymer');
+  });
+});

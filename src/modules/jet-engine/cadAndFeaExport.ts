@@ -1,0 +1,239 @@
+import type { SystemDesignHealth } from '@/core/engineering/validation/designHealth';
+import {
+  TURBOMACHINERY_ALLOYS,
+  HIGHSPEED_BEARINGS,
+  ISO_STANDARDS_SUMMARY,
+} from '@/data/microJetKnowledgeBase';
+import type {
+  JetEngineCycleSummary,
+  JetEngineDesignParams,
+} from '@/modules/jet-engine/parametricEngine';
+
+export function generateCadQueryScript(
+  params: JetEngineDesignParams,
+  cycle: JetEngineCycleSummary
+): string {
+  return `#!/usr/bin/env python3
+"""
+CRAFTLAB Parametric Micro-Jet CadQuery STEP/STL Generator
+Adapted conceptually from Aditya200247/Micro-Turbojet (build_turbojet.py).
+NOTICE: Generates conceptual CAD envelopes (inlet, casing, compressor wheel,
+diffuser, shaft, annular combustor envelope, NGV, turbine wheel, nozzle).
+Does NOT include validated pressurized combustor hole/weld details; perform full
+CFD, FEA (CalculiX), and ISO 21940-11 G2.5 balancing before machining.
+
+Live Parameters:
+  Engine L x OD  : ${params.engineLengthMm} x ${params.outerDiameterMm} mm (ISO 2768-1 f: +/-${cycle.isoCasingToleranceMm.toFixed(2)} mm)
+  Compressor     : ${params.compressorStages} stage(s), OD ${params.compressorDiameterMm} mm, ${params.compressorBladeCount} blades, hub/tip ${params.hubTipRatio.toFixed(2)}
+  Turbine        : ${params.turbineStages} stage(s), OD ${params.turbineDiameterMm} mm, ${params.turbineBladeCount} blades, ${params.turbineNgvCount} NGVs
+  Shaft / Fit    : OD ${params.shaftDiameterMm} mm, span ${params.bearingSpanMm} mm (${cycle.isoShaftFitCode})
+  Target Balance : <= ${cycle.isoBalanceMaxUnbalanceGmm.toFixed(4)} g-mm total (ISO 21940-11 G2.5)
+"""
+import math
+import cadquery as cq
+
+L_ENG = ${params.engineLengthMm.toFixed(2)}
+D_OUTER = ${params.outerDiameterMm.toFixed(2)}
+D_COMP = ${params.compressorDiameterMm.toFixed(2)}
+HUB_TIP = ${params.hubTipRatio.toFixed(3)}
+N_COMP_STAGES = ${params.compressorStages}
+N_COMP_BLADES = ${params.compressorBladeCount}
+N_DIFFUSER = ${params.diffuserVaneCount}
+N_NGV = ${params.turbineNgvCount}
+N_TURB_STAGES = ${params.turbineStages}
+N_TURB_BLADES = ${params.turbineBladeCount}
+D_TURB = ${params.turbineDiameterMm.toFixed(2)}
+D_NOZZLE = ${params.nozzleExitDiameterMm.toFixed(2)}
+T_WALL = ${params.coverThicknessMm.toFixed(2)}
+L_INTAKE = ${params.intakeLengthMm.toFixed(2)}
+D_SHAFT = ${params.shaftDiameterMm.toFixed(2)}
+CHORD = ${params.bladeChordMm.toFixed(2)}
+THICK = ${params.bladeThicknessMm.toFixed(2)}
+PITCH_DEG = ${params.bladePitchDeg.toFixed(1)}
+TIP_CLEAR = ${params.tipClearanceMm.toFixed(2)}
+
+R_O = D_OUTER / 2.0
+R_I = R_O - T_WALL
+R_SH = D_SHAFT / 2.0
+R_C_TIP = max(R_SH + 4.0, (D_COMP / 2.0) - TIP_CLEAR)
+R_C_HUB = max(R_SH + 2.0, (D_COMP / 2.0) * HUB_TIP)
+R_T_TIP = max(R_SH + 4.0, (D_TURB / 2.0) - TIP_CLEAR)
+R_T_HUB = max(R_SH + 2.0, (D_TURB / 2.0) * 0.56)
+
+def build_ring(x0, length, r_in, r_out):
+    return (
+        cq.Workplane("YZ")
+        .circle(r_out)
+        .circle(max(0.5, r_in))
+        .extrude(length)
+        .translate((x0, 0, 0))
+    )
+
+def build_rotor_stage(x_center, r_hub, r_tip, n_blades, chord, thick, pitch_deg):
+    hub = build_ring(x_center - chord * 0.45, chord * 0.9, R_SH, r_hub)
+    blade_h = max(2.0, r_tip - r_hub)
+    single_blade = (
+        cq.Workplane("XY")
+        .rect(chord, thick)
+        .extrude(blade_h)
+        .translate((0, 0, r_hub - 0.3))
+        .rotate((0, 0, 0), (0, 0, 1), pitch_deg)
+        .translate((x_center, 0, 0))
+    )
+    assy = hub
+    for i in range(n_blades):
+        assy = assy.union(single_blade.rotate((0, 0, 0), (1, 0, 0), i * 360.0 / n_blades))
+    return assy
+
+def build_assembly():
+    assy = cq.Assembly(name="CRAFTLAB_MicroJet_Conceptual")
+    assy.add(build_ring(0.0, L_INTAKE, R_C_TIP + TIP_CLEAR, R_O), name="intake_shroud", color=cq.Color("slategray"))
+    assy.add(build_ring(L_INTAKE, L_ENG - L_INTAKE - 35.0, R_I, R_O), name="outer_casing", color=cq.Color("gray"))
+    assy.add(
+        cq.Workplane("YZ").circle(R_SH).extrude(L_ENG * 0.78).translate((L_INTAKE * 0.5, 0, 0)),
+        name="main_shaft",
+        color=cq.Color("silver"),
+    )
+    for s in range(N_COMP_STAGES):
+        xc = L_INTAKE + 14.0 + s * (CHORD * 1.35)
+        assy.add(build_rotor_stage(xc, R_C_HUB, R_C_TIP, N_COMP_BLADES, CHORD, THICK, PITCH_DEG), name=f"comp_stage_{s+1}")
+    comb_x0 = L_INTAKE + 20.0 + N_COMP_STAGES * (CHORD * 1.35)
+    comb_len = max(35.0, L_ENG * 0.36)
+    assy.add(build_ring(comb_x0, comb_len, R_I * 0.46, R_I * 0.86), name="combustor_envelope", color=cq.Color("orange"))
+    for s in range(N_TURB_STAGES):
+        xt = comb_x0 + comb_len + 16.0 + s * (CHORD * 1.3)
+        assy.add(build_rotor_stage(xt, R_T_HUB, R_T_TIP, N_TURB_BLADES, CHORD * 0.85, THICK, -PITCH_DEG), name=f"turb_stage_{s+1}")
+    noz_x0 = L_ENG - 35.0
+    assy.add(
+        cq.Workplane("YZ").circle(R_O * 0.92).workplane(offset=35.0).circle(D_NOZZLE / 2.0).loft(combine=True).translate((noz_x0, 0, 0)),
+        name="exhaust_nozzle_solid",
+        color=cq.Color("darkgray"),
+    )
+    return assy
+
+if __name__ == "__main__":
+    model = build_assembly()
+    model.save("craftlab_microjet.step")
+    print("Exported craftlab_microjet.step successfully.")
+`;
+}
+
+export function generateCalculixRotorDeck(
+  params: JetEngineDesignParams,
+  cycle: JetEngineCycleSummary
+): string {
+  const omega = (2 * Math.PI * params.designRpm) / 60;
+  const omegaSq = omega * omega;
+  return `** CRAFTLAB CalculiX (ccx) Centrifugal & Modal Rotor Deck
+** Workflow:
+**   1. Export STEP via CadQuery script and mesh in Gmsh (C3D10 tetrahedral) -> rotor_mesh.inp
+**   2. Place *INCLUDE, INPUT=rotor_mesh.inp below and create NALL / ECOMP / ETURB / ESHAFT / BRG_F / BRG_R sets
+**   3. Run: ccx craftlab_rotor_analysis
+**
+** Design Point:
+**   Design Speed   : ${params.designRpm} RPM (omega = ${omega.toFixed(1)} rad/s, omega^2 = ${omegaSq.toExponential(4)} rad^2/s^2)
+**   Turbine Temp   : ${params.turbineInletTempK} K (${(params.turbineInletTempK - 273.15).toFixed(0)} C)
+**   Target Balance : ISO 21940-11 G2.5 <= ${cycle.isoBalanceMaxUnbalanceGmm.toFixed(4)} g-mm (m = ${cycle.rotorMassG.toFixed(1)} g)
+**
+*HEADING
+CRAFTLAB Micro-Jet Rotor Centrifugal Stress & Critical Speed Deck
+*INCLUDE, INPUT=rotor_mesh.inp
+**
+*MATERIAL, NAME=AL_7075_T6
+*ELASTIC
+71.7E9, 0.33
+*DENSITY
+2810.0
+*EXPANSION
+23.6E-6
+**
+*MATERIAL, NAME=INCONEL_713C
+*ELASTIC
+175.0E9, 0.29
+*DENSITY
+7913.0
+*EXPANSION
+13.5E-6
+**
+*MATERIAL, NAME=STEEL_4140
+*ELASTIC
+205.0E9, 0.29
+*DENSITY
+7850.0
+*EXPANSION
+12.2E-6
+**
+*SOLID SECTION, ELSET=ECOMP, MATERIAL=AL_7075_T6
+*SOLID SECTION, ELSET=ETURB, MATERIAL=INCONEL_713C
+*SOLID SECTION, ELSET=ESHAFT, MATERIAL=STEEL_4140
+**
+** Bearing radial stiffness boundary conditions (approx 5e7 N/m equivalent per bearing)
+*BOUNDARY
+BRG_F, 1, 3, 0.0
+BRG_R, 2, 3, 0.0
+**
+*STEP, NLGEOM
+*STATIC
+*DLOAD
+EALL, CENTRIF, ${omegaSq.toFixed(2)}, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0
+*NODE FILE
+U
+*EL FILE
+S, E
+*END STEP
+**
+*STEP, PERTURBATION
+*FREQUENCY
+6
+*NODE FILE
+U
+*END STEP
+`;
+}
+
+export function generateStandaloneSpecJson(
+  params: JetEngineDesignParams,
+  cycle: JetEngineCycleSummary,
+  health: SystemDesignHealth
+): string {
+  const payload = {
+    schema: 'craftlab-microjet-standalone-v2',
+    generatedAt: new Date().toISOString(),
+    engineeringDisclaimer:
+      '1D/mean-line Brayton + empirical screening model for education and conceptual sizing. Perform 3D CFD, CalculiX/ANSYS FEA, ISO 21940-11 2-plane balancing, and shielded test-cell qualification before hardware operation.',
+    parameters: params,
+    cycleAndGeometry: cycle,
+    designHealth: {
+      overallStatus: health.overallStatus,
+      headline: health.headline,
+      optimalCount: health.optimalCount,
+      warningCount: health.warningCount,
+      criticalCount: health.criticalCount,
+      systemChecks: health.systemChecks,
+      coupledRecommendations: health.coupledRecommendations,
+    },
+    referenceDatabase: {
+      alloys: TURBOMACHINERY_ALLOYS,
+      bearings: HIGHSPEED_BEARINGS,
+      isoStandards: ISO_STANDARDS_SUMMARY,
+    },
+  };
+  return JSON.stringify(payload, null, 2);
+}
+
+export function triggerBrowserDownload(
+  filename: string,
+  content: string,
+  mimeType = 'text/plain;charset=utf-8'
+): void {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

@@ -1,0 +1,1646 @@
+{
+ "engine": "F110-GE-129",
+ "length": 4630.0,
+ "diameter": 1180.0,
+ "weight": 1805.0,
+ "bpr": 0.76,
+ "opr": 30.7,
+ "thrust_dry": 76300.0,
+ "thrust_ab": 131600.0,
+ "airfoils": 2044,
+ "rows": 31,
+ "x_front": -420.0,
+ "x_rear": 4210.0,
+ "stations": {
+  "inlet_lip": -420.0,
+  "igv": -90.0,
+  "fan_face": 0.0,
+  "fan_exit": 560.0,
+  "splitter": 715.0,
+  "fan_frame": 700.0,
+  "hpc_inlet": 760.0,
+  "hpc_exit": 1541.4,
+  "diffuser_exit": 1640.0,
+  "combustor_front": 1620.0,
+  "combustor_exit": 1980.0,
+  "hpt_inlet": 1980.0,
+  "hpt_exit": 2110.0,
+  "lpt_inlet": 2130.0,
+  "lpt_exit": 2400.0,
+  "turbine_frame": 2520.0,
+  "mixer_front": 2520.0,
+  "mixer_exit": 2760.0,
+  "flameholder": 2860.0,
+  "augmentor_front": 2760.0,
+  "augmentor_exit": 3640.0,
+  "nozzle_throat": 3940.0,
+  "nozzle_exit": 4210.0,
+  "tail": 4210.0
+ },
+ "palette": {
+  "titanium": {
+   "rgb": [
+    0.36,
+    0.372,
+    0.398
+   ],
+   "metal": 1.0,
+   "rough": 0.2
+  },
+  "steel": {
+   "rgb": [
+    0.52,
+    0.532,
+    0.552
+   ],
+   "metal": 1.0,
+   "rough": 0.14
+  },
+  "casing_alloy": {
+   "rgb": [
+    0.216,
+    0.226,
+    0.244
+   ],
+   "metal": 1.0,
+   "rough": 0.46
+  },
+  "hot_nickel": {
+   "rgb": [
+    0.3,
+    0.21,
+    0.15
+   ],
+   "metal": 1.0,
+   "rough": 0.5
+  },
+  "thermal_barrier": {
+   "rgb": [
+    0.47,
+    0.44,
+    0.384
+   ],
+   "metal": 0.15,
+   "rough": 0.72
+  },
+  "composite": {
+   "rgb": [
+    0.17,
+    0.176,
+    0.19
+   ],
+   "metal": 0.0,
+   "rough": 0.48
+  },
+  "rubber": {
+   "rgb": [
+    0.055,
+    0.055,
+    0.059
+   ],
+   "metal": 0.0,
+   "rough": 0.88
+  }
+ },
+ "flow": {
+  "core": [
+   [
+    -420.0,
+    95.0,
+    590.0
+   ],
+   [
+    0.0,
+    236.0,
+    590.0
+   ],
+   [
+    560.0,
+    340.0,
+    575.0
+   ],
+   [
+    715.0,
+    344.0,
+    486.0
+   ],
+   [
+    787.6,
+    340.0,
+    458.0
+   ],
+   [
+    1519.4,
+    358.0,
+    358.0
+   ],
+   [
+    1620.0,
+    296.0,
+    432.0
+   ],
+   [
+    1980.0,
+    314.0,
+    396.0
+   ],
+   [
+    2055.0,
+    315.0,
+    397.0
+   ],
+   [
+    2304.0,
+    298.0,
+    448.0
+   ],
+   [
+    2520.0,
+    300.0,
+    428.0
+   ],
+   [
+    2760.0,
+    70.0,
+    404.0
+   ],
+   [
+    3640.0,
+    40.0,
+    404.0
+   ],
+   [
+    3940.0,
+    22.0,
+    330.0
+   ],
+   [
+    4210.0,
+    14.0,
+    396.0
+   ]
+  ],
+  "bypass": [
+   [
+    715.0,
+    486.0,
+    575.0
+   ],
+   [
+    700.0,
+    486.0,
+    570.0
+   ],
+   [
+    2520.0,
+    450.0,
+    520.0
+   ],
+   [
+    2760.0,
+    360.0,
+    428.0
+   ]
+  ],
+  "core_t_dry": [
+   [
+    -420.0,
+    15
+   ],
+   [
+    560.0,
+    95
+   ],
+   [
+    1541.4,
+    500
+   ],
+   [
+    1980.0,
+    1400
+   ],
+   [
+    2110.0,
+    1150
+   ],
+   [
+    2400.0,
+    800
+   ],
+   [
+    2760.0,
+    700
+   ],
+   [
+    4210.0,
+    640
+   ]
+  ],
+  "core_t_ab": [
+   [
+    -420.0,
+    15
+   ],
+   [
+    560.0,
+    95
+   ],
+   [
+    1541.4,
+    500
+   ],
+   [
+    1980.0,
+    1400
+   ],
+   [
+    2110.0,
+    1150
+   ],
+   [
+    2400.0,
+    800
+   ],
+   [
+    2760.0,
+    760
+   ],
+   [
+    2860.0,
+    1200
+   ],
+   [
+    3640.0,
+    1750
+   ],
+   [
+    4210.0,
+    1690
+   ]
+  ],
+  "bypass_t": [
+   [
+    715.0,
+    95
+   ],
+   [
+    2760.0,
+    95
+   ]
+  ]
+ },
+ "modules": [
+  {
+   "key": "01 Inlet and Fan",
+   "label": "Inlet & fan",
+   "color": "#7C99A5",
+   "kind": "gas",
+   "x0": -400.0,
+   "x1": 1108.4,
+   "parts": 18,
+   "faces": 324076
+  },
+  {
+   "key": "02 HP Compressor",
+   "label": "HP compressor",
+   "color": "#8D96A0",
+   "kind": "gas",
+   "x0": 728.2,
+   "x1": 1539.6,
+   "parts": 22,
+   "faces": 889218
+  },
+  {
+   "key": "03 Combustor",
+   "label": "Combustor",
+   "color": "#B4623B",
+   "kind": "gas",
+   "x0": 1541.4,
+   "x1": 1980.0,
+   "parts": 8,
+   "faces": 36320
+  },
+  {
+   "key": "04 Turbines",
+   "label": "Turbines",
+   "color": "#A6512C",
+   "kind": "gas",
+   "x0": 1499.2,
+   "x1": 2410.0,
+   "parts": 12,
+   "faces": 360136
+  },
+  {
+   "key": "05 Augmentor",
+   "label": "Augmentor",
+   "color": "#BE6B3E",
+   "kind": "gas",
+   "x0": 2520.0,
+   "x1": 3640.0,
+   "parts": 4,
+   "faces": 26292
+  },
+  {
+   "key": "06 Nozzle",
+   "label": "Nozzle",
+   "color": "#8E6A55",
+   "kind": "gas",
+   "x0": 3317.0,
+   "x1": 4210.0,
+   "parts": 7,
+   "faces": 22836
+  },
+  {
+   "key": "07 Casings and Frames",
+   "label": "Casings & frames",
+   "color": "#6C7573",
+   "kind": "struct",
+   "x0": -420.0,
+   "x1": 3661.0,
+   "parts": 23,
+   "faces": 70884
+  },
+  {
+   "key": "08 Shafts and Bearings",
+   "label": "Shafts & bearings",
+   "color": "#7D7E78",
+   "kind": "struct",
+   "x0": -140.0,
+   "x1": 2520.0,
+   "parts": 7,
+   "faces": 21436
+  },
+  {
+   "key": "09 Accessories",
+   "label": "Accessories",
+   "color": "#727868",
+   "kind": "struct",
+   "x0": -373.0,
+   "x1": 3528.0,
+   "parts": 25,
+   "faces": 21804
+  }
+ ],
+ "parts": {
+  "blades_fan_r1": {
+   "m": "01 Inlet and Fan",
+   "mat": "titanium",
+   "x0": 3.5,
+   "x1": 199.2,
+   "f": 21088,
+   "n": null,
+   "spool": "lp",
+   "spin": 1.0
+  },
+  "blades_fan_r2": {
+   "m": "01 Inlet and Fan",
+   "mat": "titanium",
+   "x0": 300.7,
+   "x1": 434.2,
+   "f": 28996,
+   "n": null,
+   "spool": "lp",
+   "spin": 1.0
+  },
+  "blades_fan_r3": {
+   "m": "01 Inlet and Fan",
+   "mat": "titanium",
+   "x0": 512.8,
+   "x1": 617.2,
+   "f": 34268,
+   "n": null,
+   "spool": "lp",
+   "spin": 1.0
+  },
+  "blades_hpc_r1": {
+   "m": "02 HP Compressor",
+   "mat": "titanium",
+   "x0": 781.0,
+   "x1": 858.9,
+   "f": 25042,
+   "n": null,
+   "spool": "hp",
+   "spin": -1.0
+  },
+  "blades_hpc_r2": {
+   "m": "02 HP Compressor",
+   "mat": "titanium",
+   "x0": 908.4,
+   "x1": 975.6,
+   "f": 28996,
+   "n": null,
+   "spool": "hp",
+   "spin": -1.0
+  },
+  "blades_hpc_r3": {
+   "m": "02 HP Compressor",
+   "mat": "titanium",
+   "x0": 1021.3,
+   "x1": 1080.5,
+   "f": 32950,
+   "n": null,
+   "spool": "hp",
+   "spin": -1.0
+  },
+  "blades_hpc_r4": {
+   "m": "02 HP Compressor",
+   "mat": "titanium",
+   "x0": 1123.2,
+   "x1": 1175.4,
+   "f": 36904,
+   "n": null,
+   "spool": "hp",
+   "spin": -1.0
+  },
+  "blades_hpc_r5": {
+   "m": "02 HP Compressor",
+   "mat": "titanium",
+   "x0": 1213.9,
+   "x1": 1260.3,
+   "f": 40858,
+   "n": null,
+   "spool": "hp",
+   "spin": -1.0
+  },
+  "blades_hpc_r6": {
+   "m": "02 HP Compressor",
+   "mat": "titanium",
+   "x0": 1295.4,
+   "x1": 1336.0,
+   "f": 44812,
+   "n": null,
+   "spool": "hp",
+   "spin": -1.0
+  },
+  "blades_hpc_r7": {
+   "m": "02 HP Compressor",
+   "mat": "titanium",
+   "x0": 1367.6,
+   "x1": 1403.6,
+   "f": 48766,
+   "n": null,
+   "spool": "hp",
+   "spin": -1.0
+  },
+  "blades_hpc_r8": {
+   "m": "02 HP Compressor",
+   "mat": "titanium",
+   "x0": 1432.4,
+   "x1": 1463.8,
+   "f": 52720,
+   "n": null,
+   "spool": "hp",
+   "spin": -1.0
+  },
+  "blades_hpc_r9": {
+   "m": "02 HP Compressor",
+   "mat": "titanium",
+   "x0": 1488.9,
+   "x1": 1516.7,
+   "f": 56674,
+   "n": null,
+   "spool": "hp",
+   "spin": -1.0
+  },
+  "brg_1_lp_thrust": {
+   "m": "08 Shafts and Bearings",
+   "mat": "steel",
+   "x0": -83.0,
+   "x1": -37.0,
+   "f": 5112,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "brg_2_lp_roller": {
+   "m": "08 Shafts and Bearings",
+   "mat": "steel",
+   "x0": 671.0,
+   "x1": 709.0,
+   "f": 2606,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "brg_3_hp_thrust": {
+   "m": "08 Shafts and Bearings",
+   "mat": "steel",
+   "x0": 722.0,
+   "x1": 768.0,
+   "f": 5112,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "brg_4_hp_roller": {
+   "m": "08 Shafts and Bearings",
+   "mat": "steel",
+   "x0": 2109.0,
+   "x1": 2147.0,
+   "f": 2606,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "brg_5_lp_roller": {
+   "m": "08 Shafts and Bearings",
+   "mat": "steel",
+   "x0": 2456.0,
+   "x1": 2494.0,
+   "f": 2256,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "fan_disc_assembly": {
+   "m": "01 Inlet and Fan",
+   "mat": "titanium",
+   "x0": -2.0,
+   "x1": 612.8,
+   "f": 22656,
+   "n": null,
+   "spool": "lp",
+   "spin": 1.0
+  },
+  "fan_interstage_seals": {
+   "m": "01 Inlet and Fan",
+   "mat": "steel",
+   "x0": 209.7,
+   "x1": 506.5,
+   "f": 5760,
+   "n": null,
+   "spool": "lp",
+   "spin": 1.0
+  },
+  "hpc_drum": {
+   "m": "02 HP Compressor",
+   "mat": "titanium",
+   "x0": 728.2,
+   "x1": 1536.4,
+   "f": 5760,
+   "n": null,
+   "spool": "hp",
+   "spin": -1.0
+  },
+  "hpc_front_cone": {
+   "m": "02 HP Compressor",
+   "mat": "steel",
+   "x0": 728.2,
+   "x1": 878.2,
+   "f": 1728,
+   "n": null,
+   "spool": "hp",
+   "spin": -1.0
+  },
+  "hpc_interstage_seals": {
+   "m": "02 HP Compressor",
+   "mat": "steel",
+   "x0": 873.4,
+   "x1": 1483.6,
+   "f": 18432,
+   "n": null,
+   "spool": "hp",
+   "spin": -1.0
+  },
+  "hpc_rear_cone": {
+   "m": "02 HP Compressor",
+   "mat": "steel",
+   "x0": 1386.4,
+   "x1": 1536.4,
+   "f": 1728,
+   "n": null,
+   "spool": "hp",
+   "spin": -1.0
+  },
+  "shaft_hp": {
+   "m": "08 Shafts and Bearings",
+   "mat": "steel",
+   "x0": 730.0,
+   "x1": 2120.0,
+   "f": 1728,
+   "n": null,
+   "spool": "hp",
+   "spin": -1.0
+  },
+  "shaft_lp": {
+   "m": "08 Shafts and Bearings",
+   "mat": "steel",
+   "x0": -140.0,
+   "x1": 2520.0,
+   "f": 2016,
+   "n": null,
+   "spool": "lp",
+   "spin": 1.0
+  },
+  "borescope_bosses": {
+   "m": "09 Accessories",
+   "mat": "casing_alloy",
+   "x0": 876.0,
+   "x1": 2404.0,
+   "f": 672,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "bypass_inner_wall": {
+   "m": "07 Casings and Frames",
+   "mat": "casing_alloy",
+   "x0": 715.0,
+   "x1": 2520.0,
+   "f": 1440,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "bypass_struts": {
+   "m": "07 Casings and Frames",
+   "mat": "casing_alloy",
+   "x0": 628.0,
+   "x1": 808.0,
+   "f": 820,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "casing_augmentor": {
+   "m": "07 Casings and Frames",
+   "mat": "casing_alloy",
+   "x0": 2520.0,
+   "x1": 3640.0,
+   "f": 2880,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "casing_bypass": {
+   "m": "07 Casings and Frames",
+   "mat": "casing_alloy",
+   "x0": 580.0,
+   "x1": 2520.0,
+   "f": 4896,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "casing_combustor": {
+   "m": "07 Casings and Frames",
+   "mat": "hot_nickel",
+   "x0": 1540.0,
+   "x1": 1990.0,
+   "f": 3024,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "casing_fan": {
+   "m": "07 Casings and Frames",
+   "mat": "casing_alloy",
+   "x0": 0.0,
+   "x1": 580.0,
+   "f": 4176,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "casing_hpc": {
+   "m": "07 Casings and Frames",
+   "mat": "casing_alloy",
+   "x0": 714.0,
+   "x1": 1546.0,
+   "f": 7776,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "casing_inlet": {
+   "m": "07 Casings and Frames",
+   "mat": "casing_alloy",
+   "x0": -420.0,
+   "x1": 0.0,
+   "f": 2880,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "casing_turbine": {
+   "m": "07 Casings and Frames",
+   "mat": "hot_nickel",
+   "x0": 1990.0,
+   "x1": 2520.0,
+   "f": 3744,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "centre_body": {
+   "m": "01 Inlet and Fan",
+   "mat": "titanium",
+   "x0": -400.0,
+   "x1": -3.0,
+   "f": 9504,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "fan_frame_hub": {
+   "m": "07 Casings and Frames",
+   "mat": "casing_alloy",
+   "x0": 616.0,
+   "x1": 718.0,
+   "f": 576,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "fan_frame_struts": {
+   "m": "07 Casings and Frames",
+   "mat": "casing_alloy",
+   "x0": 628.0,
+   "x1": 718.0,
+   "f": 656,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "flange_aug_aft": {
+   "m": "07 Casings and Frames",
+   "mat": "casing_alloy",
+   "x0": 3630.0,
+   "x1": 3661.0,
+   "f": 3744,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "flange_comb_aft": {
+   "m": "07 Casings and Frames",
+   "mat": "casing_alloy",
+   "x0": 1977.0,
+   "x1": 2017.3,
+   "f": 4224,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "flange_fan_rear": {
+   "m": "07 Casings and Frames",
+   "mat": "casing_alloy",
+   "x0": 569.0,
+   "x1": 603.1,
+   "f": 4704,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "flange_hpc_aft": {
+   "m": "07 Casings and Frames",
+   "mat": "casing_alloy",
+   "x0": 1522.0,
+   "x1": 1559.2,
+   "f": 3984,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "flange_hpc_fwd": {
+   "m": "07 Casings and Frames",
+   "mat": "casing_alloy",
+   "x0": 750.0,
+   "x1": 781.0,
+   "f": 3984,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "flange_inlet": {
+   "m": "07 Casings and Frames",
+   "mat": "casing_alloy",
+   "x0": -10.0,
+   "x1": 21.0,
+   "f": 4704,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "flange_turb_aft": {
+   "m": "07 Casings and Frames",
+   "mat": "casing_alloy",
+   "x0": 2508.0,
+   "x1": 2545.2,
+   "f": 4224,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "inlet_case": {
+   "m": "07 Casings and Frames",
+   "mat": "casing_alloy",
+   "x0": -420.0,
+   "x1": 0.0,
+   "f": 1456,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "inlet_lip": {
+   "m": "07 Casings and Frames",
+   "mat": "casing_alloy",
+   "x0": -420.0,
+   "x1": -368.0,
+   "f": 2448,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "mount_pads": {
+   "m": "09 Accessories",
+   "mat": "steel",
+   "x0": 662.0,
+   "x1": 2558.0,
+   "f": 480,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "mount_trunnions": {
+   "m": "09 Accessories",
+   "mat": "steel",
+   "x0": 654.0,
+   "x1": 2566.0,
+   "f": 400,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "splitter": {
+   "m": "07 Casings and Frames",
+   "mat": "titanium",
+   "x0": 685.0,
+   "x1": 725.0,
+   "f": 3312,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "turbine_frame_hub": {
+   "m": "07 Casings and Frames",
+   "mat": "hot_nickel",
+   "x0": 2440.0,
+   "x1": 2630.0,
+   "f": 576,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "turbine_frame_struts": {
+   "m": "07 Casings and Frames",
+   "mat": "hot_nickel",
+   "x0": 2452.0,
+   "x1": 2622.0,
+   "f": 656,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "vanes_fan_ogv": {
+   "m": "01 Inlet and Fan",
+   "mat": "composite",
+   "x0": 615.8,
+   "x1": 681.6,
+   "f": 57760,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "vanes_fan_s1": {
+   "m": "01 Inlet and Fan",
+   "mat": "titanium",
+   "x0": 206.0,
+   "x1": 299.0,
+   "f": 43320,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "vanes_fan_s2": {
+   "m": "01 Inlet and Fan",
+   "mat": "titanium",
+   "x0": 437.8,
+   "x1": 511.7,
+   "f": 51984,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "vanes_hpc_s1": {
+   "m": "02 HP Compressor",
+   "mat": "steel",
+   "x0": 857.3,
+   "x1": 908.5,
+   "f": 37544,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "vanes_hpc_s2": {
+   "m": "02 HP Compressor",
+   "mat": "steel",
+   "x0": 975.0,
+   "x1": 1021.2,
+   "f": 41876,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "vanes_hpc_s3": {
+   "m": "02 HP Compressor",
+   "mat": "steel",
+   "x0": 1080.3,
+   "x1": 1122.4,
+   "f": 46208,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "vanes_hpc_s4": {
+   "m": "02 HP Compressor",
+   "mat": "steel",
+   "x0": 1175.4,
+   "x1": 1213.1,
+   "f": 50540,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "vanes_hpc_s5": {
+   "m": "02 HP Compressor",
+   "mat": "steel",
+   "x0": 1260.9,
+   "x1": 1294.5,
+   "f": 54872,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "vanes_hpc_s6": {
+   "m": "02 HP Compressor",
+   "mat": "steel",
+   "x0": 1336.8,
+   "x1": 1366.7,
+   "f": 59204,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "vanes_hpc_s7": {
+   "m": "02 HP Compressor",
+   "mat": "steel",
+   "x0": 1404.4,
+   "x1": 1431.1,
+   "f": 63536,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "vanes_hpc_s8": {
+   "m": "02 HP Compressor",
+   "mat": "steel",
+   "x0": 1464.6,
+   "x1": 1487.7,
+   "f": 67868,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "vanes_hpc_s9": {
+   "m": "02 HP Compressor",
+   "mat": "steel",
+   "x0": 1517.9,
+   "x1": 1539.6,
+   "f": 72200,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "vanes_igv": {
+   "m": "01 Inlet and Fan",
+   "mat": "titanium",
+   "x0": -98.4,
+   "x1": -11.6,
+   "f": 20216,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "variable_vane_actuation": {
+   "m": "01 Inlet and Fan",
+   "mat": "steel",
+   "x0": -73.0,
+   "x1": 1108.4,
+   "f": 25932,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "combustor_dome": {
+   "m": "03 Combustor",
+   "mat": "hot_nickel",
+   "x0": 1587.3,
+   "x1": 1620.0,
+   "f": 10112,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "combustor_liner_inner": {
+   "m": "03 Combustor",
+   "mat": "hot_nickel",
+   "x0": 1620.0,
+   "x1": 1980.0,
+   "f": 6368,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "combustor_liner_outer": {
+   "m": "03 Combustor",
+   "mat": "hot_nickel",
+   "x0": 1620.0,
+   "x1": 1980.0,
+   "f": 6336,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "combustor_swirlers": {
+   "m": "03 Combustor",
+   "mat": "hot_nickel",
+   "x0": 1604.0,
+   "x1": 1636.0,
+   "f": 2800,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "diffuser": {
+   "m": "03 Combustor",
+   "mat": "hot_nickel",
+   "x0": 1541.4,
+   "x1": 1577.0,
+   "f": 1296,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "fuel_manifold": {
+   "m": "03 Combustor",
+   "mat": "steel",
+   "x0": 1563.0,
+   "x1": 1589.0,
+   "f": 2016,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "fuel_nozzles": {
+   "m": "03 Combustor",
+   "mat": "steel",
+   "x0": 1550.0,
+   "x1": 1638.0,
+   "f": 7200,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "igniters": {
+   "m": "03 Combustor",
+   "mat": "steel",
+   "x0": 1660.0,
+   "x1": 1720.0,
+   "f": 192,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "blades_hpt_ngv": {
+   "m": "04 Turbines",
+   "mat": "hot_nickel",
+   "x0": 1978.0,
+   "x1": 2048.2,
+   "f": 50646,
+   "n": "46",
+   "spool": null,
+   "spin": null
+  },
+  "blades_hpt_r1": {
+   "m": "04 Turbines",
+   "mat": "hot_nickel",
+   "x0": 2050.2,
+   "x1": 2107.8,
+   "f": 65520,
+   "n": "72",
+   "spool": "hp",
+   "spin": -1.0
+  },
+  "blades_lpt_r1": {
+   "m": "04 Turbines",
+   "mat": "hot_nickel",
+   "x0": 2193.8,
+   "x1": 2244.2,
+   "f": 53680,
+   "n": null,
+   "spool": "lp",
+   "spin": 1.0
+  },
+  "blades_lpt_r2": {
+   "m": "04 Turbines",
+   "mat": "hot_nickel",
+   "x0": 2300.2,
+   "x1": 2345.8,
+   "f": 58560,
+   "n": null,
+   "spool": "lp",
+   "spin": 1.0
+  },
+  "blades_lpt_s1": {
+   "m": "04 Turbines",
+   "mat": "hot_nickel",
+   "x0": 2134.5,
+   "x1": 2191.3,
+   "f": 64604,
+   "n": "62",
+   "spool": null,
+   "spin": null
+  },
+  "blades_lpt_s2": {
+   "m": "04 Turbines",
+   "mat": "hot_nickel",
+   "x0": 2247.2,
+   "x1": 2296.8,
+   "f": 50540,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "hpt_disc": {
+   "m": "04 Turbines",
+   "mat": "hot_nickel",
+   "x0": 1920.0,
+   "x1": 2104.2,
+   "f": 1344,
+   "n": null,
+   "spool": "hp",
+   "spin": -1.0
+  },
+  "lpt_disc_assembly": {
+   "m": "04 Turbines",
+   "mat": "hot_nickel",
+   "x0": 2189.6,
+   "x1": 2401.0,
+   "f": 2688,
+   "n": null,
+   "spool": "lp",
+   "spin": 1.0
+  },
+  "turbine_blade_outer_air_seals": {
+   "m": "04 Turbines",
+   "mat": "hot_nickel",
+   "x0": 2045.4,
+   "x1": 2349.6,
+   "f": 6048,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "turbine_inner_flowpath": {
+   "m": "04 Turbines",
+   "mat": "hot_nickel",
+   "x0": 1970.0,
+   "x1": 2410.0,
+   "f": 1440,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "turbine_interstage_seals": {
+   "m": "04 Turbines",
+   "mat": "steel",
+   "x0": 2115.0,
+   "x1": 2128.5,
+   "f": 2304,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "augmentor_liner": {
+   "m": "05 Augmentor",
+   "mat": "thermal_barrier",
+   "x0": 2762.0,
+   "x1": 3640.0,
+   "f": 11136,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "flameholder": {
+   "m": "05 Augmentor",
+   "mat": "hot_nickel",
+   "x0": 2843.0,
+   "x1": 2880.4,
+   "f": 2676,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "mixer": {
+   "m": "05 Augmentor",
+   "mat": "hot_nickel",
+   "x0": 2520.0,
+   "x1": 2760.0,
+   "f": 5184,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "spraybars": {
+   "m": "05 Augmentor",
+   "mat": "steel",
+   "x0": 2776.0,
+   "x1": 2824.0,
+   "f": 7296,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "nozzle_actuator_ring": {
+   "m": "06 Nozzle",
+   "mat": "steel",
+   "x0": 3570.0,
+   "x1": 3610.0,
+   "f": 2016,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "nozzle_actuators": {
+   "m": "06 Nozzle",
+   "mat": "steel",
+   "x0": 3317.0,
+   "x1": 3590.0,
+   "f": 996,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "nozzle_ext_flaps": {
+   "m": "06 Nozzle",
+   "mat": "casing_alloy",
+   "x0": 3644.0,
+   "x1": 4194.0,
+   "f": 9096,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "nozzle_flaps_convergent": {
+   "m": "06 Nozzle",
+   "mat": "thermal_barrier",
+   "x0": 3640.0,
+   "x1": 3957.0,
+   "f": 2592,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "nozzle_flaps_divergent": {
+   "m": "06 Nozzle",
+   "mat": "thermal_barrier",
+   "x0": 3940.0,
+   "x1": 4210.0,
+   "f": 1752,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "nozzle_links": {
+   "m": "06 Nozzle",
+   "mat": "steel",
+   "x0": 3590.1,
+   "x1": 3869.0,
+   "f": 1104,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "nozzle_seals": {
+   "m": "06 Nozzle",
+   "mat": "thermal_barrier",
+   "x0": 3640.0,
+   "x1": 4210.0,
+   "f": 5280,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "access_panels": {
+   "m": "09 Accessories",
+   "mat": "casing_alloy",
+   "x0": 225.0,
+   "x1": 2340.0,
+   "f": 378,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "antiice_duct": {
+   "m": "09 Accessories",
+   "mat": "steel",
+   "x0": -373.0,
+   "x1": 1181.1,
+   "f": 1198,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "bearing_sumps": {
+   "m": "09 Accessories",
+   "mat": "steel",
+   "x0": -114.0,
+   "x1": 2529.0,
+   "f": 1260,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "bleed_pipes": {
+   "m": "09 Accessories",
+   "mat": "casing_alloy",
+   "x0": 817.4,
+   "x1": 1565.6,
+   "f": 1554,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "borescope_ports": {
+   "m": "09 Accessories",
+   "mat": "steel",
+   "x0": 874.0,
+   "x1": 2406.0,
+   "f": 672,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "engine_control": {
+   "m": "09 Accessories",
+   "mat": "casing_alloy",
+   "x0": 306.0,
+   "x1": 566.0,
+   "f": 660,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "fan_containment": {
+   "m": "01 Inlet and Fan",
+   "mat": "titanium",
+   "x0": 20.0,
+   "x1": 190.0,
+   "f": 864,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "fan_cowl_door": {
+   "m": "09 Accessories",
+   "mat": "casing_alloy",
+   "x0": 286.0,
+   "x1": 760.0,
+   "f": 574,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "fan_door_hardware": {
+   "m": "09 Accessories",
+   "mat": "casing_alloy",
+   "x0": 316.9,
+   "x1": 680.2,
+   "f": 1362,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "fuel_lines": {
+   "m": "09 Accessories",
+   "mat": "steel",
+   "x0": 559.3,
+   "x1": 1582.2,
+   "f": 512,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "gearbox": {
+   "m": "09 Accessories",
+   "mat": "casing_alloy",
+   "x0": 290.0,
+   "x1": 781.3,
+   "f": 1626,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "gearbox_mounts": {
+   "m": "09 Accessories",
+   "mat": "casing_alloy",
+   "x0": 331.4,
+   "x1": 708.6,
+   "f": 176,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "generator_1": {
+   "m": "01 Inlet and Fan",
+   "mat": "casing_alloy",
+   "x0": 327.2,
+   "x1": 472.2,
+   "f": 404,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "generator_2": {
+   "m": "01 Inlet and Fan",
+   "mat": "casing_alloy",
+   "x0": 571.0,
+   "x1": 716.0,
+   "f": 404,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "harnesses": {
+   "m": "09 Accessories",
+   "mat": "rubber",
+   "x0": 52.0,
+   "x1": 3528.0,
+   "f": 1586,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "heat_exchanger": {
+   "m": "09 Accessories",
+   "mat": "steel",
+   "x0": 292.0,
+   "x1": 620.0,
+   "f": 724,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "hydraulic_pump_1": {
+   "m": "01 Inlet and Fan",
+   "mat": "casing_alloy",
+   "x0": 339.0,
+   "x1": 451.0,
+   "f": 230,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "hydraulic_pump_2": {
+   "m": "01 Inlet and Fan",
+   "mat": "casing_alloy",
+   "x0": 569.0,
+   "x1": 681.0,
+   "f": 230,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "ignition_exciters": {
+   "m": "09 Accessories",
+   "mat": "steel",
+   "x0": 470.0,
+   "x1": 1765.9,
+   "f": 596,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "inlet_probes": {
+   "m": "09 Accessories",
+   "mat": "steel",
+   "x0": -324.0,
+   "x1": -276.0,
+   "f": 294,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "mount_links_rear": {
+   "m": "09 Accessories",
+   "mat": "titanium",
+   "x0": 2456.0,
+   "x1": 2650.0,
+   "f": 500,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "oil_lines": {
+   "m": "09 Accessories",
+   "mat": "steel",
+   "x0": 439.7,
+   "x1": 2520.4,
+   "f": 1190,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "oil_pressure_pump": {
+   "m": "01 Inlet and Fan",
+   "mat": "casing_alloy",
+   "x0": 403.8,
+   "x1": 505.8,
+   "f": 230,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "oil_scavenge_pump": {
+   "m": "01 Inlet and Fan",
+   "mat": "casing_alloy",
+   "x0": 536.8,
+   "x1": 648.8,
+   "f": 230,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "oil_tank": {
+   "m": "09 Accessories",
+   "mat": "steel",
+   "x0": 300.0,
+   "x1": 640.0,
+   "f": 444,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "panel_bolts": {
+   "m": "09 Accessories",
+   "mat": "casing_alloy",
+   "x0": 237.0,
+   "x1": 2324.4,
+   "f": 2430,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "t5_harness": {
+   "m": "09 Accessories",
+   "mat": "steel",
+   "x0": 2421.0,
+   "x1": 2474.0,
+   "f": 1312,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "towershaft": {
+   "m": "09 Accessories",
+   "mat": "steel",
+   "x0": 728.0,
+   "x1": 852.0,
+   "f": 238,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "turbine_cooling_manifold": {
+   "m": "04 Turbines",
+   "mat": "steel",
+   "x0": 1499.2,
+   "x1": 2360.8,
+   "f": 2762,
+   "n": null,
+   "spool": null,
+   "spin": null
+  },
+  "vbv_doors": {
+   "m": "09 Accessories",
+   "mat": "casing_alloy",
+   "x0": 646.0,
+   "x1": 767.0,
+   "f": 966,
+   "n": null,
+   "spool": null,
+   "spin": null
+  }
+ }
+}
