@@ -866,6 +866,88 @@ export function computeJetEngineCycleAndGeometry(
   };
 }
 
+/**
+ * Off-design steady/spool operating-point solver grounded in Saravanamuttoo Ch. 8,
+ * Mattingly Ch. 8, and Rensselaer CORE (engine_match.py / RPM_Sweep_OffDesign.py).
+ * At spoolFraction = 1.0, reproduces computeJetEngineCycleAndGeometry(params) identically.
+ */
+export function computeJetEngineOperatingPoint(
+  params: JetEngineDesignParams,
+  spoolFraction: number
+): JetEngineCycleSummary {
+  const s = Math.max(0, Math.min(1.15, spoolFraction));
+  if (Math.abs(s - 1.0) < 1e-4) {
+    return computeJetEngineCycleAndGeometry(params);
+  }
+
+  if (s <= 0.005) {
+    const base = computeJetEngineCycleAndGeometry(params);
+    return {
+      ...base,
+      tipSpeedMs: 0,
+      tipMachNumber: 0,
+      inducerRelMach: 0,
+      impellerTipSpeedMs: 0,
+      turbineTipSpeedMs: 0,
+      turbineAn2: 0,
+      impellerBurstMargin: 99,
+      overallPressureRatio: 1.0,
+      airMassFlowKgS: 0,
+      estimatedThrustN: 0,
+      compressorExitTempK: 288.15,
+      egtCelsius: 15,
+      fuelFlowMlMin: 0,
+      fuelLineVelocityMs: 0,
+      fuelAirRatio: 0,
+      exhaustVelocityMs: 0,
+      nozzlePressureRatio: 1.0,
+      nozzleChoked: false,
+      tsfcGKnS: 0,
+      bearingDnIndex: 0,
+      casingHoopStressMPa: 0,
+      bladeCentrifugalStressMPa: 0,
+      bearingFrictionPowerW: 0,
+      discWindagePowerW: 0,
+      mechanicalEfficiencyPct: 100,
+      combustorPressureDropPct: 0,
+      combustorRefVelMs: 0,
+      combustorResidenceTimeMs: 0,
+      stations: base.stations.map((st) => ({
+        ...st,
+        tempK: 288.15,
+        pressureKPa: 101.325,
+        velocityMs: 0,
+      })),
+    };
+  }
+
+  const t0 = 288.15;
+  const idleFrac = 0.58 + 0.42 * Math.pow(0.15, 1.5);
+  const tempFrac = s >= 0.15 ? 0.58 + 0.42 * Math.pow(s, 1.5) : (s / 0.15) * idleFrac;
+  const liveRpm = Math.max(1000, params.designRpm * s);
+  const liveT04 = t0 + Math.max(0, params.turbineInletTempK - t0) * tempFrac;
+
+  const raw = computeJetEngineCycleAndGeometry({
+    ...params,
+    designRpm: liveRpm,
+    turbineInletTempK: liveT04,
+  });
+
+  const deHallerRatio = Math.max(
+    0.42,
+    Math.min(0.95, raw.deHallerRatio - 0.055 * (1 - s) * (1 - s))
+  );
+  const zweifelCoefficient = Number(
+    (raw.zweifelCoefficient * Math.max(0.78, Math.min(1.35, Math.pow(Math.max(0.2, s), -0.18)))).toFixed(4)
+  );
+
+  return {
+    ...raw,
+    deHallerRatio,
+    zweifelCoefficient,
+  };
+}
+
 function checkRange(opts: {
   key: string;
   label: string;

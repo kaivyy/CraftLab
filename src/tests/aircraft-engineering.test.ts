@@ -8,6 +8,7 @@ import { computePreliminarySparAnalysis } from '@/modules/aircraft/structures';
 import { evaluateAircraftDesignHealth } from '@/core/engineering/validation/designHealth';
 import {
   computeJetEngineCycleAndGeometry,
+  computeJetEngineOperatingPoint,
   DEFAULT_JET_ENGINE_PARAMS,
   evaluateJetEngineHealth,
 } from '@/modules/jet-engine/parametricEngine';
@@ -229,6 +230,29 @@ describe('Aircraft Engineering Modules', () => {
       designRpm: 80000,
     });
     expect(lowRpmCycle.tipMachNumber).toBeLessThan(cycle.tipMachNumber * 0.72);
+
+    // Off-design live operating-point solver (Saravanamuttoo Ch. 8 / CORE)
+    const opStandstill = computeJetEngineOperatingPoint(DEFAULT_JET_ENGINE_PARAMS, 0);
+    expect(opStandstill.estimatedThrustN).toBe(0);
+    expect(opStandstill.overallPressureRatio).toBe(1.0);
+    expect(opStandstill.airMassFlowKgS).toBe(0);
+    expect(opStandstill.fuelFlowMlMin).toBe(0);
+    expect(opStandstill.tipSpeedMs).toBe(0);
+
+    const op35 = computeJetEngineOperatingPoint(DEFAULT_JET_ENGINE_PARAMS, 0.35);
+    const op65 = computeJetEngineOperatingPoint(DEFAULT_JET_ENGINE_PARAMS, 0.65);
+    const op100 = computeJetEngineOperatingPoint(DEFAULT_JET_ENGINE_PARAMS, 1.0);
+    expect(op100.estimatedThrustN).toBeCloseTo(cycle.estimatedThrustN, 5);
+    expect(op100.overallPressureRatio).toBeCloseTo(cycle.overallPressureRatio, 5);
+    expect(op100.deHallerRatio).toBeCloseTo(cycle.deHallerRatio, 5);
+    expect(op100.zweifelCoefficient).toBeCloseTo(cycle.zweifelCoefficient, 5);
+    expect(op35.estimatedThrustN).toBeLessThan(op65.estimatedThrustN);
+    expect(op65.estimatedThrustN).toBeLessThan(op100.estimatedThrustN);
+    expect(op35.overallPressureRatio).toBeLessThan(op65.overallPressureRatio);
+    expect(op65.overallPressureRatio).toBeLessThan(op100.overallPressureRatio);
+    expect(op35.bearingFrictionPowerW).toBeLessThan(op65.bearingFrictionPowerW);
+    expect(op65.bearingFrictionPowerW).toBeLessThan(op100.bearingFrictionPowerW);
+    expect((op65.overallPressureRatio - 1) / (op100.overallPressureRatio - 1)).toBeLessThan(0.65);
 
     const stiffFail = evaluateJetEngineHealth({
       ...DEFAULT_JET_ENGINE_PARAMS,

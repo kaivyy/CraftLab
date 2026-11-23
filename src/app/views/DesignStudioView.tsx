@@ -18,8 +18,10 @@ import {
   STAGE_LABELS,
 } from '@/modules/aircraft/geometry/assemblyConfig';
 import { SIMPLE_ENGINE_PARTS } from '@/three/geometry/SimpleMicroJetModel';
+import { animationRuntime } from '@/three/animationRuntime';
 import {
   computeJetEngineCycleAndGeometry,
+  computeJetEngineOperatingPoint,
   DEFAULT_JET_ENGINE_PARAMS,
   ENGINE_SECTION_LABELS,
   evaluateJetEngineHealth,
@@ -120,6 +122,34 @@ export function DesignStudioView() {
 
   const [mobileSheetExpanded, setMobileSheetExpanded] = useState(false);
   const [kbTab, setKbTab] = useState<'alloys' | 'bearings' | 'engines' | 'iso'>('alloys');
+  const [liveSpool, setLiveSpool] = useState(0);
+  const isEngineView =
+    viewport.modelSource === 'f110_turbofan' || viewport.modelSource === 'simple_microjet';
+
+  useEffect(() => {
+    if (!isEngineView) return;
+    if (!viewport.engineRunning && animationRuntime.spool <= 0.004 && liveSpool <= 0.004) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      const rt = animationRuntime.spool;
+      if (rt > 0.004) {
+        setLiveSpool(rt);
+      } else if (viewport.engineRunning) {
+        const target = Math.max(0.15, viewport.engineThrottlePct / 100);
+        setLiveSpool((prev) => {
+          const next = prev + (target - prev) * 0.25;
+          return Math.abs(target - next) < 0.004 ? target : next;
+        });
+      } else {
+        setLiveSpool((prev) => {
+          const next = prev * 0.78;
+          return next < 0.004 ? 0 : next;
+        });
+      }
+    }, 100);
+    return () => window.clearInterval(timer);
+  }, [viewport.engineRunning, viewport.engineThrottlePct, isEngineView, liveSpool]);
   const activePresetId = useMemo(() => {
     const match = MICROJET_PRESETS.find((preset) =>
       (Object.keys(preset.params) as Array<keyof JetEngineDesignParams>).every(
@@ -220,8 +250,16 @@ export function DesignStudioView() {
   const g = aircraft.geometry;
   const defG = SCIENTIFIC_DEFAULTS.geometry;
   const defAero = SCIENTIFIC_DEFAULTS.aeroTestConditions;
-  const isEngineView =
-    viewport.modelSource === 'f110_turbofan' || viewport.modelSource === 'simple_microjet';
+
+  const isF110 = viewport.modelSource === 'f110_turbofan';
+  const isLiveOperating = !isF110 && (viewport.engineRunning || liveSpool > 0.004);
+  const activeSpool = isLiveOperating
+    ? Math.max(0.01, liveSpool > 0.004 ? liveSpool : Math.max(0.15, viewport.engineThrottlePct / 100))
+    : 1.0;
+  const activeCycle = useMemo(
+    () => (isLiveOperating ? computeJetEngineOperatingPoint(jetEngineParams, activeSpool) : engineCycle),
+    [isLiveOperating, jetEngineParams, activeSpool, engineCycle]
+  );
 
   const selectedPartMeta = viewport.selectedPartId
     ? ASSEMBLY_PART_MAP[viewport.selectedPartId] ?? null
@@ -230,18 +268,27 @@ export function DesignStudioView() {
     ? SIMPLE_ENGINE_PARTS[viewport.selectedPartId] ?? null
     : null;
 
-  // Conceptual engine cycle metrics for F110 / Simple Micro-Jet educational readouts
-  const throttleFrac = viewport.engineRunning ? viewport.engineThrottlePct / 100 : 0;
-  const isF110 = viewport.modelSource === 'f110_turbofan';
-  const estRpm = isF110
-    ? Math.round(throttleFrac * 14200)
-    : Math.round(throttleFrac * jetEngineParams.designRpm);
+  // Dynamic educational cycle metrics synchronized with live spool & off-design physics
+  const f110Spool =
+    viewport.engineRunning || liveSpool > 0.004
+      ? Math.max(liveSpool, viewport.engineRunning ? viewport.engineThrottlePct / 100 : 0)
+      : 0;
+  const liveRpmActual = isF110
+    ? Math.round(f110Spool * 14200)
+    : isLiveOperating
+      ? Math.round(jetEngineParams.designRpm * activeSpool)
+      : 0;
+  const estRpm = liveRpmActual;
   const estOpr = isF110
-    ? (1 + throttleFrac * 29.7).toFixed(1)
-    : (1 + throttleFrac * Math.max(0.1, engineCycle.overallPressureRatio - 1)).toFixed(2);
-  const estEgtC = Math.round(
-    20 + throttleFrac * (isF110 ? 920 : Math.max(320, engineCycle.egtCelsius - 20))
-  );
+    ? (1 + 29.7 * f110Spool * f110Spool).toFixed(1)
+    : isLiveOperating
+      ? activeCycle.overallPressureRatio.toFixed(2)
+      : '1.00';
+  const estEgtC = isF110
+    ? Math.round(15 + (f110Spool > 0.01 ? (0.58 + 0.42 * Math.pow(f110Spool, 1.5)) * 920 : 0))
+    : isLiveOperating
+      ? activeCycle.egtCelsius
+      : 15;
   const activeEngineSectionInfo = ENGINE_SECTION_LABELS[viewport.engineSectionFocus];
 
   const applyEngineSuggestion = (s: CoupledParameterSuggestion) => {
@@ -601,11 +648,11 @@ export function DesignStudioView() {
             </div>
             <div className="bg-[#171717] border border-[#292929] p-1.5 rounded-[2px]">
               <span className="block text-[10px] text-[#8A8A8A] font-sans">Bearing DN</span>
-              <span className="text-[#00D9FF]">{(engineCycle.bearingDnIndex / 1e6).toFixed(2)}M</span>
+              <span className="text-[#00D9FF]">{(activeCycle.bearingDnIndex / 1e6).toFixed(2)}M</span>
             </div>
             <div className="bg-[#171717] border border-[#292929] p-1.5 rounded-[2px]">
               <span className="block text-[10px] text-[#8A8A8A] font-sans">Cover Stress</span>
-              <span className="text-[#F5F5F5]">{engineCycle.casingHoopStressMPa.toFixed(1)} MPa</span>
+              <span className="text-[#F5F5F5]">{activeCycle.casingHoopStressMPa.toFixed(1)} MPa</span>
             </div>
           </div>
 
@@ -683,10 +730,10 @@ export function DesignStudioView() {
               </div>
               <div className="bg-[#141414] border border-[#292929] p-1.5 rounded-[2px] col-span-2 min-w-0">
                 <span className="block text-[10px] text-[#8A8A8A] font-sans truncate">
-                  SKF Bearing + Windage Loss (Mech Eff {engineCycle.mechanicalEfficiencyPct.toFixed(2)}%)
+                  SKF Bearing + Windage Loss (Mech Eff {activeCycle.mechanicalEfficiencyPct.toFixed(2)}%)
                 </span>
                 <span className="text-[#FF9B45] truncate block">
-                  {(engineCycle.bearingFrictionPowerW + engineCycle.discWindagePowerW).toFixed(0)} W ({engineCycle.bearingFrictionPowerW.toFixed(0)} W brg + {engineCycle.discWindagePowerW.toFixed(0)} W wind)
+                  {(activeCycle.bearingFrictionPowerW + activeCycle.discWindagePowerW).toFixed(0)} W ({activeCycle.bearingFrictionPowerW.toFixed(0)} W brg + {activeCycle.discWindagePowerW.toFixed(0)} W wind)
                 </span>
               </div>
               <div className="bg-[#141414] border border-[#292929] p-1.5 rounded-[2px] col-span-2 min-w-0">
@@ -977,7 +1024,7 @@ export function DesignStudioView() {
           <div className="grid grid-cols-3 gap-1.5 pt-1 border-t border-[#292929] font-mono-num text-[11px]">
             <div className="bg-[#171717] border border-[#292929] p-1.5 rounded-[2px]">
               <span className="block text-[10px] text-[#8A8A8A] font-sans">Est. Fuel Flow</span>
-              <span className="text-[#FF9B45]">{engineCycle.fuelFlowMlMin} mL/min</span>
+              <span className="text-[#FF9B45]">{activeCycle.fuelFlowMlMin} mL/min</span>
             </div>
             <div className="bg-[#171717] border border-[#292929] p-1.5 rounded-[2px]">
               <span className="block text-[10px] text-[#8A8A8A] font-sans">Injector Pitch</span>
@@ -1002,70 +1049,70 @@ export function DesignStudioView() {
               <span className="block text-[10px] text-[#8A8A8A] font-sans truncate">Inducer M1s,rel</span>
               <span
                 className={
-                  engineCycle.inducerRelMach <= 0.9
+                  activeCycle.inducerRelMach <= 0.9
                     ? 'text-[#28C78A]'
-                    : engineCycle.inducerRelMach <= 1.0
+                    : activeCycle.inducerRelMach <= 1.0
                       ? 'text-[#F2B84B]'
                       : 'text-[#EF5350]'
                 }
               >
-                {engineCycle.inducerRelMach.toFixed(3)}
+                {activeCycle.inducerRelMach.toFixed(3)}
               </span>
             </div>
             <div className="bg-[#171717] border border-[#292929] p-1.5 rounded-[2px] min-w-0">
               <span className="block text-[10px] text-[#8A8A8A] font-sans truncate">U2 Impeller</span>
               <span
                 className={
-                  engineCycle.impellerTipSpeedMs <= 520
+                  activeCycle.impellerTipSpeedMs <= 520
                     ? 'text-[#28C78A]'
-                    : engineCycle.impellerTipSpeedMs <= 560
+                    : activeCycle.impellerTipSpeedMs <= 560
                       ? 'text-[#F2B84B]'
                       : 'text-[#EF5350]'
                 }
               >
-                {engineCycle.impellerTipSpeedMs.toFixed(0)} m/s
+                {activeCycle.impellerTipSpeedMs.toFixed(0)} m/s
               </span>
             </div>
             <div className="bg-[#171717] border border-[#292929] p-1.5 rounded-[2px] min-w-0">
               <span className="block text-[10px] text-[#8A8A8A] font-sans truncate">U tip Turbine</span>
               <span
                 className={
-                  engineCycle.turbineTipSpeedMs <= 450
+                  activeCycle.turbineTipSpeedMs <= 450
                     ? 'text-[#28C78A]'
-                    : engineCycle.turbineTipSpeedMs <= 500
+                    : activeCycle.turbineTipSpeedMs <= 500
                       ? 'text-[#F2B84B]'
                       : 'text-[#EF5350]'
                 }
               >
-                {engineCycle.turbineTipSpeedMs.toFixed(0)} m/s
+                {activeCycle.turbineTipSpeedMs.toFixed(0)} m/s
               </span>
             </div>
             <div className="bg-[#171717] border border-[#292929] p-1.5 rounded-[2px] min-w-0">
               <span className="block text-[10px] text-[#8A8A8A] font-sans truncate">Turbine AN^2</span>
               <span
                 className={
-                  engineCycle.turbineAn2 <= 5e7
+                  activeCycle.turbineAn2 <= 5e7
                     ? 'text-[#28C78A]'
-                    : engineCycle.turbineAn2 <= 6e7
+                    : activeCycle.turbineAn2 <= 6e7
                       ? 'text-[#F2B84B]'
                       : 'text-[#EF5350]'
                 }
               >
-                {(engineCycle.turbineAn2 / 1e7).toFixed(2)}e7
+                {(activeCycle.turbineAn2 / 1e7).toFixed(2)}e7
               </span>
             </div>
             <div className="bg-[#171717] border border-[#292929] p-1.5 rounded-[2px] min-w-0 col-span-2 sm:col-span-2">
               <span className="block text-[10px] text-[#8A8A8A] font-sans truncate">Burst Margin (Robinson)</span>
               <span
                 className={
-                  engineCycle.impellerBurstMargin >= 1.5
+                  activeCycle.impellerBurstMargin >= 1.5
                     ? 'text-[#28C78A]'
-                    : engineCycle.impellerBurstMargin >= 1.2
+                    : activeCycle.impellerBurstMargin >= 1.2
                       ? 'text-[#F2B84B]'
                       : 'text-[#EF5350]'
                 }
               >
-                {engineCycle.impellerBurstMargin.toFixed(2)}x (min 1.50x)
+                {activeCycle.impellerBurstMargin.toFixed(2)}x (min 1.50x)
               </span>
             </div>
           </div>
@@ -1073,21 +1120,21 @@ export function DesignStudioView() {
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 font-mono-num text-[11px]">
             <div className="bg-[#141414] border border-[#292929] p-1.5 rounded-[2px] min-w-0">
               <span className="block text-[10px] text-[#8A8A8A] font-sans truncate">V_exit Nozzle</span>
-              <span className="text-[#00D9FF] truncate block">{engineCycle.exhaustVelocityMs.toFixed(0)} m/s</span>
+              <span className="text-[#00D9FF] truncate block">{activeCycle.exhaustVelocityMs.toFixed(0)} m/s</span>
             </div>
             <div className="bg-[#141414] border border-[#292929] p-1.5 rounded-[2px] min-w-0">
               <span className="block text-[10px] text-[#8A8A8A] font-sans truncate">TSFC</span>
-              <span className="text-[#F5F5F5] truncate block">{engineCycle.tsfcGKnS.toFixed(1)} g/kNs</span>
+              <span className="text-[#F5F5F5] truncate block">{activeCycle.tsfcGKnS.toFixed(1)} g/kNs</span>
             </div>
             <div className="bg-[#141414] border border-[#292929] p-1.5 rounded-[2px] min-w-0">
               <span className="block text-[10px] text-[#8A8A8A] font-sans truncate">NPR</span>
               <span className="text-[#FF9B45] truncate block">
-                {engineCycle.nozzlePressureRatio.toFixed(2)} ({engineCycle.nozzleChoked ? 'Choked' : 'Subsonic'})
+                {activeCycle.nozzlePressureRatio.toFixed(2)} ({activeCycle.nozzleChoked ? 'Choked' : 'Subsonic'})
               </span>
             </div>
             <div className="bg-[#141414] border border-[#292929] p-1.5 rounded-[2px] min-w-0">
               <span className="block text-[10px] text-[#8A8A8A] font-sans truncate">FAR (cp(T))</span>
-              <span className="text-[#28C78A] truncate block">{engineCycle.fuelAirRatio.toFixed(4)}</span>
+              <span className="text-[#28C78A] truncate block">{activeCycle.fuelAirRatio.toFixed(4)}</span>
             </div>
           </div>
 
@@ -1171,35 +1218,35 @@ export function DesignStudioView() {
               <span className="block text-[10px] text-[#8A8A8A] font-sans truncate">Residence tau_res</span>
               <span
                 className={
-                  engineCycle.combustorResidenceTimeMs >= 1.8
+                  activeCycle.combustorResidenceTimeMs >= 1.8
                     ? 'text-[#28C78A]'
-                    : engineCycle.combustorResidenceTimeMs >= 1.2
+                    : activeCycle.combustorResidenceTimeMs >= 1.2
                       ? 'text-[#F2B84B]'
                       : 'text-[#EF5350]'
                 }
               >
-                {engineCycle.combustorResidenceTimeMs.toFixed(2)} ms
+                {activeCycle.combustorResidenceTimeMs.toFixed(2)} ms
               </span>
             </div>
             <div className="bg-[#171717] border border-[#292929] p-1.5 rounded-[2px] min-w-0">
               <span className="block text-[10px] text-[#8A8A8A] font-sans truncate">dP34 / P03 (K=20)</span>
-              <span className="text-[#FF9B45]">{engineCycle.combustorPressureDropPct.toFixed(1)}%</span>
+              <span className="text-[#FF9B45]">{activeCycle.combustorPressureDropPct.toFixed(1)}%</span>
             </div>
             <div className="bg-[#171717] border border-[#292929] p-1.5 rounded-[2px] min-w-0">
               <span className="block text-[10px] text-[#8A8A8A] font-sans truncate">Combustor L/D</span>
               <span
                 className={
-                  engineCycle.combustorLdRatio >= 0.7 && engineCycle.combustorLdRatio <= 2.0
+                  activeCycle.combustorLdRatio >= 0.7 && activeCycle.combustorLdRatio <= 2.0
                     ? 'text-[#28C78A]'
                     : 'text-[#F2B84B]'
                 }
               >
-                {engineCycle.combustorLdRatio.toFixed(2)}
+                {activeCycle.combustorLdRatio.toFixed(2)}
               </span>
             </div>
             <div className="bg-[#171717] border border-[#292929] p-1.5 rounded-[2px] min-w-0">
               <span className="block text-[10px] text-[#8A8A8A] font-sans truncate">Diffuser alpha3</span>
-              <span className="text-[#00D9FF]">{engineCycle.diffuserVaneAngleDeg.toFixed(1)} deg</span>
+              <span className="text-[#00D9FF]">{activeCycle.diffuserVaneAngleDeg.toFixed(1)} deg</span>
             </div>
           </div>
 
@@ -1210,7 +1257,7 @@ export function DesignStudioView() {
               <span>T (K)</span>
               <span>P (kPa) / V</span>
             </div>
-            {engineCycle.stations.map((st) => (
+            {activeCycle.stations.map((st) => (
               <div key={st.code} className="grid grid-cols-4 gap-1 font-mono-num py-0.5 text-[11px]">
                 <span className="text-[#00D9FF]">St {st.code}</span>
                 <span className="text-[#D4D4D4] font-sans truncate">{st.name}</span>
@@ -2058,70 +2105,98 @@ export function DesignStudioView() {
             <div className="shrink-0 bg-[#0D0D0D] border-t border-[#292929] p-2.5">
               {isEngineView ? (
                 <>
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-[#8A8A8A]">
-                      Live Turbomachinery Aerodynamics &amp; Journal Limits
-                    </span>
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-[#8A8A8A]">
+                        Live Turbomachinery Aerodynamics &amp; Journal Limits
+                      </span>
+                      {!isF110 && (
+                        <span
+                          className={`px-1.5 py-0.5 text-[10px] font-mono-num rounded-[2px] border ${
+                            isLiveOperating
+                              ? 'border-[#28C78A]/60 bg-[#28C78A]/15 text-[#28C78A]'
+                              : 'border-[#292929] bg-[#141414] text-[#8A8A8A]'
+                          }`}
+                        >
+                          {isLiveOperating
+                            ? `LIVE RUN: ${liveRpmActual.toLocaleString()} RPM (${Math.round(activeSpool * 100)}%)`
+                            : `DESIGN POINT: ${jetEngineParams.designRpm.toLocaleString()} RPM (Standby)`}
+                        </span>
+                      )}
+                    </div>
                     <ProvenanceTag provenance="theoretical" compact />
                   </div>
                   <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-2">
                     <MetricCell
                       label="Tip Speed / Mach"
-                      value={`${engineCycle.tipSpeedMs.toFixed(0)} m/s`}
-                      unit={`M ${engineCycle.tipMachNumber.toFixed(2)}`}
+                      value={`${activeCycle.tipSpeedMs.toFixed(0)} m/s`}
+                      unit={`M ${activeCycle.tipMachNumber.toFixed(2)}`}
+                      subtext={isLiveOperating ? `Design ${engineCycle.tipSpeedMs.toFixed(0)} m/s` : undefined}
                       status={
-                        engineHealth.systemChecks.find((c) => c.key === 'eng_tip_mach')?.status ===
-                        'optimal'
+                        activeCycle.tipMachNumber <= 1.35
                           ? 'ok'
                           : 'warning'
                       }
                     />
                     <MetricCell
                       label="de Haller (W2/W1)"
-                      value={engineCycle.deHallerRatio.toFixed(3)}
-                      subtext={`Solidity ${engineCycle.compressorSolidity.toFixed(2)}`}
+                      value={activeCycle.deHallerRatio.toFixed(3)}
+                      subtext={`Solidity ${activeCycle.compressorSolidity.toFixed(2)}`}
                       status={
-                        engineHealth.systemChecks.find((c) => c.key === 'eng_de_haller')?.status ===
-                        'critical'
+                        activeCycle.deHallerRatio < 0.65
                           ? 'error'
-                          : engineHealth.systemChecks.find((c) => c.key === 'eng_de_haller')
-                                ?.status === 'optimal'
+                          : activeCycle.deHallerRatio >= 0.72 && activeCycle.deHallerRatio <= 0.88
                             ? 'ok'
                             : 'warning'
                       }
                     />
                     <MetricCell
                       label="Zweifel Loading"
-                      value={engineCycle.zweifelCoefficient.toFixed(3)}
-                      subtext={`Solidity ${engineCycle.turbineSolidity.toFixed(2)}`}
+                      value={activeCycle.zweifelCoefficient.toFixed(3)}
+                      subtext={`Solidity ${activeCycle.turbineSolidity.toFixed(2)}`}
                       status={
-                        engineHealth.systemChecks.find((c) => c.key === 'eng_zweifel')?.status ===
-                        'critical'
+                        activeCycle.zweifelCoefficient > 1.35 || activeCycle.zweifelCoefficient < 0.55
                           ? 'error'
-                          : engineHealth.systemChecks.find((c) => c.key === 'eng_zweifel')
-                                ?.status === 'optimal'
+                          : activeCycle.zweifelCoefficient >= 0.78 && activeCycle.zweifelCoefficient <= 1.08
                             ? 'ok'
                             : 'warning'
                       }
                     />
                     <MetricCell
                       label="NGV / Rotor GCD"
-                      value={String(engineCycle.ngvTurbineGcd)}
+                      value={String(activeCycle.ngvTurbineGcd)}
                       subtext={`${jetEngineParams.turbineNgvCount} / ${jetEngineParams.turbineBladeCount}`}
-                      status={engineCycle.ngvTurbineGcd <= 2 ? 'ok' : 'warning'}
+                      status={activeCycle.ngvTurbineGcd <= 2 ? 'ok' : 'warning'}
                     />
                     <MetricCell
                       label="OPR / Mass Flow"
-                      value={`${engineCycle.overallPressureRatio.toFixed(2)}:1`}
-                      unit={`${engineCycle.airMassFlowKgS.toFixed(2)} kg/s`}
+                      value={`${activeCycle.overallPressureRatio.toFixed(2)}:1`}
+                      unit={`${activeCycle.airMassFlowKgS.toFixed(2)} kg/s`}
+                      subtext={isLiveOperating ? `Max ${engineCycle.overallPressureRatio.toFixed(2)}:1` : undefined}
                     />
                     <MetricCell
                       label="Est. Core Thrust"
-                      value={engineCycle.estimatedThrustN.toFixed(1)}
+                      value={activeCycle.estimatedThrustN.toFixed(1)}
                       unit="N"
-                      subtext={`L/D ${engineCycle.lengthToDiameterRatio.toFixed(2)}`}
+                      subtext={
+                        isLiveOperating
+                          ? `Max ${engineCycle.estimatedThrustN.toFixed(1)} N`
+                          : `L/D ${activeCycle.lengthToDiameterRatio.toFixed(2)}`
+                      }
                     />
                   </div>
+                  {!isF110 && (
+                    <div className="mt-2 pt-1.5 border-t border-[#292929] flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[10px] font-mono-num text-[#B8B8B8]">
+                      <span>
+                        <strong className="text-[#00D9FF] font-sans">Input:</strong>{' '}
+                        {isLiveOperating ? liveRpmActual.toLocaleString() : jetEngineParams.designRpm.toLocaleString()} RPM | Air {activeCycle.airMassFlowKgS.toFixed(2)} kg/s | Fuel {activeCycle.fuelFlowMlMin} mL/min | T04 {(activeCycle.stations[4]?.tempK ?? jetEngineParams.turbineInletTempK).toFixed(0)} K
+                      </span>
+                      <span>
+                        <strong className="text-[#28C78A] font-sans">Output:</strong>{' '}
+                        V_exit {activeCycle.exhaustVelocityMs.toFixed(0)} m/s | EGT {activeCycle.egtCelsius} C | TSFC {activeCycle.tsfcGKnS.toFixed(1)} g/kNs | SKF+Wind {(activeCycle.bearingFrictionPowerW + activeCycle.discWindagePowerW).toFixed(0)} W
+                      </span>
+                    </div>
+                  )}
                 </>
               ) : (
                 <>
