@@ -92,7 +92,8 @@ export const SIMPLE_ENGINE_PARTS: Record<string, SimpleEnginePartMeta> = {
     system: 'rotating',
     section: 'sec_e_shaft_bearings',
     explodeOffset: [0, -0.22, 0],
-    description: 'Main shaft and front/rear bearing carriers transmitting turbine power to compressor.',
+    description:
+      'Stepped rotor shaft, hybrid Si3N4 ceramic angular-contact bearings, central shaft tunnel, and radial body-support struts.',
   },
   mj_exhaust_cone: {
     id: 'mj_exhaust_cone',
@@ -1159,43 +1160,156 @@ export function SimpleMicroJetModel({
         {renderLabel('mj_diffuser', [-0.22 * lScale, rComp + 0.14, 0])}
       </group>
 
-      {/* 5. Bagian E: Main Rotor Shaft & Bearings */}
+      {/* 5. Bagian E: Main Rotor Shaft, Hybrid Ceramic Bearings, Tunnel & Body-Support Struts */}
       <group
         visible={pShaft.visible}
         ref={(el) => {
           partRefs.current.mj_shaft_bearings = el;
         }}
       >
-        <group
-          ref={(el) => {
-            rotorSpinRefs.current[1] = el;
-          }}
-          onClick={(e) => handlePartClick('mj_shaft_bearings', e)}
-        >
-          <mesh position={[-0.02 * lScale, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
-            <cylinderGeometry args={[rShaft, rShaft, 0.94 * lScale, 20]} />
-            <meshStandardMaterial
-              color={pShaft.isSelected ? '#00D9FF' : '#94A3B8'}
-              metalness={0.9}
-              roughness={0.2}
-              wireframe={pShaft.wireframe}
-              transparent={pShaft.transparent}
-              opacity={pShaft.opacity}
-            />
-          </mesh>
-          {[-bearingHalfSpan, bearingHalfSpan].map((bx) => (
-            <mesh key={bx} position={[bx, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
-              <cylinderGeometry args={[Math.max(0.036, rShaft * 1.85), Math.max(0.036, rShaft * 1.85), 0.07 * lScale, 20]} />
-              <meshStandardMaterial
-                color={pShaft.isSelected ? '#00D9FF' : '#334155'}
-                metalness={0.75}
-                roughness={0.35}
-                transparent={pShaft.transparent}
-                opacity={pShaft.opacity}
-              />
-            </mesh>
-          ))}
-        </group>
+        {(() => {
+          const bearingOuterDiaMm =
+            jetParams.shaftDiameterMm <= 8
+              ? 22
+              : jetParams.shaftDiameterMm <= 10
+                ? 26
+                : jetParams.shaftDiameterMm <= 12
+                  ? 28
+                  : jetParams.shaftDiameterMm <= 15
+                    ? 32
+                    : 42;
+          const rBrgOuter = Math.max(rShaft * 1.65, (bearingOuterDiaMm / 110) * 0.27);
+          const rInnerRace = rShaft * 1.24;
+          const rPitch = 0.5 * (rInnerRace + rBrgOuter);
+          const ballR = Math.max(0.0045, (rBrgOuter - rInnerRace) * 0.34);
+          const rTunnel = Math.min(rOuter * 0.52, rBrgOuter + 0.015);
+          const rBodyMount = rOuter * 0.96;
+          const strutLen = Math.max(0.02, rBodyMount - rTunnel);
+          const strutMidR = rTunnel + strutLen * 0.5;
+          const tunnelLen = Math.max(0.12, bearingHalfSpan * 2 + 0.055 * lScale);
+
+          return (
+            <>
+              {/* Rotating Shaft, Lock Nuts, Bearing Inner Races & Ceramic Balls */}
+              <group
+                ref={(el) => {
+                  rotorSpinRefs.current[1] = el;
+                }}
+                onClick={(e) => handlePartClick('mj_shaft_bearings', e)}
+              >
+                <mesh position={[-0.02 * lScale, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
+                  <cylinderGeometry args={[rShaft, rShaft, 0.94 * lScale, 20]} />
+                  <meshStandardMaterial
+                    color={pShaft.isSelected ? '#00D9FF' : '#94A3B8'}
+                    metalness={0.9}
+                    roughness={0.2}
+                    wireframe={pShaft.wireframe}
+                    transparent={pShaft.transparent}
+                    opacity={pShaft.opacity}
+                  />
+                </mesh>
+                {/* Front & Rear Shaft Lock Nuts */}
+                {[-0.47 * lScale, 0.49 * lScale].map((nx) => (
+                  <mesh key={nx} position={[nx, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
+                    <cylinderGeometry args={[rShaft * 1.35, rShaft * 1.35, 0.032 * lScale, 6]} />
+                    <meshStandardMaterial color="#CBD5E1" metalness={0.88} roughness={0.22} />
+                  </mesh>
+                ))}
+                {/* Inner Bearing Races + 8 Ceramic Si3N4 Balls per Bearing */}
+                {[-bearingHalfSpan, bearingHalfSpan].map((bx) => (
+                  <group key={bx} position={[bx, 0, 0]}>
+                    <mesh rotation={[0, 0, Math.PI / 2]}>
+                      <cylinderGeometry args={[rInnerRace, rInnerRace, 0.038 * lScale, 20]} />
+                      <meshStandardMaterial color="#CBD5E1" metalness={0.88} roughness={0.2} />
+                    </mesh>
+                    {Array.from({ length: 8 }, (_, bi) => {
+                      const bang = (bi / 8) * Math.PI * 2;
+                      return (
+                        <mesh
+                          key={bi}
+                          position={[0, Math.sin(bang) * rPitch, Math.cos(bang) * rPitch]}
+                        >
+                          <sphereGeometry args={[ballR, 10, 10]} />
+                          <meshStandardMaterial color="#1E293B" metalness={0.45} roughness={0.12} />
+                        </mesh>
+                      );
+                    })}
+                  </group>
+                ))}
+              </group>
+
+              {/* Stationary Bearing Tunnel, Carriers, Preload Spring & 5-Strut Body Mounts */}
+              <group onClick={(e) => handlePartClick('mj_shaft_bearings', e)}>
+                {/* Central Bearing Tunnel (TU-01) */}
+                <mesh position={[0, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
+                  <cylinderGeometry args={[rTunnel, rTunnel, tunnelLen, 28, 1, true]} />
+                  <meshStandardMaterial
+                    color={pShaft.isSelected ? '#00D9FF' : '#475569'}
+                    metalness={0.72}
+                    roughness={0.38}
+                    side={THREE.DoubleSide}
+                    wireframe={pShaft.wireframe}
+                    transparent={pShaft.transparent}
+                    opacity={pShaft.opacity}
+                  />
+                </mesh>
+
+                {/* Rear Preload Wave-Spring Collar */}
+                <mesh position={[bearingHalfSpan - 0.032 * lScale, 0, 0]} rotation={[0, Math.PI / 2, 0]}>
+                  <torusGeometry args={[rBrgOuter * 0.96, 0.005, 8, 24]} />
+                  <meshStandardMaterial color="#D97706" metalness={0.8} roughness={0.25} />
+                </mesh>
+
+                {/* Front & Rear Bearing Outer Carriers + Outer Body-Support Rings + 5 Radial Struts */}
+                {[-bearingHalfSpan, bearingHalfSpan].map((bx) => (
+                  <group key={bx} position={[bx, 0, 0]}>
+                    {/* Bearing Carrier Housing Ring */}
+                    <mesh rotation={[0, 0, Math.PI / 2]}>
+                      <cylinderGeometry args={[rTunnel * 1.06, rTunnel * 1.06, 0.052 * lScale, 24]} />
+                      <meshStandardMaterial
+                        color={pShaft.isSelected ? '#00D9FF' : '#334155'}
+                        metalness={0.78}
+                        roughness={0.32}
+                        wireframe={pShaft.wireframe}
+                        transparent={pShaft.transparent}
+                        opacity={pShaft.opacity}
+                      />
+                    </mesh>
+                    {/* Stationary Outer Body Mounting Ring */}
+                    <mesh rotation={[0, Math.PI / 2, 0]}>
+                      <torusGeometry args={[rBodyMount, 0.011, 10, 32]} />
+                      <meshStandardMaterial
+                        color={pShaft.isSelected ? '#00D9FF' : '#475569'}
+                        metalness={0.74}
+                        roughness={0.35}
+                        transparent={pShaft.transparent}
+                        opacity={pShaft.opacity}
+                      />
+                    </mesh>
+                    {/* 5 Radial Support Struts Anchoring Bearing Tunnel to Outer Engine Body */}
+                    {Array.from({ length: 5 }, (_, si) => {
+                      const sang = (si / 5) * Math.PI * 2 + (bx > 0 ? 0.31 : 0);
+                      return (
+                        <group key={si} rotation={[-sang, 0, 0]}>
+                          <mesh position={[0, strutMidR, 0]}>
+                            <cylinderGeometry args={[0.011, 0.013, strutLen, 8]} />
+                            <meshStandardMaterial
+                              color={pShaft.isSelected ? '#00D9FF' : '#64748B'}
+                              metalness={0.78}
+                              roughness={0.3}
+                              transparent={pShaft.transparent}
+                              opacity={pShaft.opacity}
+                            />
+                          </mesh>
+                        </group>
+                      );
+                    })}
+                  </group>
+                ))}
+              </group>
+            </>
+          );
+        })()}
         {renderLabel('mj_shaft_bearings', [-0.02 * lScale, -0.14, 0])}
       </group>
 

@@ -208,6 +208,12 @@ export interface JetEngineCycleSummary {
   combustorLdRatio: number;
   combustorRefVelMs: number;
   diffuserVaneAngleDeg: number;
+  bearingOuterDiaMm: number;
+  bearingTunnelOdMm: number;
+  tunnelRadialClearanceMm: number;
+  bearingFrictionPowerW: number;
+  discWindagePowerW: number;
+  mechanicalEfficiencyPct: number;
   stations: BraytonStationState[];
 }
 
@@ -306,6 +312,15 @@ function lookupIso2768FineMm(nominalMm: number): number {
   return 0.3;
 }
 
+function lookupIsoBearingOuterDiaMm(boreMm: number): number {
+  if (boreMm <= 8) return 22; // ISO 608
+  if (boreMm <= 10) return 26; // ISO 7000
+  if (boreMm <= 12) return 28; // ISO 7001
+  if (boreMm <= 15) return 32; // ISO 7002
+  if (boreMm <= 20) return 42; // ISO 7004
+  return Math.round(boreMm * 2.05);
+}
+
 function gcd(a: number, b: number): number {
   let x = Math.abs(Math.round(a));
   let y = Math.abs(Math.round(b));
@@ -396,11 +411,15 @@ export function computeJetEngineCycleAndGeometry(
   const overallPressureRatio = Math.pow(Math.max(1.01, t03s / t0), gamComp / (gamComp - 1));
   const p03 = p0 * 0.99 * overallPressureRatio;
 
-  // Combustor 1D screening (CORE/core/combustor.py Lefebvre & Ballal) & fuel energy balance
+  // Bearing carrier, shaft tunnel & combustor 1D screening (CORE/core/assembly.py + combustor.py)
   const engLenM = params.engineLengthMm / 1000;
   const dShaftM = Math.max(0.004, params.shaftDiameterMm / 1000);
+  const bearingOuterDiaMm = lookupIsoBearingOuterDiaMm(params.shaftDiameterMm);
+  const bearingTunnelOdMm = bearingOuterDiaMm + 8; // 4 mm carrier wall each side
+  const innerLinerIdMm = (params.outerDiameterMm - 2 * params.coverThicknessMm) * 0.44;
+  const tunnelRadialClearanceMm = 0.5 * (innerLinerIdMm - bearingTunnelOdMm);
   const idCasing = Math.max(0.02, doM - 2 * (params.coverThicknessMm / 1000));
-  const odTunnel = Math.max(dShaftM * 2.2, doM * 0.34);
+  const odTunnel = bearingTunnelOdMm / 1000;
   const aAnnulusTotal = (Math.PI / 4) * Math.max(1e-4, idCasing * idCasing - odTunnel * odTunnel);
   const aComb = 0.66 * aAnnulusTotal;
   const dMeanComb = 0.5 * (idCasing + odTunnel);
@@ -442,12 +461,28 @@ export function computeJetEngineCycleAndGeometry(
   const fuelLineVelocityMs = ((fuelFlowMlMin / 60) * 1e-6) / Math.max(1e-9, fuelAreaM2);
   const injectorPitchMm = (Math.PI * params.outerDiameterMm * 0.76) / Math.max(1, params.fuelInjectorCount);
 
-  // Turbine exact shaft work match (mechanical efficiency eta_m = 0.985)
+  // SKF / Palmgren 2-bearing hybrid ceramic friction + turbine disc windage (CORE/core/engine_match.py)
+  const dmMm = 0.5 * (params.shaftDiameterMm + bearingOuterDiaMm);
+  const m0Bearing = 1.7 * Math.pow(8.0 * params.designRpm, 2 / 3) * Math.pow(dmMm, 3) * 1e-7;
+  const m1Bearing = 0.5 * 0.0015 * 45.0 * params.shaftDiameterMm;
+  const bearingFrictionPowerW = 2.0 * (m0Bearing + m1Bearing) * 1e-3 * omega;
+  const rHubTMPre = 0.5 * dtM * 0.56;
+  const rhoCavity = 0.5 * rho3Cold;
+  const discWindagePowerW =
+    2.0 * 0.004 * 0.5 * rhoCavity * Math.pow(omega, 3) * Math.pow(rHubTMPre, 5);
+  const pCompW = Math.max(100, airMassFlowKgS * dhComp);
+  const etaMech = Math.max(
+    0.85,
+    Math.min(0.998, pCompW / (pCompW + bearingFrictionPowerW + discWindagePowerW))
+  );
+  const mechanicalEfficiencyPct = etaMech * 100;
+
+  // Turbine exact shaft work match with coupled mechanical efficiency
   const etaTurb = Math.max(
     0.62,
     Math.min(0.88, 0.84 * (1 - Math.max(0, zweifelCoefficient - 1.08) * 0.35))
   );
-  const dhTurb = dhComp / (0.985 * (1 + fuelAirRatio));
+  const dhTurb = dhComp / (etaMech * (1 + fuelAirRatio));
   const h04 = hProducts(params.turbineInletTempK, fuelAirRatio);
   const t05K = tempFromEnthalpy(h04 - dhTurb, fuelAirRatio);
   const t05s = tempFromEnthalpy(h04 - dhTurb / etaTurb, fuelAirRatio);
@@ -649,6 +684,12 @@ export function computeJetEngineCycleAndGeometry(
     combustorLdRatio,
     combustorRefVelMs,
     diffuserVaneAngleDeg,
+    bearingOuterDiaMm,
+    bearingTunnelOdMm,
+    tunnelRadialClearanceMm,
+    bearingFrictionPowerW,
+    discWindagePowerW,
+    mechanicalEfficiencyPct,
     stations,
   };
 }
@@ -1264,6 +1305,20 @@ export function evaluateJetEngineHealth(
       overMsg: 'Reverse-flow combustor L/D > 2.00 increases pressure loss and shaft length.',
       critLowMsg: 'Combustor L/D below minimum mixing envelope.',
       reference: 'CORE/core/combustor.py PATCH P9 (0.70 <= L/D <= 2.00)',
+    }),
+    checkRange({
+      key: 'eng_tunnel_clearance',
+      label: 'Bearing Tunnel / Inner Liner Clearance',
+      value: Number(calc.tunnelRadialClearanceMm.toFixed(2)),
+      unit: 'mm',
+      optMin: 3.0,
+      optMax: 25.0,
+      critMin: 1.0,
+      critMax: 45.0,
+      lowMsg: 'Tight radial clearance (< 3.0 mm) between bearing tunnel OD and combustor inner liner.',
+      overMsg: 'Oversized radial gap reduces combustor annulus flow area.',
+      critLowMsg: 'Bearing tunnel interferes with combustor inner liner (< 1.0 mm): reduce shaft dia or enlarge casing.',
+      reference: 'CORE/core/assembly.py (inner_liner_id - tunnel_od >= 3 mm radial)',
     }),
   ];
 

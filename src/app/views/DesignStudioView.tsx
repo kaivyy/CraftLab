@@ -631,6 +631,26 @@ export function DesignStudioView() {
                   {Math.round(engineCycle.rotorLumpedCriticalRpm).toLocaleString()} RPM
                 </span>
               </div>
+              <div className="bg-[#141414] border border-[#292929] p-1.5 rounded-[2px] min-w-0">
+                <span className="block text-[10px] text-[#8A8A8A] font-sans truncate">Bearing OD / Tunnel</span>
+                <span className="text-[#00D9FF] truncate block">
+                  {engineCycle.bearingOuterDiaMm} / {engineCycle.bearingTunnelOdMm} mm
+                </span>
+              </div>
+              <div className="bg-[#141414] border border-[#292929] p-1.5 rounded-[2px] min-w-0">
+                <span className="block text-[10px] text-[#8A8A8A] font-sans truncate">Tunnel Gap (CORE)</span>
+                <span className={engineCycle.tunnelRadialClearanceMm >= 3.0 ? 'text-[#28C78A]' : 'text-[#EF5350]'}>
+                  {engineCycle.tunnelRadialClearanceMm.toFixed(1)} mm
+                </span>
+              </div>
+              <div className="bg-[#141414] border border-[#292929] p-1.5 rounded-[2px] col-span-2 min-w-0">
+                <span className="block text-[10px] text-[#8A8A8A] font-sans truncate">
+                  SKF Bearing + Windage Loss (Mech Eff {engineCycle.mechanicalEfficiencyPct.toFixed(2)}%)
+                </span>
+                <span className="text-[#FF9B45] truncate block">
+                  {(engineCycle.bearingFrictionPowerW + engineCycle.discWindagePowerW).toFixed(0)} W ({engineCycle.bearingFrictionPowerW.toFixed(0)} W brg + {engineCycle.discWindagePowerW.toFixed(0)} W wind)
+                </span>
+              </div>
               <div className="bg-[#141414] border border-[#292929] p-1.5 rounded-[2px] col-span-2 min-w-0">
                 <span className="block text-[10px] text-[#8A8A8A] font-sans truncate">
                   Shaft &amp; Housing Fit ({engineCycle.isoHousingFitCode})

@@ -144,6 +144,11 @@ describe('Aircraft Engineering Modules', () => {
     expect(cycle.combustorLdRatio).toBeLessThanOrEqual(2.0);
     expect(cycle.combustorPressureDropPct).toBeGreaterThanOrEqual(2.5);
     expect(cycle.diffuserVaneAngleDeg).toBeGreaterThan(30);
+    expect(cycle.bearingOuterDiaMm).toBe(28);
+    expect(cycle.bearingTunnelOdMm).toBe(36);
+    expect(cycle.tunnelRadialClearanceMm).toBeGreaterThanOrEqual(3.0);
+    expect(cycle.bearingFrictionPowerW).toBeGreaterThan(50);
+    expect(cycle.mechanicalEfficiencyPct).toBeGreaterThan(95);
     expect(cycle.stations).toHaveLength(7);
 
     // Verify all standalone presets & CAD/FEA exporters produce valid output
@@ -156,6 +161,8 @@ describe('Aircraft Engineering Modules', () => {
     const cqScript = generateCadQueryScript(DEFAULT_JET_ENGINE_PARAMS, cycle);
     expect(cqScript).toContain('import cadquery as cq');
     expect(cqScript).toContain('craftlab_microjet.step');
+    expect(cqScript).toContain('bearing_tunnel');
+    expect(cqScript).toContain('support_struts');
     const ccxDeck = generateCalculixRotorDeck(DEFAULT_JET_ENGINE_PARAMS, cycle);
     expect(ccxDeck).toContain('*DLOAD');
     expect(ccxDeck).toContain('CENTRIF');

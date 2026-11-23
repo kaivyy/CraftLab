@@ -47,6 +47,9 @@ D_NOZZLE = ${params.nozzleExitDiameterMm.toFixed(2)}
 T_WALL = ${params.coverThicknessMm.toFixed(2)}
 L_INTAKE = ${params.intakeLengthMm.toFixed(2)}
 D_SHAFT = ${params.shaftDiameterMm.toFixed(2)}
+D_BRG_OD = ${cycle.bearingOuterDiaMm.toFixed(2)}
+D_TUNNEL = ${cycle.bearingTunnelOdMm.toFixed(2)}
+L_BRG_SPAN = ${params.bearingSpanMm.toFixed(2)}
 CHORD = ${params.bladeChordMm.toFixed(2)}
 THICK = ${params.bladeThicknessMm.toFixed(2)}
 PITCH_DEG = ${params.bladePitchDeg.toFixed(1)}
@@ -55,6 +58,8 @@ TIP_CLEAR = ${params.tipClearanceMm.toFixed(2)}
 R_O = D_OUTER / 2.0
 R_I = R_O - T_WALL
 R_SH = D_SHAFT / 2.0
+R_BRG = D_BRG_OD / 2.0
+R_TUNNEL = D_TUNNEL / 2.0
 R_C_TIP = max(R_SH + 4.0, (D_COMP / 2.0) - TIP_CLEAR)
 R_C_HUB = max(R_SH + 2.0, (D_COMP / 2.0) * HUB_TIP)
 R_T_TIP = max(R_SH + 4.0, (D_TURB / 2.0) - TIP_CLEAR)
@@ -94,6 +99,27 @@ def build_assembly():
         name="main_shaft",
         color=cq.Color("silver"),
     )
+    brg_front_x = L_INTAKE + 22.0 + N_COMP_STAGES * (CHORD * 1.35)
+    brg_rear_x = min(L_ENG - 45.0, brg_front_x + L_BRG_SPAN)
+    assy.add(
+        build_ring(brg_front_x, max(20.0, brg_rear_x - brg_front_x), R_BRG, R_TUNNEL),
+        name="bearing_tunnel",
+        color=cq.Color("darkslategray"),
+    )
+    assy.add(build_ring(brg_front_x - 6.0, 12.0, R_SH, R_BRG), name="front_bearing_carrier", color=cq.Color("steelblue"))
+    assy.add(build_ring(brg_rear_x - 6.0, 12.0, R_SH, R_BRG), name="rear_bearing_carrier", color=cq.Color("steelblue"))
+    strut_len = max(4.0, R_I - R_TUNNEL + 1.0)
+    for label, bx in (("front_support_struts", brg_front_x), ("rear_support_struts", brg_rear_x)):
+        strut = (
+            cq.Workplane("XY")
+            .rect(8.0, 4.0)
+            .extrude(strut_len)
+            .translate((bx, 0, R_TUNNEL - 0.5))
+        )
+        spider = strut
+        for i in range(1, 5):
+            spider = spider.union(strut.rotate((0, 0, 0), (1, 0, 0), i * 72.0))
+        assy.add(spider, name=label, color=cq.Color("slategray"))
     for s in range(N_COMP_STAGES):
         xc = L_INTAKE + 14.0 + s * (CHORD * 1.35)
         assy.add(build_rotor_stage(xc, R_C_HUB, R_C_TIP, N_COMP_BLADES, CHORD, THICK, PITCH_DEG), name=f"comp_stage_{s+1}")
