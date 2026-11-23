@@ -28,6 +28,13 @@ import {
   throttlePctToSpoolFraction,
   type JetEngineDesignParams,
 } from '@/modules/jet-engine/parametricEngine';
+import {
+  computeTurbofanOperatingPoint,
+  DEFAULT_TURBOFAN_PARAMS,
+  evaluateTurbofanHealth,
+  TURBOFAN_PRESETS,
+  type TurbofanDesignParams,
+} from '@/modules/jet-engine/turbofanEngine';
 import { computeWeightAndBalance } from '@/modules/aircraft/weight-balance';
 import { computeAircraftAerodynamics } from '@/modules/aircraft/aerodynamics';
 import { comparePropulsionSystems } from '@/modules/aircraft/propulsion';
@@ -103,6 +110,10 @@ export function DesignStudioView() {
     updateJetEngineParam,
     applyJetEnginePreset,
     resetJetEngineParams,
+    turbofanParams,
+    updateTurbofanParam,
+    applyTurbofanPreset,
+    resetTurbofanParams,
   } = useAppStore();
 
   const fmtLenMm = (mm: number) => {
@@ -135,6 +146,26 @@ export function DesignStudioView() {
   const engineHealth = useMemo(
     () => evaluateJetEngineHealth(jetEngineParams),
     [jetEngineParams]
+  );
+
+  const turbofanDesignWet = useMemo(
+    () => computeTurbofanOperatingPoint(turbofanParams, 100),
+    [turbofanParams]
+  );
+
+  const turbofanDesignMil = useMemo(
+    () => computeTurbofanOperatingPoint(turbofanParams, 80),
+    [turbofanParams]
+  );
+
+  const turbofanHealth = useMemo(
+    () => evaluateTurbofanHealth(turbofanParams),
+    [turbofanParams]
+  );
+
+  const activeTurbofanPreset = useMemo(
+    () => TURBOFAN_PRESETS.find((p) => p.id === turbofanParams.presetId) ?? TURBOFAN_PRESETS[0],
+    [turbofanParams.presetId]
   );
 
   useEffect(() => {
@@ -289,19 +320,29 @@ export function DesignStudioView() {
     viewport.engineRunning || liveSpool > 0.004
       ? Math.max(liveSpool, viewport.engineRunning ? f110TargetSpool : 0)
       : 0;
+  const isF110LiveOperating = isF110 && (viewport.engineRunning || liveSpool > 0.004);
+  const activeTurbofanCycle = useMemo(
+    () =>
+      isF110LiveOperating
+        ? computeTurbofanOperatingPoint(turbofanParams, viewport.engineThrottlePct, f110Spool)
+        : turbofanDesignWet,
+    [isF110LiveOperating, turbofanParams, viewport.engineThrottlePct, f110Spool, turbofanDesignWet]
+  );
   const liveRpmActual = isF110
-    ? Math.round(f110Spool * 14200)
+    ? isF110LiveOperating
+      ? activeTurbofanCycle.n1Rpm
+      : 0
     : isLiveOperating
       ? Math.round(jetEngineParams.designRpm * activeSpool)
       : 0;
   const estRpm = liveRpmActual;
   const estOpr = isF110
-    ? (1 + 29.7 * f110Spool * f110Spool).toFixed(1)
+    ? activeTurbofanCycle.effectiveOpr.toFixed(1)
     : isLiveOperating
       ? activeCycle.overallPressureRatio.toFixed(2)
       : '1.00';
   const estEgtC = isF110
-    ? Math.round(15 + (f110Spool > 0.01 ? (0.58 + 0.42 * Math.pow(f110Spool, 1.5)) * 920 : 0))
+    ? activeTurbofanCycle.egtCelsius
     : isLiveOperating
       ? activeCycle.egtCelsius
       : 15;
@@ -1465,7 +1506,335 @@ export function DesignStudioView() {
     </div>
   );
 
-  const inspectorContent = isEngineView ? engineInspectorContent : (
+  const f110InspectorContent = (
+    <div className="space-y-3">
+      {/* Fighter Turbofan Journal Health Banner */}
+      <div
+        className={`rounded-[2px] border p-2.5 space-y-2 ${
+          turbofanHealth.overallStatus === 'critical'
+            ? 'border-[#EF5350]/70 bg-[#EF5350]/10'
+            : turbofanHealth.overallStatus === 'warning'
+              ? 'border-[#F2B84B]/60 bg-[#F2B84B]/10'
+              : 'border-[#28C78A]/50 bg-[#28C78A]/10'
+        }`}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#F5F5F5]">
+              Fighter Turbofan Cycle Health
+            </div>
+            <div className="text-xs text-[#D4D4D4] mt-0.5">{turbofanHealth.headline}</div>
+          </div>
+          <ResetButton
+            label="Reset All"
+            title="Reset fighter turbofan parameters to GE F110-GE-129 baseline"
+            onClick={resetTurbofanParams}
+          />
+        </div>
+        <div className="grid grid-cols-3 gap-1.5 font-mono-num text-[11px]">
+          <div className="bg-[#0D0D0D] border border-[#28C78A]/40 px-2 py-1 rounded-[2px] text-[#28C78A]">
+            {turbofanHealth.optimalCount} Optimal
+          </div>
+          <div className="bg-[#0D0D0D] border border-[#F2B84B]/40 px-2 py-1 rounded-[2px] text-[#F2B84B]">
+            {turbofanHealth.warningCount} Over/Under
+          </div>
+          <div className="bg-[#0D0D0D] border border-[#EF5350]/40 px-2 py-1 rounded-[2px] text-[#EF5350]">
+            {turbofanHealth.criticalCount} Critical
+          </div>
+        </div>
+        {(turbofanHealth.criticalCount > 0 || turbofanHealth.warningCount > 0) && (
+          <ul className="space-y-1 pt-1 border-t border-[#292929]/70 text-[11px]">
+            {turbofanHealth.systemChecks
+              .filter((c) => c.status !== 'optimal')
+              .map((chk) => (
+                <li key={chk.key} className="flex items-start justify-between gap-1.5">
+                  <span className="text-[#F5F5F5]">
+                    {chk.label}: {chk.reason}
+                  </span>
+                  <FitStatusBadge status={chk.status} text={chk.badgeText} />
+                </li>
+              ))}
+          </ul>
+        )}
+      </div>
+
+      {/* Engine Reference Selector & Live Dual-Spool Telemetry */}
+      <Panel
+        title="F110-GE-129 Turbofan (MIT 3D)"
+        subtitle={activeEngineSectionInfo.label}
+        action={<ProvenanceTag provenance="theoretical" compact />}
+      >
+        <div className="space-y-2.5 text-xs">
+          <div>
+            <span className="block text-[10px] uppercase tracking-wider text-[#8A8A8A] mb-1">
+              Fighter Propulsion Reference (F110 / F-22 F119)
+            </span>
+            <CadDropdown
+              ariaLabel="Fighter Turbofan Reference"
+              prefix="Engine"
+              value={turbofanParams.presetId}
+              options={TURBOFAN_PRESETS.map((p) => ({
+                value: p.id,
+                label: p.label,
+                shortLabel: p.shortLabel,
+              }))}
+              onChange={(val) => {
+                const found = TURBOFAN_PRESETS.find((p) => p.id === val);
+                if (found) applyTurbofanPreset(found.params);
+              }}
+            />
+          </div>
+
+          <AlertBanner
+            tone="info"
+            title="Kejujuran Model 3D vs F-22 Raptor"
+            message="Model 3D 126-part ini adalah cutaway GE F110-GE-129 (F-16/F-15EX). Pesawat F-22 Raptor nyata menggunakan 2x P&W F119-PW-100 (supercruise Mach 1.6+, BPR 0.30, 156 kN/mesin). Pilih preset di atas untuk membandingkan siklus keduanya."
+          />
+
+          <div className="grid grid-cols-3 gap-1.5 font-mono-num">
+            <div className="bg-[#171717] border border-[#292929] p-1.5 rounded-[2px]">
+              <span className="block text-[10px] text-[#8A8A8A] font-sans">N1 (LP Fan)</span>
+              <span className="text-[#00D9FF]">
+                {activeTurbofanCycle.n1Rpm.toLocaleString()} ({activeTurbofanCycle.n1Pct.toFixed(0)}%)
+              </span>
+            </div>
+            <div className="bg-[#171717] border border-[#292929] p-1.5 rounded-[2px]">
+              <span className="block text-[10px] text-[#8A8A8A] font-sans">N2 (HP Core)</span>
+              <span className="text-[#28C78A]">
+                {activeTurbofanCycle.n2Rpm.toLocaleString()} ({activeTurbofanCycle.n2Pct.toFixed(0)}%)
+              </span>
+            </div>
+            <div className="bg-[#171717] border border-[#292929] p-1.5 rounded-[2px]">
+              <span className="block text-[10px] text-[#8A8A8A] font-sans">Regime</span>
+              <span className={activeTurbofanCycle.afterburnerActive ? 'text-[#FF9B45]' : 'text-[#F5F5F5]'}>
+                {activeTurbofanCycle.regime}
+              </span>
+            </div>
+            <div className="bg-[#171717] border border-[#292929] p-1.5 rounded-[2px]">
+              <span className="block text-[10px] text-[#8A8A8A] font-sans">Live OPR</span>
+              <span className="text-[#F5F5F5]">{estOpr}:1</span>
+            </div>
+            <div className="bg-[#171717] border border-[#292929] p-1.5 rounded-[2px]">
+              <span className="block text-[10px] text-[#8A8A8A] font-sans">Live EGT</span>
+              <span className="text-[#FF9B45]">{estEgtC} C</span>
+            </div>
+            <div className="bg-[#171717] border border-[#292929] p-1.5 rounded-[2px]">
+              <span className="block text-[10px] text-[#8A8A8A] font-sans">Net Thrust</span>
+              <span className="text-[#00D9FF]">{activeTurbofanCycle.netThrustKn.toFixed(1)} kN</span>
+            </div>
+          </div>
+        </div>
+      </Panel>
+
+      {/* Fighter Turbofan Cycle & Geometry Inputs */}
+      <Panel
+        title="Dual-Spool Geometry & Cycle"
+        subtitle="Mattingly / Saravanamuttoo Mixed-Flow Model"
+        action={<ResetButton title="Reset turbofan parameters" onClick={resetTurbofanParams} />}
+      >
+        <div className="space-y-2.5">
+          <NumberInputRow
+            id="tf-fan-dia"
+            label="Fan Inlet Diameter"
+            value={turbofanParams.fanDiameterMm}
+            defaultValue={activeTurbofanPreset.params.fanDiameterMm}
+            unit="mm"
+            min={800}
+            max={1600}
+            step={10}
+            onChange={(v) => updateTurbofanParam('fanDiameterMm', v)}
+          />
+          <NumberInputRow
+            id="tf-bpr"
+            label="Bypass Ratio (BPR)"
+            value={turbofanParams.bypassRatio}
+            defaultValue={activeTurbofanPreset.params.bypassRatio}
+            health={turbofanHealth.fields.bypassRatio}
+            unit="-"
+            min={0.15}
+            max={1.8}
+            step={0.05}
+            onChange={(v) => updateTurbofanParam('bypassRatio', v)}
+          />
+          <NumberInputRow
+            id="tf-fpr"
+            label="Fan Pressure Ratio (FPR)"
+            value={turbofanParams.fanPressureRatio}
+            defaultValue={activeTurbofanPreset.params.fanPressureRatio}
+            unit=":1"
+            min={2.0}
+            max={5.5}
+            step={0.1}
+            onChange={(v) => updateTurbofanParam('fanPressureRatio', v)}
+          />
+          <NumberInputRow
+            id="tf-opr"
+            label="Overall Pressure Ratio (OPR)"
+            value={turbofanParams.overallPressureRatio}
+            defaultValue={activeTurbofanPreset.params.overallPressureRatio}
+            health={turbofanHealth.fields.overallPressureRatio}
+            unit=":1"
+            min={15}
+            max={45}
+            step={0.5}
+            onChange={(v) => updateTurbofanParam('overallPressureRatio', v)}
+          />
+          <NumberInputRow
+            id="tf-mdot"
+            label="Total Air Mass Flow (SLS)"
+            value={turbofanParams.airMassFlowKgS}
+            defaultValue={activeTurbofanPreset.params.airMassFlowKgS}
+            unit="kg/s"
+            min={60}
+            max={200}
+            step={2}
+            onChange={(v) => updateTurbofanParam('airMassFlowKgS', v)}
+          />
+          <NumberInputRow
+            id="tf-n1"
+            label="Design N1 Speed (LP Fan)"
+            value={turbofanParams.designN1Rpm}
+            defaultValue={activeTurbofanPreset.params.designN1Rpm}
+            unit="RPM"
+            min={6000}
+            max={15000}
+            step={100}
+            onChange={(v) => updateTurbofanParam('designN1Rpm', v)}
+          />
+          <NumberInputRow
+            id="tf-n2"
+            label="Design N2 Speed (HP Core)"
+            value={turbofanParams.designN2Rpm}
+            defaultValue={activeTurbofanPreset.params.designN2Rpm}
+            unit="RPM"
+            min={10000}
+            max={20000}
+            step={100}
+            onChange={(v) => updateTurbofanParam('designN2Rpm', v)}
+          />
+          <NumberInputRow
+            id="tf-t04"
+            label="Turbine Inlet Temp (T04)"
+            value={turbofanParams.turbineInletTempK}
+            defaultValue={activeTurbofanPreset.params.turbineInletTempK}
+            health={turbofanHealth.fields.turbineInletTempK}
+            unit="K"
+            min={1300}
+            max={2050}
+            step={25}
+            onChange={(v) => updateTurbofanParam('turbineInletTempK', v)}
+          />
+          <NumberInputRow
+            id="tf-t07"
+            label="Afterburner Temp (T07 Wet)"
+            value={turbofanParams.afterburnerTempK}
+            defaultValue={activeTurbofanPreset.params.afterburnerTempK}
+            unit="K"
+            min={1700}
+            max={2250}
+            step={25}
+            onChange={(v) => updateTurbofanParam('afterburnerTempK', v)}
+          />
+          <NumberInputRow
+            id="tf-alt"
+            label="Flight Altitude (ISA)"
+            value={turbofanParams.altitudeM}
+            defaultValue={0}
+            unit="m"
+            min={0}
+            max={18000}
+            step={500}
+            onChange={(v) => updateTurbofanParam('altitudeM', v)}
+          />
+          <NumberInputRow
+            id="tf-mach"
+            label="Flight Mach Number (M0)"
+            value={turbofanParams.flightMach}
+            defaultValue={0}
+            unit="M"
+            min={0}
+            max={2.2}
+            step={0.1}
+            onChange={(v) => updateTurbofanParam('flightMach', v)}
+          />
+        </div>
+      </Panel>
+
+      {/* Published SLS Benchmark Comparison & 8-Station Dual-Spool Table */}
+      <Panel
+        title="Published Spec Benchmark & Stations"
+        subtitle={activeTurbofanPreset.benchmark.source}
+      >
+        <div className="space-y-2.5">
+          <div className="bg-[#0D0D0D] border border-[#292929] rounded-[2px] p-2 space-y-1 text-[11px]">
+            <div className="grid grid-cols-3 gap-1 text-[10px] uppercase tracking-wider text-[#8A8A8A] pb-1 border-b border-[#292929]">
+              <span>Metric</span>
+              <span>CRAFTLAB</span>
+              <span>Published</span>
+            </div>
+            {[
+              {
+                label: 'Mil Dry Thrust',
+                live: `${turbofanDesignMil.netThrustKn.toFixed(1)} kN`,
+                ref: `${activeTurbofanPreset.benchmark.dryThrustKn.toFixed(1)} kN`,
+              },
+              {
+                label: 'AB Wet Thrust',
+                live: `${turbofanDesignWet.netThrustKn.toFixed(1)} kN`,
+                ref: `${activeTurbofanPreset.benchmark.wetThrustKn.toFixed(1)} kN`,
+              },
+              {
+                label: 'Dry TSFC',
+                live: `${turbofanDesignMil.tsfcGKnS.toFixed(1)}`,
+                ref: `${activeTurbofanPreset.benchmark.dryTsfcGKnS.toFixed(1)} g/kNs`,
+              },
+              {
+                label: 'Wet TSFC',
+                live: `${turbofanDesignWet.tsfcGKnS.toFixed(1)}`,
+                ref: `${activeTurbofanPreset.benchmark.wetTsfcGKnS.toFixed(1)} g/kNs`,
+              },
+              {
+                label: 'T/W Ratio',
+                live: `${turbofanDesignWet.thrustToWeightRatio.toFixed(2)}:1`,
+                ref: `${activeTurbofanPreset.benchmark.twRatio.toFixed(2)}:1`,
+              },
+            ].map((row) => (
+              <div key={row.label} className="grid grid-cols-3 gap-1 font-mono-num text-[11px] py-0.5">
+                <span className="text-[#8A8A8A] font-sans truncate">{row.label}</span>
+                <span className="text-[#00D9FF] truncate">{row.live}</span>
+                <span className="text-[#D4D4D4] truncate">{row.ref}</span>
+              </div>
+            ))}
+          </div>
+
+          <div className="bg-[#0D0D0D] border border-[#292929] rounded-[2px] p-2 space-y-1 text-[10px]">
+            <div className="grid grid-cols-4 gap-1 uppercase tracking-wider text-[#8A8A8A] pb-1 border-b border-[#292929]">
+              <span>Stn</span>
+              <span className="truncate">Lokasi</span>
+              <span>T (K)</span>
+              <span>P (kPa) / V</span>
+            </div>
+            {activeTurbofanCycle.stations.map((st) => (
+              <div key={st.code} className="grid grid-cols-4 gap-1 font-mono-num py-0.5 text-[11px]">
+                <span className="text-[#00D9FF]">St {st.code}</span>
+                <span className="text-[#D4D4D4] font-sans truncate">{st.name}</span>
+                <span className="text-[#F5F5F5]">{st.tempK.toFixed(0)}</span>
+                <span className="text-[#B8B8B8] truncate">
+                  {st.pressureKPa.toFixed(0)} / {st.velocityMs.toFixed(0)}m/s
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </Panel>
+    </div>
+  );
+
+  const inspectorContent = isF110
+    ? f110InspectorContent
+    : isEngineView
+      ? engineInspectorContent
+      : (
     <div className="space-y-3">
       {/* Live System Design Health Summary Banner */}
       <div
@@ -2125,7 +2494,78 @@ export function DesignStudioView() {
 
             {/* Bottom Engineering Telemetry & Calculation Results Dock */}
             <div className="shrink-0 bg-[#0D0D0D] border-t border-[#292929] p-2.5">
-              {isEngineView ? (
+              {isF110 ? (
+                <>
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-[#8A8A8A]">
+                        Live Turbomachinery Aerodynamics &amp; Journal Limits
+                      </span>
+                      <span
+                        className={`px-1.5 py-0.5 text-[10px] font-mono-num rounded-[2px] border ${
+                          !isF110LiveOperating
+                            ? 'border-[#292929] bg-[#141414] text-[#8A8A8A]'
+                            : activeTurbofanCycle.afterburnerActive
+                              ? 'border-[#FF9B45]/70 bg-[#FF9B45]/15 text-[#FF9B45]'
+                              : 'border-[#28C78A]/60 bg-[#28C78A]/15 text-[#28C78A]'
+                        }`}
+                      >
+                        {isF110LiveOperating
+                          ? `${activeTurbofanCycle.regime}: N1 ${activeTurbofanCycle.n1Pct.toFixed(0)}% / N2 ${activeTurbofanCycle.n2Pct.toFixed(0)}% (Thr ${viewport.engineThrottlePct}%)`
+                          : `DESIGN WET MAX: N1 ${turbofanParams.designN1Rpm.toLocaleString()} / N2 ${turbofanParams.designN2Rpm.toLocaleString()} RPM`}
+                      </span>
+                    </div>
+                    <ProvenanceTag provenance="theoretical" compact />
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-2">
+                    <MetricCell
+                      label="Fan Tip Speed / Mach"
+                      value={`${activeTurbofanCycle.fanTipSpeedMs.toFixed(0)} m/s`}
+                      unit={`M ${activeTurbofanCycle.fanTipMach.toFixed(2)}`}
+                      status={activeTurbofanCycle.fanTipMach <= 1.65 ? 'ok' : 'warning'}
+                    />
+                    <MetricCell
+                      label="HPC de Haller"
+                      value={activeTurbofanCycle.deHallerHpc.toFixed(3)}
+                      subtext={`${turbofanParams.hpcStages} HPC stg`}
+                      status={activeTurbofanCycle.deHallerHpc >= 0.72 ? 'ok' : 'warning'}
+                    />
+                    <MetricCell
+                      label="HPT Zweifel"
+                      value={activeTurbofanCycle.zweifelHpt.toFixed(3)}
+                      subtext={`T04 ${activeTurbofanCycle.turbineInletTempK.toFixed(0)} K`}
+                      status={activeTurbofanCycle.zweifelHpt <= 1.1 ? 'ok' : 'warning'}
+                    />
+                    <MetricCell
+                      label="BPR / FPR"
+                      value={`${turbofanParams.bypassRatio.toFixed(2)}`}
+                      unit={`FPR ${activeTurbofanCycle.effectiveFpr.toFixed(2)}`}
+                      status="ok"
+                    />
+                    <MetricCell
+                      label="OPR / Mass Flow"
+                      value={`${activeTurbofanCycle.effectiveOpr.toFixed(1)}:1`}
+                      unit={`${activeTurbofanCycle.airMassFlowKgS.toFixed(1)} kg/s`}
+                    />
+                    <MetricCell
+                      label="Net Thrust"
+                      value={activeTurbofanCycle.netThrustKn.toFixed(1)}
+                      unit="kN"
+                      subtext={`${Math.round(activeTurbofanCycle.netThrustLbf).toLocaleString()} lbf`}
+                    />
+                  </div>
+                  <div className="mt-2 pt-1.5 border-t border-[#292929] flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[10px] font-mono-num text-[#B8B8B8]">
+                    <span>
+                      <strong className="text-[#00D9FF] font-sans">Input:</strong>{' '}
+                      N1 {activeTurbofanCycle.n1Rpm.toLocaleString()} | N2 {activeTurbofanCycle.n2Rpm.toLocaleString()} RPM | Air {activeTurbofanCycle.airMassFlowKgS.toFixed(1)} kg/s | Fuel {activeTurbofanCycle.totalFuelKgS.toFixed(2)} kg/s | Alt {turbofanParams.altitudeM} m M {turbofanParams.flightMach.toFixed(1)}
+                    </span>
+                    <span>
+                      <strong className="text-[#28C78A] font-sans">Output:</strong>{' '}
+                      V_exit {activeTurbofanCycle.exhaustVelocityMs.toFixed(0)} m/s | EGT {activeTurbofanCycle.egtCelsius} C | TSFC {activeTurbofanCycle.tsfcGKnS.toFixed(1)} g/kNs | T/W {activeTurbofanCycle.thrustToWeightRatio.toFixed(2)}:1
+                    </span>
+                  </div>
+                </>
+              ) : isEngineView ? (
                 <>
                   <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                     <div className="flex flex-wrap items-center gap-2">

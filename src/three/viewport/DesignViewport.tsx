@@ -187,6 +187,7 @@ export function DesignViewport({
   const {
     viewport,
     jetEngineParams,
+    turbofanParams,
     setViewport,
     triggerCameraPreset,
     startDisassembly,
@@ -830,6 +831,7 @@ export function DesignViewport({
               <Suspense fallback={<ModelLoadingFallback />}>
                 <F110TurbofanModel
                   jetParams={jetEngineParams}
+                  turbofanParams={turbofanParams}
                   visualizationMode={viewport.visualizationMode}
                   selectedPartId={viewport.selectedPartId}
                   onSelectPart={(id) => setViewport({ selectedPartId: id })}

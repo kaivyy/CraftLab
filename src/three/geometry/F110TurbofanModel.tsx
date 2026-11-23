@@ -10,6 +10,7 @@ import type {
   EngineSectionId,
   JetEngineDesignParams,
 } from '@/modules/jet-engine/parametricEngine';
+import type { TurbofanDesignParams } from '@/modules/jet-engine/turbofanEngine';
 import { animationRuntime } from '../animationRuntime';
 
 const F110_GLB_URL = '/models/f110-turbofan.glb';
@@ -117,6 +118,7 @@ function getModuleExplodeOffset(name: string, info: F110PartInfo | undefined, p:
 
 interface F110TurbofanModelProps {
   jetParams: JetEngineDesignParams;
+  turbofanParams?: TurbofanDesignParams;
   visualizationMode: VisualizationMode;
   selectedPartId: string | null;
   onSelectPart: (id: string | null) => void;
@@ -140,6 +142,7 @@ const F110_SPRAY_COUNT = 48;
 
 export function F110TurbofanModel({
   jetParams,
+  turbofanParams,
   visualizationMode,
   selectedPartId,
   onSelectPart,
@@ -296,7 +299,9 @@ export function F110TurbofanModel({
       engineRunning && (animationRuntime.startSparkTimer > 0 || (spool > 0.01 && spool < 0.82));
     const prog = animationRuntime.assemblyProgress;
     const partMap = manifest?.parts;
-    const rpmScale = jetParams.designRpm / 117000;
+    const n1Scale = (turbofanParams?.designN1Rpm ?? 7400) / 7400;
+    const n2Scale = (turbofanParams?.designN2Rpm ?? 14400) / 14400;
+    const abBoost = engineRunning && engineThrottlePct > 80 ? 1 + ((engineThrottlePct - 80) / 20) * 0.45 : 1;
 
     for (const part of extracted) {
       const grp = groupRefs.current[part.id];
@@ -311,8 +316,8 @@ export function F110TurbofanModel({
 
       if (spool > 0.005 && info?.spool) {
         const dir = info.spin ?? (info.spool === 'hp' ? -1 : 1);
-        const speedMul = info.spool === 'hp' ? 1.5 : 1.0;
-        grp.rotation.x += dt * (3 + spool * 26 * rpmScale) * speedMul * dir;
+        const speedMul = info.spool === 'hp' ? 1.5 * n2Scale : 1.0 * n1Scale;
+        grp.rotation.x += dt * (3 + spool * 26) * speedMul * dir;
       }
     }
 
@@ -358,11 +363,11 @@ export function F110TurbofanModel({
       abGroupRef.current.position.set(4.22 + nozOff[0], 0, 0);
       if (showAb && abOuterRef.current && abInnerRef.current) {
         const flicker = 0.94 + 0.06 * Math.sin(t * 52);
-        const lenOuter = (0.65 + 1.85 * spool) * flicker;
-        const lenInner = (0.4 + 1.25 * spool) * flicker;
-        abOuterRef.current.scale.set(0.9 + spool * 0.2, lenOuter, 0.9 + spool * 0.2);
+        const lenOuter = (0.65 + 1.85 * spool) * abBoost * flicker;
+        const lenInner = (0.4 + 1.25 * spool) * abBoost * flicker;
+        abOuterRef.current.scale.set((0.9 + spool * 0.2) * (abBoost > 1 ? 1.15 : 1), lenOuter, (0.9 + spool * 0.2) * (abBoost > 1 ? 1.15 : 1));
         abOuterRef.current.position.x = lenOuter * 0.5;
-        abInnerRef.current.scale.set(0.55 + spool * 0.15, lenInner, 0.55 + spool * 0.15);
+        abInnerRef.current.scale.set((0.55 + spool * 0.15) * (abBoost > 1 ? 1.15 : 1), lenInner, (0.55 + spool * 0.15) * (abBoost > 1 ? 1.15 : 1));
         abInnerRef.current.position.x = lenInner * 0.48;
       }
     }

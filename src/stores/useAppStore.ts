@@ -9,6 +9,10 @@ import {
   type EngineSectionId,
   type JetEngineDesignParams,
 } from '@/modules/jet-engine/parametricEngine';
+import {
+  DEFAULT_TURBOFAN_PARAMS,
+  type TurbofanDesignParams,
+} from '@/modules/jet-engine/turbofanEngine';
 import type { EngineeringMaterial } from '@/types/material';
 import type { LibraryComponent } from '@/types/component';
 import type { CalculationHistoryEntry } from '@/types/engineering';
@@ -30,6 +34,7 @@ import {
 import { applyParametricUpdate } from '@/modules/aircraft/geometry/parametricAircraft';
 
 const SESSION_ENGINE_KEY = 'craftlab.jetEngineParams.v1';
+const SESSION_TURBOFAN_KEY = 'craftlab.turbofanParams.v1';
 const SESSION_UI_KEY = 'craftlab.sessionUi.v1';
 
 interface SavedSessionUi {
@@ -54,6 +59,28 @@ function saveJetEngineParams(params: JetEngineDesignParams): void {
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
       window.localStorage.setItem(SESSION_ENGINE_KEY, JSON.stringify(params));
+    }
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function loadSavedTurbofanParams(): TurbofanDesignParams {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return { ...DEFAULT_TURBOFAN_PARAMS };
+    const raw = window.localStorage.getItem(SESSION_TURBOFAN_KEY);
+    if (!raw) return { ...DEFAULT_TURBOFAN_PARAMS };
+    const parsed = JSON.parse(raw) as Partial<TurbofanDesignParams>;
+    return { ...DEFAULT_TURBOFAN_PARAMS, ...parsed };
+  } catch {
+    return { ...DEFAULT_TURBOFAN_PARAMS };
+  }
+}
+
+function saveTurbofanParams(params: TurbofanDesignParams): void {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.setItem(SESSION_TURBOFAN_KEY, JSON.stringify(params));
     }
   } catch {
     // ignore storage quota errors
@@ -185,6 +212,7 @@ interface AppStoreState {
   simulations: SimulationResult[];
   viewport: ViewportState;
   jetEngineParams: JetEngineDesignParams;
+  turbofanParams: TurbofanDesignParams;
 
   initialize: () => Promise<void>;
   setRoute: (route: AppRoute) => void;
@@ -215,6 +243,14 @@ interface AppStoreState {
   ) => void;
   applyJetEnginePreset: (params: JetEngineDesignParams) => void;
   resetJetEngineParams: (group?: 'all' | 'dimensions' | 'compressor' | 'turbine' | 'cycle' | 'fuel' | 'shaft_cover') => void;
+
+  // Dual-spool Fighter Turbofan (F110-GE-129 / F119-PW-100) actions
+  updateTurbofanParam: <K extends keyof TurbofanDesignParams>(
+    key: K,
+    value: TurbofanDesignParams[K]
+  ) => void;
+  applyTurbofanPreset: (params: TurbofanDesignParams) => void;
+  resetTurbofanParams: () => void;
 
   // Viewport actions
   setViewport: (patch: Partial<ViewportState>) => void;
@@ -287,6 +323,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     repoCadOverlay: 'none',
   },
   jetEngineParams: loadSavedJetEngineParams(),
+  turbofanParams: loadSavedTurbofanParams(),
 
   initialize: async () => {
     set({ loading: true, error: null });
@@ -725,6 +762,27 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       return { jetEngineParams: next };
     }),
 
+  updateTurbofanParam: (key, value) =>
+    set((s) => {
+      const next = { ...s.turbofanParams, [key]: value };
+      saveTurbofanParams(next);
+      return { turbofanParams: next };
+    }),
+
+  applyTurbofanPreset: (params) =>
+    set(() => {
+      const next = { ...params };
+      saveTurbofanParams(next);
+      return { turbofanParams: next };
+    }),
+
+  resetTurbofanParams: () =>
+    set(() => {
+      const next = { ...DEFAULT_TURBOFAN_PARAMS };
+      saveTurbofanParams(next);
+      return { turbofanParams: next };
+    }),
+
   triggerCameraPreset: (preset) =>
     set((s) => ({
       viewport: {
@@ -834,6 +892,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     try {
       if (typeof window !== 'undefined' && window.localStorage) {
         window.localStorage.removeItem(SESSION_ENGINE_KEY);
+        window.localStorage.removeItem(SESSION_TURBOFAN_KEY);
         window.localStorage.removeItem(SESSION_UI_KEY);
       }
     } catch {
@@ -850,6 +909,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       calcHistory: [],
       simulations: [],
       jetEngineParams: { ...DEFAULT_JET_ENGINE_PARAMS },
+      turbofanParams: { ...DEFAULT_TURBOFAN_PARAMS },
     });
   },
 }));

@@ -13,6 +13,11 @@ import {
   evaluateJetEngineHealth,
   throttlePctToSpoolFraction,
 } from '@/modules/jet-engine/parametricEngine';
+import {
+  computeTurbofanOperatingPoint,
+  evaluateTurbofanHealth,
+  TURBOFAN_PRESETS,
+} from '@/modules/jet-engine/turbofanEngine';
 import { MICROJET_PRESETS } from '@/data/microJetKnowledgeBase';
 import {
   generateCadQueryScript,
@@ -395,5 +400,38 @@ describe('Aircraft Engineering Modules', () => {
     expect(widerHealth.coupledRecommendations.find((s) => s.targetKey === 'hStabSpanMm')?.suggestedValue).toBe(810);
     expect(widerHealth.coupledRecommendations.find((s) => s.targetKey === 'vStabHeightMm')?.suggestedValue).toBe(265);
     expect(widerHealth.coupledRecommendations.find((s) => s.targetKey === 'wingSweepDeg')?.journalReference).toContain('Raymer');
+  });
+
+  it('models dual-spool GE F110-GE-129 and F-22 P&W F119-PW-100 turbofans accurately against published SLS & supercruise specs', () => {
+    const f110 = TURBOFAN_PRESETS.find((p) => p.id === 'f110_ge_129')!.params;
+    const f119 = TURBOFAN_PRESETS.find((p) => p.id === 'f119_pw_100')!.params;
+
+    const f110Idle = computeTurbofanOperatingPoint(f110, 0);
+    const f110Dry50 = computeTurbofanOperatingPoint(f110, 50);
+    const f110Mil = computeTurbofanOperatingPoint(f110, 80);
+    const f110Wet = computeTurbofanOperatingPoint(f110, 100);
+    expect(f110Idle.n2Pct).toBeGreaterThan(f110Idle.n1Pct);
+    expect(f110Idle.netThrustKn).toBeLessThan(f110Dry50.netThrustKn);
+    expect(f110Dry50.netThrustKn).toBeLessThan(f110Mil.netThrustKn);
+    expect(f110Mil.netThrustKn).toBeLessThan(f110Wet.netThrustKn);
+    expect(f110Mil.netThrustKn).toBeGreaterThanOrEqual(68);
+    expect(f110Mil.netThrustKn).toBeLessThanOrEqual(86);
+    expect(f110Wet.netThrustKn).toBeGreaterThanOrEqual(118);
+    expect(f110Wet.netThrustKn).toBeLessThanOrEqual(145);
+    expect(f110Wet.afterburnerActive).toBe(true);
+    expect(evaluateTurbofanHealth(f110).overallStatus).toBe('optimal');
+
+    const f119Mil = computeTurbofanOperatingPoint(f119, 80);
+    const f119Wet = computeTurbofanOperatingPoint(f119, 100);
+    expect(f119Mil.netThrustKn).toBeGreaterThanOrEqual(102);
+    expect(f119Mil.netThrustKn).toBeLessThanOrEqual(130);
+    expect(f119Wet.netThrustKn).toBeGreaterThanOrEqual(140);
+    expect(f119Wet.netThrustKn).toBeLessThanOrEqual(172);
+    expect(evaluateTurbofanHealth(f119).overallStatus).toBe('optimal');
+
+    // F-22 supercruise at 12,000 m, Mach 1.6 in 80% Military Dry
+    const f119Supercruise = computeTurbofanOperatingPoint({ ...f119, altitudeM: 12000, flightMach: 1.6 }, 80);
+    expect(f119Supercruise.afterburnerActive).toBe(false);
+    expect(f119Supercruise.netThrustKn).toBeGreaterThan(25);
   });
 });
