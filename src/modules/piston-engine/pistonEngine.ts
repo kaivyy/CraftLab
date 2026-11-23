@@ -77,12 +77,26 @@ export interface RealEngineCadAssetMeta {
 }
 
 export const PISTON_REAL_CAD_ASSETS: Record<string, RealEngineCadAssetMeta> = {
+  single_250: {
+    glbUrl: '/models/engines/single-1cyl.glb',
+    label: 'Single-Cylinder Finned ICE CAD Assembly',
+    source: 'Objaverse CC-BY-4.0 (anjikosanagi)',
+    license: 'CC-BY-4.0',
+    partCountLabel: 'Finned Cylinder Head + Crankcase',
+  },
   inline_2_650: {
     glbUrl: '/models/engines/2cyl-inline.glb',
     label: '2-Cylinder Industrial Engine CAD',
     source: 'KhronosGroupArchives / Dassault Systemes',
     license: 'CC-BY-4.0',
     partCountLabel: '29 meshes / 82 nodes',
+  },
+  v2_1000: {
+    glbUrl: '/models/engines/vtwin-moto.glb',
+    label: 'V-Twin Motorcycle Engine (Fins & Exhaust)',
+    source: 'Objaverse CC-BY-4.0 (Kevin.Popescu)',
+    license: 'CC-BY-4.0',
+    partCountLabel: '134 nodes / 66 meshes',
   },
   inline_4_2000: {
     glbUrl: '/models/engines/inline4-atlas.glb',
@@ -93,31 +107,52 @@ export const PISTON_REAL_CAD_ASSETS: Record<string, RealEngineCadAssetMeta> = {
   },
   inline_6_2jz: {
     glbUrl: '/models/engines/inline6-2jz.glb',
-    label: 'Toyota 2JZ-GTE / DOHC Inline-6 CAD',
-    source: 'vivekbabunaidu-lang/expert-engine (GitHub)',
-    license: 'MIT License',
-    partCountLabel: '246 nodes / 69 meshes',
+    label: 'Toyota 2JZ-GE / GTE 3.0L Inline-6 CAD',
+    source: 'Objaverse CC-BY-NC-SA (rpautomotive)',
+    license: 'CC-BY-NC-SA-4.0',
+    partCountLabel: '348 nodes / DOHC Straight-6',
   },
   inline_6_3000: {
-    glbUrl: '/models/engines/inline6-2jz.glb',
-    label: 'DOHC Inline-6 3.0L CAD Reference',
-    source: 'vivekbabunaidu-lang/expert-engine (GitHub)',
-    license: 'MIT License',
-    partCountLabel: '246 nodes / 69 meshes',
+    glbUrl: '/models/engines/inline6-turbo.glb',
+    label: 'DOHC Inline-6 Turbo with Valve Cover & Manifolds',
+    source: 'Objaverse CC-BY-4.0 (DiccChops)',
+    license: 'CC-BY-4.0',
+    partCountLabel: '32 nodes / Textured Straight-6',
+  },
+  v6_3500: {
+    glbUrl: '/models/engines/v6-fsi.glb',
+    label: 'V6 FSI DOHC Twin-Bank Engine CAD',
+    source: 'Objaverse CC-BY-4.0 (javierggonzalez)',
+    license: 'CC-BY-4.0',
+    partCountLabel: 'V6 FSI Multi-Bank Assembly',
   },
   v8_5000: {
-    glbUrl: '/models/engines/v8-crossplane.glb',
-    label: 'DOHC V8 Cross-Plane CAD Assembly',
-    source: 'vivekbabunaidu-lang/expert-engine (GitHub, decimated)',
-    license: 'MIT License',
-    partCountLabel: '68 meshes',
+    glbUrl: '/models/engines/v8-animated.glb',
+    label: 'Animated 90 deg V8 Supercar Engine CAD',
+    source: 'Objaverse CC-BY-4.0 (meeww)',
+    license: 'CC-BY-4.0',
+    partCountLabel: '380 nodes / 40 PBR textures (Animated)',
+  },
+  v12_6500: {
+    glbUrl: '/models/engines/v12-supercar.glb',
+    label: '6.5L 60 deg Supercar V12 Engine CAD',
+    source: 'Objaverse CC-BY-4.0 (Lambo_SC04)',
+    license: 'CC-BY-4.0',
+    partCountLabel: '38 nodes / 23 meshes / 7 PBR maps',
   },
   boxer_6_4000: {
-    glbUrl: '/models/engines/boxer-flat.glb',
-    label: 'Flat Boxer Piston Engine CAD',
-    source: 'JimmyAung711/Boxer-engine-CAD-using-Onshape (GitHub)',
-    license: 'Open Onshape CAD Export',
-    partCountLabel: 'Onshape STL-to-GLB Assembly',
+    glbUrl: '/models/engines/boxer-flat6.glb',
+    label: 'Flat-6 Boxer Engine CAD Assembly',
+    source: 'Objaverse CC-BY-4.0 (scudmorello)',
+    license: 'CC-BY-4.0',
+    partCountLabel: '23 nodes / 21 meshes / 15 materials',
+  },
+  radial_7_air: {
+    glbUrl: '/models/engines/radial-7cyl.glb',
+    label: '7-Cylinder Radial Aircraft Engine CAD',
+    source: 'Objaverse CC-BY-4.0 (sparklehorse77)',
+    license: 'CC-BY-4.0',
+    partCountLabel: '274 nodes / Radial Aero Engine',
   },
 };
 
@@ -409,7 +444,7 @@ export const PISTON_ENGINE_PRESETS: Array<{
 ];
 
 export const DEFAULT_PISTON_ENGINE_PARAMS: PistonEngineParams = {
-  ...PISTON_ENGINE_PRESETS[5].params, // V8 5.0L default
+  ...PISTON_ENGINE_PRESETS.find((p) => p.id === 'v12_6500')!.params, // Supercar V12 6.5L default
 };
 
 function clampCylinders(layout: PistonLayout, rawCount: number): number {

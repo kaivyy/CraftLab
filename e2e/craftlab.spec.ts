@@ -341,14 +341,25 @@ test.describe('CRAFTLAB Desktop, Tablet & Mobile Verification', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/');
 
-    // Verify all 6 extracted real CAD engine GLBs serve cleanly with HTTP 200
+    // Verify all 15 extracted real CAD engine & electric motor GLBs serve cleanly with HTTP 200
     for (const path of [
+      '/models/engines/single-1cyl.glb',
       '/models/engines/2cyl-inline.glb',
+      '/models/engines/vtwin-moto.glb',
       '/models/engines/inline4-atlas.glb',
       '/models/engines/inline6-2jz.glb',
-      '/models/engines/v8-crossplane.glb',
-      '/models/engines/boxer-flat.glb',
-      '/models/engines/bldc-motor.glb',
+      '/models/engines/inline6-turbo.glb',
+      '/models/engines/v6-fsi.glb',
+      '/models/engines/v8-animated.glb',
+      '/models/engines/v12-supercar.glb',
+      '/models/engines/boxer-flat6.glb',
+      '/models/engines/radial-7cyl.glb',
+      '/models/engines/ev-tesla-motor.glb',
+      '/models/engines/bldc-outrunner.glb',
+      '/models/engines/bldc-hub.glb',
+      '/models/engines/ac-motor.glb',
+      '/models/engines/inline4-atlas-rig.json',
+      '/models/engines/inline6-2jz-rig.json',
     ]) {
       const resp = await page.request.get(path);
       expect(resp.status()).toBe(200);
@@ -359,11 +370,13 @@ test.describe('CRAFTLAB Desktop, Tablet & Mobile Verification', () => {
     await expect(page.getByText(/Piston Engine CAD & Thermodynamics Studio/)).toBeVisible();
     await expect(page.getByRole('tab', { name: 'Weight & Balance' })).toHaveCount(0);
 
-    // Switch through key engines: 2JZ-GTE I6, Inline-4, V8, V12, 1-Cyl & start engine
-    await page.getByRole('button', { name: /2JZ-GTE I6/ }).click();
-    await expect(page.getByText('Toyota 2JZ-GTE / DOHC Inline-6 CAD').first()).toBeVisible();
-    await page.getByRole('button', { name: /V12 6.5L/ }).click();
-    await expect(page.getByText(/V12 60 deg 6.5L NA/).first()).toBeVisible();
+    // Switch through authentic textured GLB engines: V12 6.5L, 2JZ-GTE I6, V8 & start engine
+    const pistonGroup = page.getByRole('group', { name: 'Piston Engine Architecture Selector' });
+    await expect(page.getByText('6.5L 60 deg Supercar V12 Engine CAD').first()).toBeVisible();
+    await pistonGroup.getByRole('button', { name: /2JZ-GTE I6/ }).click();
+    await expect(page.getByText('Toyota 2JZ-GE / GTE 3.0L Inline-6 CAD').first()).toBeVisible();
+    await pistonGroup.getByRole('button', { name: /V8 5.0L/ }).click();
+    await expect(page.getByText('Animated 90 deg V8 Supercar Engine CAD').first()).toBeVisible();
     await page.getByRole('button', { name: 'Start Engine' }).click();
     await expect(page.getByRole('button', { name: 'Stop Engine' })).toBeVisible();
     await page.getByRole('button', { name: 'Stop Engine' }).click();
@@ -372,8 +385,9 @@ test.describe('CRAFTLAB Desktop, Tablet & Mobile Verification', () => {
     await page.getByRole('button', { name: 'Electric Motors', exact: true }).click();
     await expect(page.getByText(/Electric Motor CAD & Electromagnetics Studio/)).toBeVisible();
     await expect(page.getByRole('tab', { name: 'Weight & Balance' })).toHaveCount(0);
-    await page.getByRole('button', { name: /BLDC 5065/ }).click();
-    await expect(page.getByText('3-Phase BLDC Outrunner Rotor & Stator CAD').first()).toBeVisible();
+    const motorGroup = page.getByRole('group', { name: 'Electric Motor Preset Selector' });
+    await motorGroup.getByRole('button', { name: /BLDC 5065/ }).click();
+    await expect(page.getByText('Animated BLDC Outrunner Motor (Rotor & Copper Stator)').first()).toBeVisible();
     await page.getByRole('button', { name: 'Start Motor' }).click();
     await expect(page.getByRole('button', { name: 'Stop Motor' })).toBeVisible();
     await page.getByRole('button', { name: 'Stop Motor' }).click();

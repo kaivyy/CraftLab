@@ -19,25 +19,25 @@ export const ELECTRIC_MOTOR_PARTS: Record<string, ElectricMotorPartMeta> = {
     id: 'em_rotor_magnets',
     label: 'Permanent Magnet Rotor (NdFeB Poles)',
     explodeOffset: [-0.45, 0, 0],
-    description: 'Alternating N/S NdFeB permanent magnet array spinning on the rotor core.',
+    description: 'Alternating N/S NdFeB permanent magnet array spinning on the rotor core with radial cooling impeller.',
   },
   em_stator_windings: {
     id: 'em_stator_windings',
     label: 'Laminated Stator & Copper Windings',
     explodeOffset: [0, 0.34, 0],
-    description: 'Electrical steel stator teeth wound with 3-phase enameled copper coils.',
+    description: 'Electrical steel stator teeth wound with 3-phase enameled copper coils & end-turn crowns.',
   },
   em_shaft_bearings: {
     id: 'em_shaft_bearings',
-    label: 'Output Shaft & Ball Bearings',
+    label: 'Keyed Output Shaft & Ball Bearings',
     explodeOffset: [-0.65, -0.18, 0],
-    description: 'Hardened steel drive shaft supported by front and rear ball bearings.',
+    description: 'Hardened alloy drive shaft with drive keyway supported by front and rear ball bearings.',
   },
   em_housing: {
     id: 'em_housing',
-    label: 'Finned Aluminum Cooling Housing',
+    label: '24-Fin Aluminum Cooling Housing & Endbells',
     explodeOffset: [0, 0.52, 0],
-    description: 'External finned housing & endbells (hidden in Tanpa Cover mode).',
+    description: 'Extruded 24-fin aluminum stator shell & bolted endbell flanges (hidden in Tanpa Cover mode).',
   },
   em_terminals: {
     id: 'em_terminals',
@@ -97,7 +97,11 @@ export function ElectricMotorModel({
     for (const meta of Object.values(ELECTRIC_MOTOR_PARTS)) {
       const g = partRefs.current[meta.id];
       if (!g) continue;
-      g.position.set(meta.explodeOffset[0] * k, meta.explodeOffset[1] * k, meta.explodeOffset[2] * k);
+      g.position.set(
+        meta.explodeOffset[0] * k,
+        meta.explodeOffset[1] * k,
+        meta.explodeOffset[2] * k
+      );
     }
 
     if (spool > 0.004) {
@@ -163,7 +167,7 @@ export function ElectricMotorModel({
 
   return (
     <group>
-      {/* 1. Shaft & Front/Rear Bearings */}
+      {/* 1. Keyed Output Shaft & Front/Rear Ball Bearings */}
       <group
         ref={(el) => {
           partRefs.current.em_shaft_bearings = el;
@@ -171,24 +175,30 @@ export function ElectricMotorModel({
         onClick={(e) => handleClick('em_shaft_bearings', e)}
       >
         <mesh rotation={[0, 0, Math.PI / 2]}>
-          <cylinderGeometry args={[rShaft, rShaft, stackLen + 0.24, 20]} />
+          <cylinderGeometry args={[rShaft, rShaft, stackLen + 0.28, 24]} />
           <meshStandardMaterial
             color={pShaft.isSelected ? '#00D9FF' : '#CBD5E1'}
-            metalness={0.9}
-            roughness={0.2}
+            metalness={0.92}
+            roughness={0.18}
             wireframe={pShaft.wireframe}
           />
         </mesh>
-        {[-stackLen * 0.52, stackLen * 0.52].map((bx) => (
-          <mesh key={bx} position={[bx, 0, 0]} rotation={[0, Math.PI / 2, 0]}>
-            <torusGeometry args={[rShaft * 1.6, rShaft * 0.45, 10, 24]} />
-            <meshStandardMaterial color="#475569" metalness={0.85} roughness={0.25} />
-          </mesh>
+        {[-stackLen * 0.54, stackLen * 0.54].map((bx) => (
+          <group key={bx} position={[bx, 0, 0]}>
+            <mesh rotation={[0, Math.PI / 2, 0]}>
+              <torusGeometry args={[rShaft * 1.55, rShaft * 0.42, 12, 24]} />
+              <meshStandardMaterial color="#475569" metalness={0.86} roughness={0.24} />
+            </mesh>
+            <mesh rotation={[0, Math.PI / 2, 0]}>
+              <torusGeometry args={[rShaft * 2.15, rShaft * 0.25, 10, 24]} />
+              <meshStandardMaterial color="#94A3B8" metalness={0.9} roughness={0.2} />
+            </mesh>
+          </group>
         ))}
         {renderLabel('em_shaft_bearings', [-stackLen * 0.65, -rOuter * 0.7, 0])}
       </group>
 
-      {/* 2. Rotating Magnet Rotor (Outrunner Bell, Inner IPM Core, or Dual Axial Discs) */}
+      {/* 2. Rotating Permanent Magnet Rotor & Integral Shaft Key / Cooling Impeller */}
       <group
         ref={(el) => {
           partRefs.current.em_rotor_magnets = el;
@@ -196,6 +206,28 @@ export function ElectricMotorModel({
         onClick={(e) => handleClick('em_rotor_magnets', e)}
       >
         <group ref={rotorRef}>
+          {/* Keyway spline bar on drive end so rotation is clearly visible */}
+          <mesh position={[stackLen * 0.5 + 0.08, rShaft * 1.05, 0]}>
+            <boxGeometry args={[0.075, rShaft * 0.34, rShaft * 0.34]} />
+            <meshStandardMaterial color="#00D9FF" metalness={0.75} roughness={0.25} />
+          </mesh>
+
+          {/* 8-blade internal rotor cooling fan */}
+          {Array.from({ length: 8 }, (_, fi) => {
+            const ang = (fi / 8) * Math.PI * 2;
+            const rf = rRotorRing * 0.72;
+            return (
+              <mesh
+                key={fi}
+                position={[-stackLen * 0.48, Math.sin(ang) * rf, Math.cos(ang) * rf]}
+                rotation={[-ang, 0.4, 0]}
+              >
+                <boxGeometry args={[0.022, rOuter * 0.16, 0.005]} />
+                <meshStandardMaterial color="#CBD5E1" metalness={0.88} roughness={0.22} />
+              </mesh>
+            );
+          })}
+
           {isAxial ? (
             [-stackLen * 0.36, stackLen * 0.36].map((dx) => (
               <group key={dx} position={[dx, 0, 0]}>
@@ -203,8 +235,8 @@ export function ElectricMotorModel({
                   <cylinderGeometry args={[rOuter * 0.96, rOuter * 0.96, stackLen * 0.16, 32]} />
                   <meshStandardMaterial
                     color={pRotor.isSelected ? '#00D9FF' : '#334155'}
-                    metalness={0.82}
-                    roughness={0.28}
+                    metalness={0.84}
+                    roughness={0.26}
                     wireframe={pRotor.wireframe}
                   />
                 </mesh>
@@ -214,11 +246,21 @@ export function ElectricMotorModel({
                   return (
                     <mesh
                       key={i}
-                      position={[dx > 0 ? -stackLen * 0.08 : stackLen * 0.08, Math.sin(ang) * rMag, Math.cos(ang) * rMag]}
+                      position={[
+                        dx > 0 ? -stackLen * 0.08 : stackLen * 0.08,
+                        Math.sin(ang) * rMag,
+                        Math.cos(ang) * rMag,
+                      ]}
                       rotation={[-ang, 0, 0]}
                     >
-                      <boxGeometry args={[0.014, rOuter * 0.24, (Math.PI * rMag * 1.4) / polesToRender]} />
-                      <meshStandardMaterial color={i % 2 === 0 ? '#EF4444' : '#3B82F6'} metalness={0.6} roughness={0.3} />
+                      <boxGeometry
+                        args={[0.014, rOuter * 0.24, (Math.PI * rMag * 1.4) / polesToRender]}
+                      />
+                      <meshStandardMaterial
+                        color={i % 2 === 0 ? '#EF4444' : '#3B82F6'}
+                        metalness={0.62}
+                        roughness={0.28}
+                      />
                     </mesh>
                   );
                 })}
@@ -239,8 +281,8 @@ export function ElectricMotorModel({
                 />
                 <meshStandardMaterial
                   color={pRotor.isSelected ? '#00D9FF' : '#334155'}
-                  metalness={0.82}
-                  roughness={0.28}
+                  metalness={0.84}
+                  roughness={0.26}
                   side={THREE.DoubleSide}
                   wireframe={pRotor.wireframe}
                   transparent={isOutrunner || pRotor.transparent}
@@ -257,12 +299,16 @@ export function ElectricMotorModel({
                     rotation={[-ang, 0, 0]}
                   >
                     <boxGeometry
-                      args={[stackLen * 0.9, 0.018, Math.max(0.012, (Math.PI * magR * 1.35) / polesToRender)]}
+                      args={[
+                        stackLen * 0.9,
+                        0.018,
+                        Math.max(0.012, (Math.PI * magR * 1.35) / polesToRender),
+                      ]}
                     />
                     <meshStandardMaterial
                       color={i % 2 === 0 ? '#EF4444' : '#3B82F6'}
-                      metalness={0.6}
-                      roughness={0.3}
+                      metalness={0.62}
+                      roughness={0.28}
                     />
                   </mesh>
                 );
@@ -273,7 +319,7 @@ export function ElectricMotorModel({
         {renderLabel('em_rotor_magnets', [-stackLen * 0.35, rOuter + 0.08, 0])}
       </group>
 
-      {/* 3. Laminated Stator & Copper Windings */}
+      {/* 3. Laminated Stator, Enameled Copper Windings & End-Turn Crowns */}
       <group
         ref={(el) => {
           partRefs.current.em_stator_windings = el;
@@ -282,12 +328,12 @@ export function ElectricMotorModel({
       >
         <mesh rotation={[0, 0, Math.PI / 2]}>
           <cylinderGeometry
-            args={[rStatorRing, rStatorRing, isAxial ? stackLen * 0.38 : stackLen, 32, 1, true]}
+            args={[rStatorRing, rStatorRing, isAxial ? stackLen * 0.38 : stackLen, 36, 1, true]}
           />
           <meshStandardMaterial
             color={pStator.isSelected ? '#00D9FF' : '#64748B'}
-            metalness={0.78}
-            roughness={0.35}
+            metalness={0.8}
+            roughness={0.34}
             side={THREE.DoubleSide}
             wireframe={pStator.wireframe}
           />
@@ -310,17 +356,30 @@ export function ElectricMotorModel({
               />
               <meshStandardMaterial
                 color={pStator.isSelected ? '#00D9FF' : '#D97706'}
-                metalness={0.82}
-                roughness={0.25}
+                metalness={0.84}
+                roughness={0.24}
                 wireframe={pStator.wireframe}
               />
             </mesh>
           );
         })}
+        {/* Contoured copper end-turn winding crowns */}
+        {!isAxial &&
+          [-stackLen * 0.52, stackLen * 0.52].map((cx) => (
+            <mesh key={cx} position={[cx, 0, 0]} rotation={[0, Math.PI / 2, 0]}>
+              <torusGeometry args={[rStatorRing * 0.86, rOuter * 0.08, 12, 32]} />
+              <meshStandardMaterial
+                color={pStator.isSelected ? '#00D9FF' : '#B45309'}
+                metalness={0.82}
+                roughness={0.28}
+                wireframe={pStator.wireframe}
+              />
+            </mesh>
+          ))}
         {renderLabel('em_stator_windings', [0.08, rOuter + 0.09, 0])}
       </group>
 
-      {/* 4. Finned Aluminum Housing (Hidden in Tanpa Cover Mode) */}
+      {/* 4. 24-Fin Aluminum Cooling Housing & Bolted Front/Rear Endbells */}
       <group
         visible={pHousing.visible}
         ref={(el) => {
@@ -329,11 +388,11 @@ export function ElectricMotorModel({
         onClick={(e) => handleClick('em_housing', e)}
       >
         <mesh rotation={[0, 0, Math.PI / 2]}>
-          <cylinderGeometry args={[rOuter * 1.12, rOuter * 1.12, stackLen * 1.14, 32, 1, true]} />
+          <cylinderGeometry args={[rOuter * 1.1, rOuter * 1.1, stackLen * 1.14, 36, 1, true]} />
           <meshStandardMaterial
             color={pHousing.isSelected ? '#00D9FF' : '#475569'}
-            metalness={0.74}
-            roughness={0.35}
+            metalness={0.76}
+            roughness={0.34}
             side={THREE.DoubleSide}
             wireframe={pHousing.wireframe}
             transparent={pHousing.transparent}
@@ -342,6 +401,62 @@ export function ElectricMotorModel({
           />
           {pHousing.isSelected && <Edges color="#00D9FF" />}
         </mesh>
+
+        {/* 24 Machined Radial Cooling Fins */}
+        {Array.from({ length: 24 }, (_, fi) => {
+          const ang = (fi / 24) * Math.PI * 2;
+          const rFin = rOuter * 1.15;
+          return (
+            <mesh
+              key={fi}
+              position={[0, Math.sin(ang) * rFin, Math.cos(ang) * rFin]}
+              rotation={[-ang, 0, 0]}
+            >
+              <boxGeometry args={[stackLen * 1.06, rOuter * 0.12, 0.008]} />
+              <meshStandardMaterial
+                color={pHousing.isSelected ? '#00D9FF' : '#64748B'}
+                metalness={0.78}
+                roughness={0.32}
+                transparent={pHousing.transparent}
+                opacity={pHousing.opacity}
+                clippingPlanes={pHousing.clippingPlanes}
+              />
+            </mesh>
+          );
+        })}
+
+        {/* Front & Rear Endbell Clamping Flanges with Perimeter Bolts */}
+        {[-stackLen * 0.58, stackLen * 0.58].map((ex) => (
+          <group key={ex} position={[ex, 0, 0]}>
+            <mesh rotation={[0, Math.PI / 2, 0]}>
+              <torusGeometry args={[rOuter * 1.06, rOuter * 0.07, 10, 28]} />
+              <meshStandardMaterial
+                color={pHousing.isSelected ? '#00D9FF' : '#334155'}
+                metalness={0.8}
+                roughness={0.3}
+                transparent={pHousing.transparent}
+                opacity={pHousing.opacity}
+              />
+            </mesh>
+            {[0, 1, 2, 3, 4, 5].map((bi) => {
+              const ba = (bi / 6) * Math.PI * 2;
+              return (
+                <mesh
+                  key={bi}
+                  position={[
+                    ex > 0 ? 0.014 : -0.014,
+                    Math.sin(ba) * rOuter * 1.06,
+                    Math.cos(ba) * rOuter * 1.06,
+                  ]}
+                  rotation={[0, 0, Math.PI / 2]}
+                >
+                  <cylinderGeometry args={[0.006, 0.006, 0.014, 6]} />
+                  <meshStandardMaterial color="#CBD5E1" metalness={0.9} roughness={0.2} />
+                </mesh>
+              );
+            })}
+          </group>
+        ))}
       </group>
 
       {/* 5. 3-Phase U/V/W Terminals & Live Rotating Flux Vectors */}
@@ -351,13 +466,17 @@ export function ElectricMotorModel({
         }}
         onClick={(e) => handleClick('em_terminals', e)}
       >
-        {[-0.04, 0, 0.04].map((tz, idx) => (
-          <mesh key={tz} position={[stackLen * 0.48, -rOuter * 1.08, tz]}>
-            <cylinderGeometry args={[0.012, 0.012, 0.075, 10]} />
+        <mesh position={[stackLen * 0.45, -rOuter * 1.08, 0]}>
+          <boxGeometry args={[0.075, 0.032, 0.12]} />
+          <meshStandardMaterial color="#1E293B" metalness={0.45} roughness={0.5} />
+        </mesh>
+        {[-0.038, 0, 0.038].map((tz, idx) => (
+          <mesh key={tz} position={[stackLen * 0.48, -rOuter * 1.12, tz]}>
+            <cylinderGeometry args={[0.011, 0.011, 0.075, 10]} />
             <meshStandardMaterial
               color={idx === 0 ? '#EF4444' : idx === 1 ? '#F59E0B' : '#00D9FF'}
-              metalness={0.75}
-              roughness={0.3}
+              metalness={0.78}
+              roughness={0.28}
             />
           </mesh>
         ))}

@@ -1,7 +1,10 @@
 import React, { Component, Suspense, useEffect, useRef, useState } from 'react';
 import { Canvas, useThree } from '@react-three/fiber';
 import {
+  ContactShadows,
+  Environment,
   Grid,
+  Lightformer,
   OrbitControls,
   OrthographicCamera,
   PerspectiveCamera,
@@ -145,6 +148,7 @@ export function PistonEngineViewport() {
 
   const containerRef = useRef<HTMLDivElement>(null);
   const [cssFullscreen, setCssFullscreen] = useState(false);
+  const [rigSummary, setRigSummary] = useState('');
 
   const realCadAsset = PISTON_REAL_CAD_ASSETS[pistonEngineParams.presetId];
   const showingRealCad = viewport.pistonViewMode === 'real_cad' && Boolean(realCadAsset);
@@ -360,10 +364,16 @@ export function PistonEngineViewport() {
               <OrthographicCamera makeDefault position={[-1.9, 1.15, 2.05]} zoom={230} near={-20} far={50} />
             )}
 
-            <ambientLight intensity={0.95} />
-            <directionalLight position={[4, 6, 4]} intensity={1.45} castShadow />
-            <directionalLight position={[-4, 3, -3]} intensity={0.75} color="#BAE6FD" />
-            <hemisphereLight args={['#FFFFFF', '#CBD5E1', 0.65]} />
+            <ambientLight intensity={0.45} />
+            <directionalLight position={[4, 6, 4]} intensity={1.8} castShadow />
+            <directionalLight position={[-4, 4, -3]} intensity={0.85} color="#BAE6FD" />
+            <hemisphereLight args={['#FFFFFF', '#CBD5E1', 0.55]} />
+            <Environment resolution={256} frames={1}>
+              <Lightformer form="rect" intensity={2.2} position={[0, 5, 0]} rotation={[Math.PI / 2, 0, 0]} scale={[8, 8, 1]} color="#FFFFFF" />
+              <Lightformer form="rect" intensity={1.4} position={[5, 2, 3]} rotation={[0, -Math.PI / 2, 0]} scale={[6, 3, 1]} color="#FFF7ED" />
+              <Lightformer form="rect" intensity={1.2} position={[-5, 2, -2]} rotation={[0, Math.PI / 2, 0]} scale={[6, 3, 1]} color="#E0F2FE" />
+            </Environment>
+            <ContactShadows frames={1} resolution={256} position={[0, -0.635, 0]} opacity={0.38} scale={4.2} blur={2} />
 
             {viewport.showGrid && (
               <Grid
@@ -395,6 +405,7 @@ export function PistonEngineViewport() {
                   engineThrottlePct={viewport.engineThrottlePct}
                   engineCoverMode={viewport.engineCoverMode}
                   explodeProgress={viewport.assemblyProgress}
+                  onRigSummaryChange={setRigSummary}
                 />
               </Suspense>
             ) : (
@@ -423,6 +434,7 @@ export function PistonEngineViewport() {
           {showingRealCad && realCadAsset ? (
             <span>
               <strong className="text-[#28C78A]">CAD GLB:</strong> {realCadAsset.label} ({realCadAsset.license})
+              {rigSummary ? ` | ${rigSummary}` : ''}
             </span>
           ) : (
             <span>

@@ -8,12 +8,33 @@ import type { RealEngineCadAssetMeta } from '@/modules/piston-engine/pistonEngin
 export type ElectricMotorTopology = 'bldc_outrunner' | 'pmsm_ipm' | 'axial_flux';
 
 export const MOTOR_REAL_CAD_ASSETS: Record<string, RealEngineCadAssetMeta> = {
+  ev_pmsm_200kw: {
+    glbUrl: '/models/engines/ev-tesla-motor.glb',
+    label: 'Tesla EV Traction Drive Unit Motor CAD',
+    source: 'Objaverse CC-BY-4.0 (jtressle)',
+    license: 'CC-BY-4.0',
+    partCountLabel: 'EV Traction Assembly',
+  },
   rc_outrunner_5065: {
-    glbUrl: '/models/engines/bldc-motor.glb',
-    label: '3-Phase BLDC Outrunner Rotor & Stator CAD',
-    source: 'FatimaSarwarA/BLDC-Motor (GitHub)',
-    license: 'Open STL-to-GLB CAD',
-    partCountLabel: 'Rotor + Stator 2-Part GLB',
+    glbUrl: '/models/engines/bldc-outrunner.glb',
+    label: 'Animated BLDC Outrunner Motor (Rotor & Copper Stator)',
+    source: 'Objaverse CC-BY-4.0 (Flikd_Design)',
+    license: 'CC-BY-4.0',
+    partCountLabel: 'Animated Rotor + Copper Windings',
+  },
+  ebike_hub_5kw: {
+    glbUrl: '/models/engines/bldc-hub.glb',
+    label: 'Direct-Drive High-Torque BLDC Motor CAD',
+    source: 'Objaverse CC-BY-4.0 (LUNATIK2114)',
+    license: 'CC-BY-4.0',
+    partCountLabel: '33 nodes / 31 meshes',
+  },
+  axial_flux_150kw: {
+    glbUrl: '/models/engines/ac-motor.glb',
+    label: 'Animated Stator & Squirrel-Cage/PM Rotor CAD',
+    source: 'Objaverse CC-BY-4.0 (ciobanumihaiioan)',
+    license: 'CC-BY-4.0',
+    partCountLabel: '14 nodes (Animated Rotor)',
   },
 };
 

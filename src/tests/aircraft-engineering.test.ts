@@ -1,4 +1,14 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
+import {
+  classify2JzPart,
+  computeAtlasKinMatrix,
+  detectEngineRigMode,
+  type Inline4AtlasRig,
+  type Inline62JzRig,
+} from '@/three/geometry/engineKinematicsRig';
 import {
   createDefaultF22AircraftState,
   createExampleProjectFromTemplate,
@@ -469,10 +479,13 @@ describe('Aircraft Engineering Modules', () => {
     const jzFull = computePistonEngineOperatingPoint(jz, 100);
     expect(jzFull.displacementCc).toBeGreaterThan(2950);
     expect(jzFull.displacementCc).toBeLessThan(3050);
+    expect(PISTON_REAL_CAD_ASSETS.v12_6500?.glbUrl).toBe('/models/engines/v12-supercar.glb');
     expect(PISTON_REAL_CAD_ASSETS.inline_6_2jz?.glbUrl).toBe('/models/engines/inline6-2jz.glb');
     expect(PISTON_REAL_CAD_ASSETS.inline_4_2000?.glbUrl).toBe('/models/engines/inline4-atlas.glb');
-    expect(PISTON_REAL_CAD_ASSETS.v8_5000?.glbUrl).toBe('/models/engines/v8-crossplane.glb');
-    expect(MOTOR_REAL_CAD_ASSETS.rc_outrunner_5065?.glbUrl).toBe('/models/engines/bldc-motor.glb');
+    expect(PISTON_REAL_CAD_ASSETS.v8_5000?.glbUrl).toBe('/models/engines/v8-animated.glb');
+    expect(PISTON_REAL_CAD_ASSETS.radial_7_air?.glbUrl).toBe('/models/engines/radial-7cyl.glb');
+    expect(MOTOR_REAL_CAD_ASSETS.ev_pmsm_200kw?.glbUrl).toBe('/models/engines/ev-tesla-motor.glb');
+    expect(MOTOR_REAL_CAD_ASSETS.rc_outrunner_5065?.glbUrl).toBe('/models/engines/bldc-outrunner.glb');
 
     const v8 = PISTON_ENGINE_PRESETS.find((p) => p.id === 'v8_5000')!.params;
     const v8Idle = computePistonEngineOperatingPoint(v8, 0);
@@ -541,5 +554,56 @@ describe('Aircraft Engineering Modules', () => {
       expect(rec.isExample).toBe(true);
       expect(rec.aircraftData).toBeDefined();
     }
+  });
+
+  it('validates extracted V-belt, pulley meter-scale rig JSONs and GLB rig detection across all 15 engines', () => {
+    const i4Raw = readFileSync(
+      resolve(process.cwd(), 'public/models/engines/inline4-atlas-rig.json')
+    )
+      .subarray(0, 200000)
+      .toString('utf-8');
+    const i4Rig = JSON.parse(i4Raw) as Inline4AtlasRig;
+    expect(Object.keys(i4Rig.palette).length).toBeGreaterThanOrEqual(35);
+    expect(i4Rig.parts.piston_1?.kin).toEqual({ t: 'piston', cyl: 0 });
+
+    for (const [partName, spec] of Object.entries(i4Rig.parts)) {
+      if (spec.kin?.t === 'spin') {
+        expect(Math.abs(spec.kin.axis[0]), `${partName} axis[0] in meters`).toBeLessThan(1);
+        expect(Math.abs(spec.kin.axis[1]), `${partName} axis[1] in meters`).toBeLessThan(1);
+      }
+    }
+
+    const identityMat = new THREE.Matrix4();
+    const outMat = new THREE.Matrix4().makeTranslation(9, 9, 9);
+    computeAtlasKinMatrix(i4Rig.kin, { t: 'belt' }, 137, outMat);
+    expect(outMat.equals(identityMat)).toBe(true);
+    outMat.makeTranslation(9, 9, 9);
+    computeAtlasKinMatrix(i4Rig.kin, { t: 'chain' }, 211, outMat);
+    expect(outMat.equals(identityMat)).toBe(true);
+
+    const jzRaw = readFileSync(
+      resolve(process.cwd(), 'public/models/engines/inline6-2jz-rig.json')
+    )
+      .subarray(0, 200000)
+      .toString('utf-8');
+    const jzRig = JSON.parse(jzRaw) as Inline62JzRig;
+    expect(jzRig.cr).toBeCloseTo(0.038, 4);
+    expect(jzRig.zCyls).toHaveLength(6);
+    expect(jzRig.phi0Deg).toHaveLength(6);
+    expect(classify2JzPart('Courroie', 0, 0.18, 0.1, jzRig).role).toEqual({ t: 'belt' });
+
+    expect(detectEngineRigMode('/models/engines/inline4-atlas.glb')).toBe('inline4_atlas');
+    expect(detectEngineRigMode('/models/engines/inline6-2jz.glb')).toBe('inline6_2jz');
+    expect(detectEngineRigMode('/models/engines/2cyl-inline.glb')).toBe('two_cyl_khronos');
+    expect(detectEngineRigMode('/models/engines/v8-animated.glb')).toBe('native_anim');
+    expect(detectEngineRigMode('/models/engines/inline6-turbo.glb')).toBe('inline6_turbo');
+    expect(detectEngineRigMode('/models/engines/boxer-flat6.glb')).toBe('boxer_flat6');
+    expect(detectEngineRigMode('/models/engines/vtwin-moto.glb')).toBe('vtwin_moto');
+    expect(detectEngineRigMode('/models/engines/radial-7cyl.glb')).toBe('radial_7cyl');
+    expect(detectEngineRigMode('/models/engines/v12-supercar.glb')).toBe('v12_supercar');
+    expect(detectEngineRigMode('/models/engines/bldc-hub.glb')).toBe('bldc_hub');
+    expect(detectEngineRigMode('/models/engines/v6-fsi.glb')).toBe('closed_cad_dyno');
+    expect(detectEngineRigMode('/models/engines/single-1cyl.glb')).toBe('closed_cad_dyno');
+    expect(detectEngineRigMode('/models/engines/ev-tesla-motor.glb')).toBe('closed_cad_dyno');
   });
 });
