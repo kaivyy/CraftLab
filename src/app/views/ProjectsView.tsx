@@ -12,6 +12,7 @@ import {
 import { useAppStore } from '@/stores/useAppStore';
 import { PROJECT_CATEGORY_LABELS, type ProjectCategory, type ProjectRecord } from '@/types/project';
 import { EmptyState, Modal, Panel } from '@/components/ui/CadPrimitives';
+import { ExampleProjectsGallery } from '@/components/ExampleProjectsGallery';
 
 export function ProjectsView() {
   const {
@@ -194,21 +195,34 @@ export function ProjectsView() {
               >
                 <p className="text-xs text-[#D4D4D4] leading-relaxed">{proj.description}</p>
 
-                {proj.aircraftData && (
-                  <div className="mt-2.5 grid grid-cols-3 gap-2 font-mono-num text-[11px]">
+                {proj.customParameters?.keySpec ? (
+                  <div className="mt-2.5 grid grid-cols-2 gap-2 font-mono-num text-[11px]">
                     <div className="bg-[#171717] border border-[#292929] px-2 py-1.5 rounded-[2px]">
-                      <span className="block text-[#8A8A8A] text-[10px]">Wingspan</span>
-                      <span className="text-[#F5F5F5]">{proj.aircraftData.geometry.wingspanMm} mm</span>
-                    </div>
-                    <div className="bg-[#171717] border border-[#292929] px-2 py-1.5 rounded-[2px]">
-                      <span className="block text-[#8A8A8A] text-[10px]">Length</span>
-                      <span className="text-[#F5F5F5]">{proj.aircraftData.geometry.overallLengthMm} mm</span>
+                      <span className="block text-[#8A8A8A] text-[10px]">Configuration</span>
+                      <span className="text-[#00D9FF] truncate block">{proj.customParameters.keySpec}</span>
                     </div>
                     <div className="bg-[#171717] border border-[#292929] px-2 py-1.5 rounded-[2px]">
                       <span className="block text-[#8A8A8A] text-[10px]">Snapshots</span>
                       <span className="text-[#00D9FF]">{proj.versions.length}</span>
                     </div>
                   </div>
+                ) : (
+                  proj.aircraftData && (
+                    <div className="mt-2.5 grid grid-cols-3 gap-2 font-mono-num text-[11px]">
+                      <div className="bg-[#171717] border border-[#292929] px-2 py-1.5 rounded-[2px]">
+                        <span className="block text-[#8A8A8A] text-[10px]">Wingspan</span>
+                        <span className="text-[#F5F5F5]">{proj.aircraftData.geometry.wingspanMm} mm</span>
+                      </div>
+                      <div className="bg-[#171717] border border-[#292929] px-2 py-1.5 rounded-[2px]">
+                        <span className="block text-[#8A8A8A] text-[10px]">Length</span>
+                        <span className="text-[#F5F5F5]">{proj.aircraftData.geometry.overallLengthMm} mm</span>
+                      </div>
+                      <div className="bg-[#171717] border border-[#292929] px-2 py-1.5 rounded-[2px]">
+                        <span className="block text-[#8A8A8A] text-[10px]">Snapshots</span>
+                        <span className="text-[#00D9FF]">{proj.versions.length}</span>
+                      </div>
+                    </div>
+                  )
                 )}
 
                 {proj.versions.length > 0 && (
@@ -224,7 +238,14 @@ export function ProjectsView() {
                     type="button"
                     onClick={() => {
                       selectProject(proj.id);
-                      setRoute('design');
+                      const src = proj.customParameters?.modelSource;
+                      setRoute(
+                        src === 'piston_ice'
+                          ? 'piston_studio'
+                          : src === 'electric_motor'
+                            ? 'motor_studio'
+                            : 'design'
+                      );
                     }}
                     className="min-h-[36px] px-3 py-1 bg-[#00D9FF] text-[#080808] font-semibold text-xs rounded-[2px]"
                   >
@@ -295,6 +316,9 @@ export function ProjectsView() {
           })}
         </div>
       )}
+
+      {/* Scientific 3D Example Projects Gallery */}
+      <ExampleProjectsGallery />
 
       {/* Create Modal */}
       <Modal open={createOpen} onClose={() => setCreateOpen(false)} title="Create Project">

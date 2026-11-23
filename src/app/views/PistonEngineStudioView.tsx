@@ -1,0 +1,468 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { ChevronDown, ChevronUp, Sliders } from 'lucide-react';
+import { useAppStore } from '@/stores/useAppStore';
+import {
+  computePistonEngineOperatingPoint,
+  evaluatePistonEngineHealth,
+  PISTON_ENGINE_PRESETS,
+  PISTON_REAL_CAD_ASSETS,
+  type PistonCycleType,
+  type PistonLayout,
+} from '@/modules/piston-engine/pistonEngine';
+import { animationRuntime } from '@/three/animationRuntime';
+import { PistonEngineViewport } from '@/three/viewport/PistonEngineViewport';
+import {
+  CadDropdown,
+  MetricCell,
+  NumberInputRow,
+  Panel,
+  ProvenanceTag,
+  ResetButton,
+} from '@/components/ui/CadPrimitives';
+
+export function PistonEngineStudioView() {
+  const {
+    viewport,
+    pistonEngineParams,
+    updatePistonEngineParam,
+    applyPistonPreset,
+    resetPistonEngineParams,
+  } = useAppStore();
+
+  const [mobileSheetExpanded, setMobileSheetExpanded] = useState(false);
+  const [liveSpool, setLiveSpool] = useState(0);
+  const [isDesktop, setIsDesktop] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onResize = () => setIsDesktop(window.innerWidth >= 1024);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  useEffect(() => {
+    if (!viewport.engineRunning && animationRuntime.spool <= 0.004 && liveSpool <= 0.004) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      const rt = animationRuntime.spool;
+      if (rt > 0.004) {
+        setLiveSpool(rt);
+      } else if (viewport.engineRunning) {
+        const target = 0.15 + 0.85 * (viewport.engineThrottlePct / 100);
+        setLiveSpool((prev) => {
+          const next = prev + (target - prev) * 0.25;
+          return Math.abs(target - next) < 0.004 ? target : next;
+        });
+      } else {
+        setLiveSpool((prev) => {
+          const next = prev * 0.78;
+          return next < 0.004 ? 0 : next;
+        });
+      }
+    }, 100);
+    return () => window.clearInterval(timer);
+  }, [viewport.engineRunning, viewport.engineThrottlePct, liveSpool]);
+
+  const activePreset = useMemo(
+    () =>
+      PISTON_ENGINE_PRESETS.find((p) => p.id === pistonEngineParams.presetId) ??
+      PISTON_ENGINE_PRESETS[3],
+    [pistonEngineParams.presetId]
+  );
+
+  const realCadAsset = PISTON_REAL_CAD_ASSETS[pistonEngineParams.presetId];
+  const designFull = useMemo(
+    () => computePistonEngineOperatingPoint(pistonEngineParams, 100),
+    [pistonEngineParams]
+  );
+  const health = useMemo(
+    () => evaluatePistonEngineHealth(pistonEngineParams),
+    [pistonEngineParams]
+  );
+
+  const isLiveOperating = viewport.engineRunning || liveSpool > 0.004;
+  const activeCycle = useMemo(
+    () =>
+      isLiveOperating
+        ? computePistonEngineOperatingPoint(
+            pistonEngineParams,
+            viewport.engineThrottlePct,
+            Math.max(
+              0.05,
+              liveSpool > 0.004 ? liveSpool : 0.15 + 0.85 * (viewport.engineThrottlePct / 100)
+            )
+          )
+        : designFull,
+    [isLiveOperating, pistonEngineParams, viewport.engineThrottlePct, liveSpool, designFull]
+  );
+
+  const inspectorContent = (
+    <div className="space-y-3">
+      {realCadAsset && (
+        <div className="rounded-[2px] border border-[#28C78A]/40 bg-[#28C78A]/10 p-2.5 text-[11px] space-y-1">
+          <div className="font-semibold text-[#28C78A]">Real Internet 3D CAD Model Loaded</div>
+          <div className="text-[#F5F5F5]">{realCadAsset.label}</div>
+          <div className="text-[#B8B8B8]">
+            Source: {realCadAsset.source} ({realCadAsset.license}) | {realCadAsset.partCountLabel}
+          </div>
+          {viewport.selectedPartId && (
+            <div className="pt-1 border-t border-[#28C78A]/30 font-mono-num text-[#00D9FF]">
+              Selected CAD Part: {viewport.selectedPartId}
+            </div>
+          )}
+        </div>
+      )}
+
+      <div
+        className={`rounded-[2px] border p-2.5 space-y-2 ${
+          health.overallStatus === 'critical'
+            ? 'border-[#EF5350]/70 bg-[#EF5350]/10'
+            : health.overallStatus === 'warning'
+              ? 'border-[#F2B84B]/60 bg-[#F2B84B]/10'
+              : 'border-[#28C78A]/50 bg-[#28C78A]/10'
+        }`}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#F5F5F5]">
+              Reciprocating ICE Journal Health
+            </div>
+            <div className="text-xs text-[#D4D4D4] mt-0.5">{health.headline}</div>
+          </div>
+          <ResetButton
+            label="Reset All"
+            title="Reset piston engine parameters to default baseline"
+            onClick={resetPistonEngineParams}
+          />
+        </div>
+        <div className="grid grid-cols-3 gap-1.5 font-mono-num text-[11px]">
+          <div className="bg-[#0D0D0D] border border-[#28C78A]/40 px-2 py-1 rounded-[2px] text-[#28C78A]">
+            {health.optimalCount} Optimal
+          </div>
+          <div className="bg-[#0D0D0D] border border-[#F2B84B]/40 px-2 py-1 rounded-[2px] text-[#F2B84B]">
+            {health.warningCount} Over/Under
+          </div>
+          <div className="bg-[#0D0D0D] border border-[#EF5350]/40 px-2 py-1 rounded-[2px] text-[#EF5350]">
+            {health.criticalCount} Critical
+          </div>
+        </div>
+      </div>
+
+      <Panel
+        title="Piston ICE Engine Specification"
+        subtitle={activePreset.reference}
+        action={<ProvenanceTag provenance="theoretical" compact />}
+      >
+        <div className="space-y-2.5 text-xs">
+          <div>
+            <span className="block text-[10px] uppercase tracking-wider text-[#8A8A8A] mb-1">
+              Engine Architecture Preset (1-Cyl to V12 / 2JZ-GTE / Boxer / Radial)
+            </span>
+            <CadDropdown
+              ariaLabel="Piston Engine Preset"
+              prefix="Preset"
+              value={pistonEngineParams.presetId}
+              options={PISTON_ENGINE_PRESETS.map((p) => ({
+                value: p.id,
+                label: p.label,
+                shortLabel: p.shortLabel,
+              }))}
+              onChange={(val) => {
+                const found = PISTON_ENGINE_PRESETS.find((p) => p.id === val);
+                if (found) applyPistonPreset(found.params);
+              }}
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-1.5">
+            <div>
+              <span className="block text-[10px] text-[#8A8A8A] mb-1">Cylinder Layout</span>
+              <CadDropdown
+                ariaLabel="Cylinder Layout"
+                value={pistonEngineParams.layout}
+                options={[
+                  { value: 'single', label: 'Single (1-Cyl)' },
+                  { value: 'inline', label: 'Inline (I2-I8)' },
+                  { value: 'v_angle', label: 'V-Engine (V2-V12)' },
+                  { value: 'boxer', label: 'Boxer (Flat-2..12)' },
+                  { value: 'radial', label: 'Radial (3..9-Cyl)' },
+                ]}
+                onChange={(val) => updatePistonEngineParam('layout', val as PistonLayout)}
+              />
+            </div>
+            <div>
+              <span className="block text-[10px] text-[#8A8A8A] mb-1">Thermodynamic Cycle</span>
+              <CadDropdown
+                ariaLabel="Thermodynamic Cycle"
+                value={pistonEngineParams.cycleType}
+                options={[
+                  { value: 'otto_4s', label: '4-Stroke Otto (Gas)' },
+                  { value: 'otto_2s', label: '2-Stroke Otto' },
+                  { value: 'diesel_4s', label: '4-Stroke Diesel' },
+                ]}
+                onChange={(val) => updatePistonEngineParam('cycleType', val as PistonCycleType)}
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-1.5 font-mono-num">
+            <div className="bg-[#171717] border border-[#292929] p-1.5 rounded-[2px]">
+              <span className="block text-[10px] text-[#8A8A8A] font-sans">Displacement</span>
+              <span className="text-[#00D9FF]">{activeCycle.displacementL.toFixed(2)} L</span>
+            </div>
+            <div className="bg-[#171717] border border-[#292929] p-1.5 rounded-[2px]">
+              <span className="block text-[10px] text-[#8A8A8A] font-sans">Brake Power</span>
+              <span className="text-[#28C78A]">{activeCycle.brakePowerHp.toFixed(0)} hp</span>
+            </div>
+            <div className="bg-[#171717] border border-[#292929] p-1.5 rounded-[2px]">
+              <span className="block text-[10px] text-[#8A8A8A] font-sans">Torque</span>
+              <span className="text-[#FF9B45]">{activeCycle.brakeTorqueNm.toFixed(0)} Nm</span>
+            </div>
+          </div>
+
+          <div className="bg-[#0D0D0D] border border-[#292929] p-2 rounded-[2px] text-[10px] space-y-0.5">
+            <div className="text-[#00D9FF] font-mono-num">Firing Order: {activeCycle.firingOrder}</div>
+            <div className="text-[#B8B8B8]">{activeCycle.balanceSummary}</div>
+          </div>
+        </div>
+      </Panel>
+
+      <Panel
+        title="Bore, Stroke & Valvetrain Kinematics"
+        subtitle="Heywood Ch. 2 & 5 Slider-Crank Sizing"
+        action={<ResetButton title="Reset piston dimensions" onClick={resetPistonEngineParams} />}
+      >
+        <div className="space-y-2.5">
+          <NumberInputRow
+            id="ice-cyl-count"
+            label="Cylinder Count"
+            value={pistonEngineParams.cylinderCount}
+            defaultValue={activePreset.params.cylinderCount}
+            unit="cyl"
+            min={1}
+            max={12}
+            step={1}
+            onChange={(v) => updatePistonEngineParam('cylinderCount', Math.round(v))}
+          />
+          {pistonEngineParams.layout === 'v_angle' && (
+            <NumberInputRow
+              id="ice-bank-angle"
+              label="V-Bank Angle"
+              value={pistonEngineParams.bankAngleDeg}
+              defaultValue={activePreset.params.bankAngleDeg}
+              unit="deg"
+              min={15}
+              max={135}
+              step={15}
+              onChange={(v) => updatePistonEngineParam('bankAngleDeg', v)}
+            />
+          )}
+          <NumberInputRow
+            id="ice-bore"
+            label="Cylinder Bore"
+            value={pistonEngineParams.boreMm}
+            defaultValue={activePreset.params.boreMm}
+            unit="mm"
+            min={45}
+            max={145}
+            step={1}
+            onChange={(v) => updatePistonEngineParam('boreMm', v)}
+          />
+          <NumberInputRow
+            id="ice-stroke"
+            label="Piston Stroke"
+            value={pistonEngineParams.strokeMm}
+            defaultValue={activePreset.params.strokeMm}
+            unit="mm"
+            min={40}
+            max={140}
+            step={1}
+            onChange={(v) => updatePistonEngineParam('strokeMm', v)}
+          />
+          <NumberInputRow
+            id="ice-conrod"
+            label="Connecting Rod Length"
+            value={pistonEngineParams.conRodLengthMm}
+            defaultValue={activePreset.params.conRodLengthMm}
+            unit="mm"
+            min={70}
+            max={260}
+            step={2}
+            onChange={(v) => updatePistonEngineParam('conRodLengthMm', v)}
+          />
+          <NumberInputRow
+            id="ice-cr"
+            label="Compression Ratio"
+            value={pistonEngineParams.compressionRatio}
+            defaultValue={activePreset.params.compressionRatio}
+            health={health.fields.compressionRatio}
+            unit=":1"
+            min={6.0}
+            max={22.0}
+            step={0.5}
+            onChange={(v) => updatePistonEngineParam('compressionRatio', v)}
+          />
+          <NumberInputRow
+            id="ice-redline"
+            label="Redline Speed"
+            value={pistonEngineParams.redlineRpm}
+            defaultValue={activePreset.params.redlineRpm}
+            unit="RPM"
+            min={2000}
+            max={16000}
+            step={250}
+            onChange={(v) => updatePistonEngineParam('redlineRpm', v)}
+          />
+          <NumberInputRow
+            id="ice-boost"
+            label="Turbo / Supercharger Boost"
+            value={pistonEngineParams.boostBar}
+            defaultValue={activePreset.params.boostBar}
+            unit="bar"
+            min={0}
+            max={2.5}
+            step={0.1}
+            onChange={(v) => updatePistonEngineParam('boostBar', v)}
+          />
+        </div>
+      </Panel>
+    </div>
+  );
+
+  return (
+    <div className="flex-1 flex flex-col min-h-0">
+      <div className="bg-[#0D0D0D] border-b border-[#292929] px-3 py-2 flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <h1 className="text-xs sm:text-sm font-semibold text-[#F5F5F5] truncate">
+            Piston Engine CAD &amp; Thermodynamics Studio ({activePreset.label})
+          </h1>
+          <p className="text-[11px] text-[#8A8A8A] truncate">
+            Dedicated Internal Combustion Workspace: 1-Cyl, Inline-2/4/6 (2JZ-GTE), V2-V12, Boxer &amp; Radial
+          </p>
+        </div>
+        <div className="hidden sm:flex items-center gap-2 shrink-0 text-[11px] font-mono-num">
+          <span className="border border-[#292929] bg-[#141414] px-2 py-0.5 rounded-[2px] text-[#00D9FF]">
+            {activeCycle.displacementCc.toFixed(0)} cc
+          </span>
+          <span className="border border-[#292929] bg-[#141414] px-2 py-0.5 rounded-[2px] text-[#28C78A]">
+            Published: {activePreset.publishedPowerHp} hp / {activePreset.publishedTorqueNm} Nm
+          </span>
+        </div>
+      </div>
+
+      <div className="flex-1 flex flex-col lg:flex-row min-h-0">
+        <div className="flex-1 flex flex-col min-w-0 min-h-0">
+          <div className="flex-1 min-h-[380px] lg:min-h-[480px]">
+            <PistonEngineViewport />
+          </div>
+
+          <div className="shrink-0 bg-[#0D0D0D] border-t border-[#292929] px-3 py-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#8A8A8A]">
+                  Live Piston ICE Kinematics &amp; Thermodynamics
+                </span>
+                <span
+                  className={`px-1.5 py-0.5 text-[10px] font-mono-num rounded-[2px] border ${
+                    isLiveOperating
+                      ? 'border-[#28C78A]/60 bg-[#28C78A]/15 text-[#28C78A]'
+                      : 'border-[#292929] bg-[#141414] text-[#8A8A8A]'
+                  }`}
+                >
+                  {isLiveOperating
+                    ? `LIVE RUN: ${activeCycle.liveRpm.toLocaleString()} RPM (Thr ${viewport.engineThrottlePct}% | Idle ${activeCycle.idleRpm})`
+                    : `PEAK DESIGN: ${pistonEngineParams.redlineRpm.toLocaleString()} RPM | ${activeCycle.displacementCc.toFixed(0)} cc`}
+                </span>
+              </div>
+              <ProvenanceTag provenance="theoretical" compact />
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-2">
+              <MetricCell
+                label="Mean Piston Speed"
+                value={`${activeCycle.meanPistonSpeedMs.toFixed(1)} m/s`}
+                subtext={`TDC ${Math.round(activeCycle.peakPistonAccelG)} g`}
+                status={activeCycle.meanPistonSpeedMs <= 25.5 ? 'ok' : 'warning'}
+              />
+              <MetricCell
+                label="BMEP / IMEP"
+                value={`${activeCycle.bmepBar.toFixed(1)} bar`}
+                subtext={`IMEP ${activeCycle.imepBar.toFixed(1)} | VE ${activeCycle.volumetricEfficiencyPct.toFixed(0)}%`}
+                status={activeCycle.bmepBar <= 28 ? 'ok' : 'warning'}
+              />
+              <MetricCell
+                label="Brake Power"
+                value={`${activeCycle.brakePowerHp.toFixed(0)} hp`}
+                unit={`${activeCycle.brakePowerKw.toFixed(1)} kW`}
+                subtext={`${activeCycle.specificPowerHpL.toFixed(0)} hp/L`}
+              />
+              <MetricCell
+                label="Brake Torque"
+                value={`${activeCycle.brakeTorqueNm.toFixed(0)} Nm`}
+                subtext={`Mech Eff ${activeCycle.mechanicalEfficiencyPct.toFixed(0)}%`}
+              />
+              <MetricCell
+                label="BSFC / Fuel"
+                value={`${activeCycle.bsfcGKh.toFixed(0)} g/kWh`}
+                subtext={`${activeCycle.fuelFlowLhr.toFixed(1)} L/hr`}
+              />
+              <MetricCell
+                label="Thermal Eff / CR"
+                value={`${activeCycle.thermalEfficiencyPct.toFixed(1)}%`}
+                unit={`${pistonEngineParams.compressionRatio.toFixed(1)}:1`}
+                subtext={`Rod/Str ${activeCycle.rodStrokeRatio.toFixed(2)}`}
+              />
+            </div>
+
+            <div className="mt-2 pt-1.5 border-t border-[#292929] flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[10px] font-mono-num text-[#B8B8B8]">
+              <span>
+                <strong className="text-[#00D9FF] font-sans">Input:</strong>{' '}
+                {activeCycle.liveRpm.toLocaleString()} RPM | {pistonEngineParams.cylinderCount} cyl ({pistonEngineParams.layout}) | Air {(activeCycle.airMassFlowKgS * 1000).toFixed(0)} g/s | Boost {pistonEngineParams.boostBar.toFixed(1)} bar
+              </span>
+              <span>
+                <strong className="text-[#28C78A] font-sans">Output:</strong>{' '}
+                {activeCycle.brakePowerHp.toFixed(0)} hp ({activeCycle.brakePowerKw.toFixed(1)} kW) | {activeCycle.brakeTorqueNm.toFixed(0)} Nm | FMEP {activeCycle.fmepBar.toFixed(2)} bar
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {isDesktop ? (
+          <aside
+            aria-label="Piston Engine Properties Inspector"
+            className="w-[340px] shrink-0 bg-[#0D0D0D] border-l border-[#292929] p-3 overflow-y-auto max-h-[calc(100dvh-100px)]"
+          >
+            <div className="text-xs font-semibold uppercase tracking-wider text-[#F5F5F5] mb-2.5 flex items-center gap-1.5">
+              <Sliders className="w-3.5 h-3.5 text-[#00D9FF]" aria-hidden="true" />
+              <span>Piston Engine Inspector</span>
+            </div>
+            {inspectorContent}
+          </aside>
+        ) : (
+          <div className="border-t border-[#292929] bg-[#111111]">
+            <button
+              type="button"
+              onClick={() => setMobileSheetExpanded(!mobileSheetExpanded)}
+              aria-expanded={mobileSheetExpanded}
+              className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between text-xs font-semibold text-[#F5F5F5] bg-[#141414]"
+            >
+              <span className="inline-flex items-center gap-2">
+                <Sliders className="w-4 h-4 text-[#00D9FF]" aria-hidden="true" />
+                <span>Piston Engine Parameters &amp; Spec</span>
+              </span>
+              {mobileSheetExpanded ? (
+                <ChevronDown className="w-4 h-4 text-[#00D9FF]" aria-hidden="true" />
+              ) : (
+                <ChevronUp className="w-4 h-4 text-[#00D9FF]" aria-hidden="true" />
+              )}
+            </button>
+            {mobileSheetExpanded && <div className="p-3">{inspectorContent}</div>}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

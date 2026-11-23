@@ -1,6 +1,16 @@
 import type { AircraftDesignState } from '@/types/aircraft';
 import type { ProjectCategory, ProjectRecord } from '@/types/project';
 import { getModuleForCategory } from '@/modules/registry';
+import { MICROJET_PRESETS } from '@/data/microJetKnowledgeBase';
+import { TURBOFAN_PRESETS } from '@/modules/jet-engine/turbofanEngine';
+import {
+  PISTON_ENGINE_PRESETS,
+  PISTON_REAL_CAD_ASSETS,
+} from '@/modules/piston-engine/pistonEngine';
+import {
+  ELECTRIC_MOTOR_PRESETS,
+  MOTOR_REAL_CAD_ASSETS,
+} from '@/modules/electric-motor/electricMotor';
 
 export function createDefaultF22AircraftState(): AircraftDesignState {
   return {
@@ -442,6 +452,182 @@ export function createBlankProject(
         label: 'v0.1 Initial Creation',
         createdAt: now,
         notes: 'Initial project snapshot.',
+        aircraftData,
+      },
+    ],
+  };
+}
+
+export type ExampleProjectGroup =
+  | 'aircraft'
+  | 'jet_turbofan'
+  | 'microjet'
+  | 'piston_ice'
+  | 'electric_motor';
+
+export interface ExampleProjectTemplate {
+  id: string;
+  projectId: string;
+  name: string;
+  shortLabel: string;
+  group: ExampleProjectGroup;
+  category: ProjectCategory;
+  modelSource:
+    | 'real_f22'
+    | 'parametric_cad'
+    | 'f110_turbofan'
+    | 'simple_microjet'
+    | 'piston_ice'
+    | 'electric_motor';
+  targetRoute: 'design' | 'piston_studio' | 'motor_studio';
+  hasRealCadGlb?: boolean;
+  presetId?: string;
+  keySpec: string;
+  reference: string;
+  description: string;
+  tags: string[];
+}
+
+export const EXAMPLE_PROJECT_TEMPLATES: ExampleProjectTemplate[] = [
+  {
+    id: 'example_f22_raptor',
+    projectId: 'example_f22_twin_rc_jet',
+    name: 'F-22 Raptor Twin-Engine RC Jet',
+    shortLabel: 'F-22 Raptor',
+    group: 'aircraft',
+    category: 'rc_aircraft',
+    modelSource: 'real_f22',
+    targetRoute: 'design',
+    hasRealCadGlb: true,
+    keySpec: '1450 mm Span | 1960 mm Length | Twin 45 N',
+    reference: 'Lockheed Martin F-22A Scale / Raymer Aero Reference',
+    description:
+      'High-detail F-22 airframe with live aerodynamics, weight & balance, propulsion integration, fuel tanks, and spar sizing.',
+    tags: ['example', 'f-22', 'aircraft', 'twin-engine'],
+  },
+  {
+    id: 'example_parametric_cad',
+    projectId: 'example_parametric_f22_cad',
+    name: 'Parametric Fighter Airframe (CAD Loft)',
+    shortLabel: 'Parametric CAD',
+    group: 'aircraft',
+    category: 'rc_aircraft',
+    modelSource: 'parametric_cad',
+    targetRoute: 'design',
+    hasRealCadGlb: false,
+    keySpec: 'Parametric Loft | 1450 mm Span | Real-Time Morph',
+    reference: 'CRAFTLAB Parametric Aircraft Geometry Solver',
+    description:
+      'Pure parametric CAD fighter airframe responding instantaneously to every span, sweep, cant, and intake slider.',
+    tags: ['example', 'parametric', 'cad', 'aircraft'],
+  },
+  ...TURBOFAN_PRESETS.map((p): ExampleProjectTemplate => ({
+    id: `example_tf_${p.id}`,
+    projectId: `example_tf_${p.id}`,
+    name: p.label,
+    shortLabel: p.shortLabel,
+    group: 'jet_turbofan',
+    category: 'jet_propulsion',
+    modelSource: 'f110_turbofan',
+    targetRoute: 'design',
+    hasRealCadGlb: true,
+    presetId: p.id,
+    keySpec: `${p.benchmark.dryThrustKn.toFixed(1)} kN Dry / ${p.benchmark.wetThrustKn.toFixed(1)} kN AB | OPR ${p.params.overallPressureRatio}`,
+    reference: p.benchmark.source,
+    description: p.description,
+    tags: ['example', 'turbofan', p.id, 'dual-spool'],
+  })),
+  ...MICROJET_PRESETS.map((p): ExampleProjectTemplate => ({
+    id: `example_mj_${p.id}`,
+    projectId: `example_mj_${p.id}`,
+    name: p.label,
+    shortLabel: p.shortLabel,
+    group: 'microjet',
+    category: 'jet_propulsion',
+    modelSource: 'simple_microjet',
+    targetRoute: 'design',
+    hasRealCadGlb: false,
+    presetId: p.id,
+    keySpec: `${p.params.outerDiameterMm} mm OD x ${p.params.engineLengthMm} mm | ${(p.params.designRpm / 1000).toFixed(0)}k RPM`,
+    reference: p.source,
+    description: p.description,
+    tags: ['example', 'microjet', p.id, 'brayton'],
+  })),
+  ...PISTON_ENGINE_PRESETS.map((p): ExampleProjectTemplate => {
+    const dispCc =
+      Math.PI *
+      Math.pow(p.params.boreMm / 20, 2) *
+      (p.params.strokeMm / 10) *
+      p.params.cylinderCount;
+    const dispLabel =
+      dispCc >= 995 ? `${(dispCc / 1000).toFixed(1)}L` : `${Math.round(dispCc)} cc`;
+    return {
+      id: `example_ice_${p.id}`,
+      projectId: `example_ice_${p.id}`,
+      name: p.label,
+      shortLabel: p.shortLabel,
+      group: 'piston_ice',
+      category: p.params.cylinderCount <= 2 ? 'motorcycle_engine' : 'automotive_engine',
+      modelSource: 'piston_ice',
+      targetRoute: 'piston_studio',
+      hasRealCadGlb: Boolean(PISTON_REAL_CAD_ASSETS[p.id]),
+      presetId: p.id,
+      keySpec: `${dispLabel} | ${p.publishedPowerHp} hp | ${p.publishedTorqueNm} Nm`,
+      reference: p.reference,
+      description: `Dedicated Piston Studio (${p.params.cylinderCount}-cyl, ${p.params.boreMm}x${p.params.strokeMm} mm) with Chen-Flynn friction & Otto/Diesel thermodynamics.`,
+      tags: ['example', 'piston', p.params.layout, p.id],
+    };
+  }),
+  ...ELECTRIC_MOTOR_PRESETS.map((p): ExampleProjectTemplate => ({
+    id: `example_em_${p.id}`,
+    projectId: `example_em_${p.id}`,
+    name: p.label,
+    shortLabel: p.shortLabel,
+    group: 'electric_motor',
+    category: 'electrical_system',
+    modelSource: 'electric_motor',
+    targetRoute: 'motor_studio',
+    hasRealCadGlb: Boolean(MOTOR_REAL_CAD_ASSETS[p.id]),
+    presetId: p.id,
+    keySpec: `${p.params.statorSlots}s${p.params.poleCount}p | ${p.params.busVoltageV} V | Kv ${p.params.kvRpmPerVolt}`,
+    reference: p.reference,
+    description: `Dedicated E-Motor Studio (${p.params.topology}) with Steinmetz iron loss, I^2R copper heating, cogging LCM, and rotor tip speed checks.`,
+    tags: ['example', 'electric-motor', p.params.topology, p.id],
+  })),
+];
+
+export function createExampleProjectFromTemplate(templateId: string): ProjectRecord {
+  const tpl = EXAMPLE_PROJECT_TEMPLATES.find((t) => t.id === templateId);
+  if (!tpl || tpl.id === 'example_f22_raptor') {
+    return createExampleF22Project();
+  }
+  const now = new Date().toISOString();
+  const mod = getModuleForCategory(tpl.category);
+  const aircraftData = createDefaultF22AircraftState();
+  return {
+    id: tpl.projectId,
+    name: `Example: ${tpl.name}`,
+    description: `${tpl.description} Reference: ${tpl.reference}.`,
+    category: tpl.category,
+    moduleId: mod.id,
+    isExample: true,
+    archived: false,
+    createdAt: now,
+    updatedAt: now,
+    tags: tpl.tags,
+    aircraftData,
+    customParameters: {
+      modelSource: tpl.modelSource,
+      presetId: tpl.presetId ?? '',
+      templateId: tpl.id,
+      keySpec: tpl.keySpec,
+    },
+    versions: [
+      {
+        id: `ver_init_${tpl.id}`,
+        label: 'v1.0 Scientific Example',
+        createdAt: now,
+        notes: `${tpl.keySpec} (${tpl.reference})`,
         aircraftData,
       },
     ],

@@ -6,6 +6,7 @@ import {
   Calculator,
   ChevronLeft,
   ChevronRight,
+  Cog,
   Compass,
   Cpu,
   Database,
@@ -16,6 +17,7 @@ import {
   Settings,
   Wrench,
   X,
+  Zap,
   type LucideIcon,
 } from 'lucide-react';
 import { useAppStore, type AppRoute } from '@/stores/useAppStore';
@@ -33,6 +35,8 @@ export const NAV_ITEMS: NavItem[] = [
   { id: 'dashboard', label: 'Dashboard', shortLabel: 'Home', icon: Home, group: 'workspace' },
   { id: 'projects', label: 'Projects', shortLabel: 'Projects', icon: FolderKanban, group: 'workspace' },
   { id: 'design', label: 'Design Studio', shortLabel: 'Design', icon: Compass, group: 'workspace' },
+  { id: 'piston_studio', label: 'Piston Engines', shortLabel: 'Piston', icon: Cog, group: 'workspace' },
+  { id: 'motor_studio', label: 'Electric Motors', shortLabel: 'Motors', icon: Zap, group: 'workspace' },
   { id: 'calculator', label: 'Engineering Calculator', shortLabel: 'Calculator', icon: Calculator, group: 'engineering' },
   { id: 'scientific_library', label: 'Scientific Library', shortLabel: 'Formulas', icon: BookOpen, group: 'engineering' },
   { id: 'components', label: 'Components Library', shortLabel: 'Components', icon: Box, group: 'engineering' },
@@ -43,6 +47,8 @@ export const NAV_ITEMS: NavItem[] = [
 ];
 
 const MOBILE_TOOLS_ROUTES: AppRoute[] = [
+  'piston_studio',
+  'motor_studio',
   'calculator',
   'scientific_library',
   'components',

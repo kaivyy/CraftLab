@@ -1,0 +1,432 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { ChevronDown, ChevronUp, Sliders } from 'lucide-react';
+import { useAppStore } from '@/stores/useAppStore';
+import {
+  computeElectricMotorOperatingPoint,
+  ELECTRIC_MOTOR_PRESETS,
+  evaluateElectricMotorHealth,
+  MOTOR_REAL_CAD_ASSETS,
+  type ElectricMotorTopology,
+} from '@/modules/electric-motor/electricMotor';
+import { animationRuntime } from '@/three/animationRuntime';
+import { ElectricMotorViewport } from '@/three/viewport/ElectricMotorViewport';
+import {
+  CadDropdown,
+  MetricCell,
+  NumberInputRow,
+  Panel,
+  ProvenanceTag,
+  ResetButton,
+} from '@/components/ui/CadPrimitives';
+
+export function ElectricMotorStudioView() {
+  const {
+    viewport,
+    electricMotorParams,
+    updateElectricMotorParam,
+    applyElectricMotorPreset,
+    resetElectricMotorParams,
+  } = useAppStore();
+
+  const [mobileSheetExpanded, setMobileSheetExpanded] = useState(false);
+  const [liveSpool, setLiveSpool] = useState(0);
+  const [isDesktop, setIsDesktop] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onResize = () => setIsDesktop(window.innerWidth >= 1024);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  useEffect(() => {
+    if (!viewport.engineRunning && animationRuntime.spool <= 0.004 && liveSpool <= 0.004) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      const rt = animationRuntime.spool;
+      if (rt > 0.004) {
+        setLiveSpool(rt);
+      } else if (viewport.engineRunning) {
+        const target = 0.08 + 0.92 * (viewport.engineThrottlePct / 100);
+        setLiveSpool((prev) => {
+          const next = prev + (target - prev) * 0.25;
+          return Math.abs(target - next) < 0.004 ? target : next;
+        });
+      } else {
+        setLiveSpool((prev) => {
+          const next = prev * 0.78;
+          return next < 0.004 ? 0 : next;
+        });
+      }
+    }, 100);
+    return () => window.clearInterval(timer);
+  }, [viewport.engineRunning, viewport.engineThrottlePct, liveSpool]);
+
+  const activePreset = useMemo(
+    () =>
+      ELECTRIC_MOTOR_PRESETS.find((p) => p.id === electricMotorParams.presetId) ??
+      ELECTRIC_MOTOR_PRESETS[0],
+    [electricMotorParams.presetId]
+  );
+
+  const realCadAsset = MOTOR_REAL_CAD_ASSETS[electricMotorParams.presetId];
+  const designFull = useMemo(
+    () => computeElectricMotorOperatingPoint(electricMotorParams, 100),
+    [electricMotorParams]
+  );
+  const health = useMemo(
+    () => evaluateElectricMotorHealth(electricMotorParams),
+    [electricMotorParams]
+  );
+
+  const isLiveOperating = viewport.engineRunning || liveSpool > 0.004;
+  const activeCycle = useMemo(
+    () =>
+      isLiveOperating
+        ? computeElectricMotorOperatingPoint(
+            electricMotorParams,
+            viewport.engineThrottlePct,
+            Math.max(
+              0.04,
+              liveSpool > 0.004 ? liveSpool : 0.08 + 0.92 * (viewport.engineThrottlePct / 100)
+            )
+          )
+        : designFull,
+    [isLiveOperating, electricMotorParams, viewport.engineThrottlePct, liveSpool, designFull]
+  );
+
+  const inspectorContent = (
+    <div className="space-y-3">
+      {realCadAsset && (
+        <div className="rounded-[2px] border border-[#28C78A]/40 bg-[#28C78A]/10 p-2.5 text-[11px] space-y-1">
+          <div className="font-semibold text-[#28C78A]">Real Internet 3D CAD Model Loaded</div>
+          <div className="text-[#F5F5F5]">{realCadAsset.label}</div>
+          <div className="text-[#B8B8B8]">
+            Source: {realCadAsset.source} ({realCadAsset.license}) | {realCadAsset.partCountLabel}
+          </div>
+          {viewport.selectedPartId && (
+            <div className="pt-1 border-t border-[#28C78A]/30 font-mono-num text-[#00D9FF]">
+              Selected CAD Part: {viewport.selectedPartId}
+            </div>
+          )}
+        </div>
+      )}
+
+      <div
+        className={`rounded-[2px] border p-2.5 space-y-2 ${
+          health.overallStatus === 'critical'
+            ? 'border-[#EF5350]/70 bg-[#EF5350]/10'
+            : health.overallStatus === 'warning'
+              ? 'border-[#F2B84B]/60 bg-[#F2B84B]/10'
+              : 'border-[#28C78A]/50 bg-[#28C78A]/10'
+        }`}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#F5F5F5]">
+              Electric Motor IEEE 112 Health
+            </div>
+            <div className="text-xs text-[#D4D4D4] mt-0.5">{health.headline}</div>
+          </div>
+          <ResetButton
+            label="Reset All"
+            title="Reset electric motor parameters to baseline"
+            onClick={resetElectricMotorParams}
+          />
+        </div>
+        <div className="grid grid-cols-3 gap-1.5 font-mono-num text-[11px]">
+          <div className="bg-[#0D0D0D] border border-[#28C78A]/40 px-2 py-1 rounded-[2px] text-[#28C78A]">
+            {health.optimalCount} Optimal
+          </div>
+          <div className="bg-[#0D0D0D] border border-[#F2B84B]/40 px-2 py-1 rounded-[2px] text-[#F2B84B]">
+            {health.warningCount} Over/Under
+          </div>
+          <div className="bg-[#0D0D0D] border border-[#EF5350]/40 px-2 py-1 rounded-[2px] text-[#EF5350]">
+            {health.criticalCount} Critical
+          </div>
+        </div>
+      </div>
+
+      <Panel
+        title="Electric Motor Topology Specification"
+        subtitle={activePreset.reference}
+        action={<ProvenanceTag provenance="theoretical" compact />}
+      >
+        <div className="space-y-2.5 text-xs">
+          <div>
+            <span className="block text-[10px] uppercase tracking-wider text-[#8A8A8A] mb-1">
+              Motor Topology Preset (EV IPM / BLDC Outrunner / Hub / Axial-Flux)
+            </span>
+            <CadDropdown
+              ariaLabel="Electric Motor Preset"
+              prefix="Preset"
+              value={electricMotorParams.presetId}
+              options={ELECTRIC_MOTOR_PRESETS.map((p) => ({
+                value: p.id,
+                label: p.label,
+                shortLabel: p.shortLabel,
+              }))}
+              onChange={(val) => {
+                const found = ELECTRIC_MOTOR_PRESETS.find((p) => p.id === val);
+                if (found) applyElectricMotorPreset(found.params);
+              }}
+            />
+          </div>
+
+          <div>
+            <span className="block text-[10px] text-[#8A8A8A] mb-1">Rotor / Stator Topology</span>
+            <CadDropdown
+              ariaLabel="Motor Topology"
+              value={electricMotorParams.topology}
+              options={[
+                { value: 'pmsm_ipm', label: 'Internal PM (IPM PMSM)' },
+                { value: 'bldc_outrunner', label: 'BLDC Outrunner Bell' },
+                { value: 'axial_flux', label: 'Axial-Flux Dual Rotor' },
+              ]}
+              onChange={(val) => updateElectricMotorParam('topology', val as ElectricMotorTopology)}
+            />
+          </div>
+
+          <div className="grid grid-cols-3 gap-1.5 font-mono-num">
+            <div className="bg-[#171717] border border-[#292929] p-1.5 rounded-[2px]">
+              <span className="block text-[10px] text-[#8A8A8A] font-sans">Shaft Power</span>
+              <span className="text-[#00D9FF]">{activeCycle.shaftPowerKw.toFixed(1)} kW</span>
+            </div>
+            <div className="bg-[#171717] border border-[#292929] p-1.5 rounded-[2px]">
+              <span className="block text-[10px] text-[#8A8A8A] font-sans">Torque</span>
+              <span className="text-[#28C78A]">{activeCycle.shaftTorqueNm.toFixed(1)} Nm</span>
+            </div>
+            <div className="bg-[#171717] border border-[#292929] p-1.5 rounded-[2px]">
+              <span className="block text-[10px] text-[#8A8A8A] font-sans">Efficiency</span>
+              <span className="text-[#FF9B45]">{activeCycle.efficiencyPct.toFixed(1)}%</span>
+            </div>
+          </div>
+        </div>
+      </Panel>
+
+      <Panel
+        title="Electromagnetic & Winding Parameters"
+        subtitle="Hanselman Kt = 30 / (pi * Kv) & Steinmetz Loss"
+        action={<ResetButton title="Reset motor parameters" onClick={resetElectricMotorParams} />}
+      >
+        <div className="space-y-2.5">
+          <NumberInputRow
+            id="em-dia"
+            label="Stator Outer Diameter"
+            value={electricMotorParams.statorOuterDiaMm}
+            defaultValue={activePreset.params.statorOuterDiaMm}
+            unit="mm"
+            min={28}
+            max={380}
+            step={5}
+            onChange={(v) => updateElectricMotorParam('statorOuterDiaMm', v)}
+          />
+          <NumberInputRow
+            id="em-stack"
+            label="Active Stack Length"
+            value={electricMotorParams.stackLengthMm}
+            defaultValue={activePreset.params.stackLengthMm}
+            unit="mm"
+            min={15}
+            max={300}
+            step={5}
+            onChange={(v) => updateElectricMotorParam('stackLengthMm', v)}
+          />
+          <NumberInputRow
+            id="em-slots"
+            label="Stator Slots"
+            value={electricMotorParams.statorSlots}
+            defaultValue={activePreset.params.statorSlots}
+            unit="slots"
+            min={6}
+            max={72}
+            step={3}
+            onChange={(v) => updateElectricMotorParam('statorSlots', Math.round(v))}
+          />
+          <NumberInputRow
+            id="em-poles"
+            label="Magnet Pole Count"
+            value={electricMotorParams.poleCount}
+            defaultValue={activePreset.params.poleCount}
+            health={health.fields.poleCount}
+            unit="poles"
+            min={2}
+            max={56}
+            step={2}
+            onChange={(v) => updateElectricMotorParam('poleCount', Math.round(v))}
+          />
+          <NumberInputRow
+            id="em-volt"
+            label="DC Bus Voltage"
+            value={electricMotorParams.busVoltageV}
+            defaultValue={activePreset.params.busVoltageV}
+            unit="V"
+            min={12}
+            max={900}
+            step={12}
+            onChange={(v) => updateElectricMotorParam('busVoltageV', v)}
+          />
+          <NumberInputRow
+            id="em-kv"
+            label="Motor Velocity Constant (Kv)"
+            value={electricMotorParams.kvRpmPerVolt}
+            defaultValue={activePreset.params.kvRpmPerVolt}
+            unit="RPM/V"
+            min={5}
+            max={1200}
+            step={5}
+            onChange={(v) => updateElectricMotorParam('kvRpmPerVolt', v)}
+          />
+          <NumberInputRow
+            id="em-curr"
+            label="Max Phase Current"
+            value={electricMotorParams.maxCurrentA}
+            defaultValue={activePreset.params.maxCurrentA}
+            unit="A"
+            min={10}
+            max={800}
+            step={10}
+            onChange={(v) => updateElectricMotorParam('maxCurrentA', v)}
+          />
+        </div>
+      </Panel>
+    </div>
+  );
+
+  return (
+    <div className="flex-1 flex flex-col min-h-0">
+      <div className="bg-[#0D0D0D] border-b border-[#292929] px-3 py-2 flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <h1 className="text-xs sm:text-sm font-semibold text-[#F5F5F5] truncate">
+            Electric Motor CAD &amp; Electromagnetics Studio ({activePreset.label})
+          </h1>
+          <p className="text-[11px] text-[#8A8A8A] truncate">
+            Dedicated Drivetrain Workspace: EV IPM PMSM, BLDC Outrunner 3D CAD, Direct-Drive Hub &amp; Axial-Flux
+          </p>
+        </div>
+        <div className="hidden sm:flex items-center gap-2 shrink-0 text-[11px] font-mono-num">
+          <span className="border border-[#292929] bg-[#141414] px-2 py-0.5 rounded-[2px] text-[#00D9FF]">
+            {electricMotorParams.statorSlots}s{electricMotorParams.poleCount}p
+          </span>
+          <span className="border border-[#292929] bg-[#141414] px-2 py-0.5 rounded-[2px] text-[#28C78A]">
+            {electricMotorParams.busVoltageV} V | Kv {electricMotorParams.kvRpmPerVolt}
+          </span>
+        </div>
+      </div>
+
+      <div className="flex-1 flex flex-col lg:flex-row min-h-0">
+        <div className="flex-1 flex flex-col min-w-0 min-h-0">
+          <div className="flex-1 min-h-[380px] lg:min-h-[480px]">
+            <ElectricMotorViewport />
+          </div>
+
+          <div className="shrink-0 bg-[#0D0D0D] border-t border-[#292929] px-3 py-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#8A8A8A]">
+                  Live Electric Motor Electromagnetics &amp; IEEE 112 Limits
+                </span>
+                <span
+                  className={`px-1.5 py-0.5 text-[10px] font-mono-num rounded-[2px] border ${
+                    isLiveOperating
+                      ? 'border-[#28C78A]/60 bg-[#28C78A]/15 text-[#28C78A]'
+                      : 'border-[#292929] bg-[#141414] text-[#8A8A8A]'
+                  }`}
+                >
+                  {isLiveOperating
+                    ? `LIVE RUN: ${activeCycle.liveRpm.toLocaleString()} RPM (Duty ${viewport.engineThrottlePct}%)`
+                    : `RATED POINT: ${designFull.liveRpm.toLocaleString()} RPM | ${electricMotorParams.busVoltageV} V`}
+                </span>
+              </div>
+              <ProvenanceTag provenance="theoretical" compact />
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-2">
+              <MetricCell
+                label="Shaft Power"
+                value={`${activeCycle.shaftPowerKw.toFixed(1)} kW`}
+                unit={`${activeCycle.shaftPowerHp.toFixed(0)} hp`}
+                subtext={`${activeCycle.powerDensityKwKg.toFixed(2)} kW/kg`}
+              />
+              <MetricCell
+                label="Shaft Torque / Kt"
+                value={`${activeCycle.shaftTorqueNm.toFixed(1)} Nm`}
+                subtext={`Kt ${activeCycle.ktNmPerA.toFixed(3)} Nm/A`}
+              />
+              <MetricCell
+                label="Efficiency (IEEE 112)"
+                value={`${activeCycle.efficiencyPct.toFixed(1)}%`}
+                subtext={`Pin ${activeCycle.inputPowerKw.toFixed(1)} kW`}
+                status={activeCycle.efficiencyPct >= 82 ? 'ok' : 'warning'}
+              />
+              <MetricCell
+                label="Phase Current / Freq"
+                value={`${activeCycle.phaseCurrentA.toFixed(0)} A`}
+                unit={`${activeCycle.electricalFreqHz.toFixed(0)} Hz`}
+              />
+              <MetricCell
+                label="Winding Temp (Class H)"
+                value={`${activeCycle.windingTempC.toFixed(0)} C`}
+                subtext={`Cu ${activeCycle.copperLossW.toFixed(0)} W | Fe ${activeCycle.coreLossW.toFixed(0)} W`}
+                status={activeCycle.windingTempC <= 155 ? 'ok' : 'warning'}
+              />
+              <MetricCell
+                label="Tip Speed / Cogging"
+                value={`${activeCycle.rotorTipSpeedMs.toFixed(1)} m/s`}
+                subtext={`LCM(${electricMotorParams.statorSlots},${electricMotorParams.poleCount})=${activeCycle.coggingLcm}`}
+                status={activeCycle.rotorTipSpeedMs <= 165 ? 'ok' : 'warning'}
+              />
+            </div>
+
+            <div className="mt-2 pt-1.5 border-t border-[#292929] flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[10px] font-mono-num text-[#B8B8B8]">
+              <span>
+                <strong className="text-[#00D9FF] font-sans">Input:</strong>{' '}
+                {electricMotorParams.busVoltageV} V DC | {activeCycle.phaseCurrentA.toFixed(0)} A | {activeCycle.inputPowerKw.toFixed(1)} kW elec | {electricMotorParams.statorSlots}s{electricMotorParams.poleCount}p
+              </span>
+              <span>
+                <strong className="text-[#28C78A] font-sans">Output:</strong>{' '}
+                {activeCycle.liveRpm.toLocaleString()} RPM | {activeCycle.shaftTorqueNm.toFixed(1)} Nm | {activeCycle.shaftPowerKw.toFixed(1)} kW mech | {activeCycle.efficiencyPct.toFixed(1)}% eff
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {isDesktop ? (
+          <aside
+            aria-label="Electric Motor Properties Inspector"
+            className="w-[340px] shrink-0 bg-[#0D0D0D] border-l border-[#292929] p-3 overflow-y-auto max-h-[calc(100dvh-100px)]"
+          >
+            <div className="text-xs font-semibold uppercase tracking-wider text-[#F5F5F5] mb-2.5 flex items-center gap-1.5">
+              <Sliders className="w-3.5 h-3.5 text-[#00D9FF]" aria-hidden="true" />
+              <span>Electric Motor Inspector</span>
+            </div>
+            {inspectorContent}
+          </aside>
+        ) : (
+          <div className="border-t border-[#292929] bg-[#111111]">
+            <button
+              type="button"
+              onClick={() => setMobileSheetExpanded(!mobileSheetExpanded)}
+              aria-expanded={mobileSheetExpanded}
+              className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between text-xs font-semibold text-[#F5F5F5] bg-[#141414]"
+            >
+              <span className="inline-flex items-center gap-2">
+                <Sliders className="w-4 h-4 text-[#00D9FF]" aria-hidden="true" />
+                <span>Electric Motor Parameters &amp; Spec</span>
+              </span>
+              {mobileSheetExpanded ? (
+                <ChevronDown className="w-4 h-4 text-[#00D9FF]" aria-hidden="true" />
+              ) : (
+                <ChevronUp className="w-4 h-4 text-[#00D9FF]" aria-hidden="true" />
+              )}
+            </button>
+            {mobileSheetExpanded && <div className="p-3">{inspectorContent}</div>}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

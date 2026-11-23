@@ -12,6 +12,7 @@ import { useAppStore } from '@/stores/useAppStore';
 import { PROJECT_CATEGORY_LABELS, type ProjectCategory } from '@/types/project';
 import { ENGINEERING_MODULES } from '@/modules/registry';
 import { EmptyState, Modal, Panel, ProvenanceTag } from '@/components/ui/CadPrimitives';
+import { ExampleProjectsGallery } from '@/components/ExampleProjectsGallery';
 
 export function DashboardView() {
   const {
@@ -142,11 +143,15 @@ export function DashboardView() {
                         </p>
                         <div className="font-mono-num text-[11px] text-[#8A8A8A] mt-1 flex items-center gap-3 flex-wrap">
                           <span>Versions: {proj.versions.length}</span>
-                          {proj.aircraftData && (
-                            <span>
-                              Span: {proj.aircraftData.geometry.wingspanMm} mm | Length:{' '}
-                              {proj.aircraftData.geometry.overallLengthMm} mm
-                            </span>
+                          {proj.customParameters?.keySpec ? (
+                            <span className="text-[#00D9FF]">{proj.customParameters.keySpec}</span>
+                          ) : (
+                            proj.aircraftData && (
+                              <span>
+                                Span: {proj.aircraftData.geometry.wingspanMm} mm | Length:{' '}
+                                {proj.aircraftData.geometry.overallLengthMm} mm
+                              </span>
+                            )
                           )}
                         </div>
                       </div>
@@ -156,7 +161,14 @@ export function DashboardView() {
                           type="button"
                           onClick={() => {
                             selectProject(proj.id);
-                            setRoute('design');
+                            const src = proj.customParameters?.modelSource;
+                            setRoute(
+                              src === 'piston_ice'
+                                ? 'piston_studio'
+                                : src === 'electric_motor'
+                                  ? 'motor_studio'
+                                  : 'design'
+                            );
                           }}
                           className="min-h-[36px] px-2.5 py-1 bg-[#171717] border border-[#292929] hover:border-[#00D9FF] text-xs text-[#F5F5F5] rounded-[2px]"
                         >
@@ -169,6 +181,9 @@ export function DashboardView() {
               </div>
             )}
           </Panel>
+
+          {/* Ready-to-Open Scientific 3D Examples (Aircraft, Turbofans, Micro-Jets, Piston V1-V12 & E-Motors) */}
+          <ExampleProjectsGallery />
 
           {/* Engineering Module Architecture Matrix */}
           <Panel

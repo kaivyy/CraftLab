@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { createDefaultF22AircraftState } from '@/core/project/project-manager/defaults';
+import {
+  createDefaultF22AircraftState,
+  createExampleProjectFromTemplate,
+  EXAMPLE_PROJECT_TEMPLATES,
+} from '@/core/project/project-manager/defaults';
 import { computeWeightAndBalance } from '@/modules/aircraft/weight-balance';
 import { computeAircraftAerodynamics } from '@/modules/aircraft/aerodynamics';
 import { comparePropulsionSystems } from '@/modules/aircraft/propulsion';
@@ -18,6 +22,19 @@ import {
   evaluateTurbofanHealth,
   TURBOFAN_PRESETS,
 } from '@/modules/jet-engine/turbofanEngine';
+import {
+  computePistonEngineOperatingPoint,
+  computePistonKinematics,
+  evaluatePistonEngineHealth,
+  PISTON_ENGINE_PRESETS,
+  PISTON_REAL_CAD_ASSETS,
+} from '@/modules/piston-engine/pistonEngine';
+import {
+  computeElectricMotorOperatingPoint,
+  ELECTRIC_MOTOR_PRESETS,
+  evaluateElectricMotorHealth,
+  MOTOR_REAL_CAD_ASSETS,
+} from '@/modules/electric-motor/electricMotor';
 import { MICROJET_PRESETS } from '@/data/microJetKnowledgeBase';
 import {
   generateCadQueryScript,
@@ -433,5 +450,96 @@ describe('Aircraft Engineering Modules', () => {
     const f119Supercruise = computeTurbofanOperatingPoint({ ...f119, altitudeM: 12000, flightMach: 1.6 }, 80);
     expect(f119Supercruise.afterburnerActive).toBe(false);
     expect(f119Supercruise.netThrustKn).toBeGreaterThan(25);
+  });
+
+  it('models isolated Piston ICE (1-Cyl, I2, I4, 2JZ I6, V2-V12, Boxer, Radial) & Electric Motors accurately', () => {
+    expect(PISTON_ENGINE_PRESETS).toHaveLength(12);
+    for (const preset of PISTON_ENGINE_PRESETS) {
+      const kin = computePistonKinematics(preset.params);
+      expect(kin.cylinders).toHaveLength(preset.params.cylinderCount);
+      const full = computePistonEngineOperatingPoint(preset.params, 100);
+      expect(full.displacementCc).toBeGreaterThan(200);
+      expect(full.brakePowerHp).toBeGreaterThan(30);
+      expect(full.brakeTorqueNm).toBeGreaterThan(20);
+      expect(full.meanPistonSpeedMs).toBeLessThanOrEqual(25.5);
+      expect(evaluatePistonEngineHealth(preset.params).criticalCount).toBe(0);
+    }
+
+    const jz = PISTON_ENGINE_PRESETS.find((p) => p.id === 'inline_6_2jz')!.params;
+    const jzFull = computePistonEngineOperatingPoint(jz, 100);
+    expect(jzFull.displacementCc).toBeGreaterThan(2950);
+    expect(jzFull.displacementCc).toBeLessThan(3050);
+    expect(PISTON_REAL_CAD_ASSETS.inline_6_2jz?.glbUrl).toBe('/models/engines/inline6-2jz.glb');
+    expect(PISTON_REAL_CAD_ASSETS.inline_4_2000?.glbUrl).toBe('/models/engines/inline4-atlas.glb');
+    expect(PISTON_REAL_CAD_ASSETS.v8_5000?.glbUrl).toBe('/models/engines/v8-crossplane.glb');
+    expect(MOTOR_REAL_CAD_ASSETS.rc_outrunner_5065?.glbUrl).toBe('/models/engines/bldc-motor.glb');
+
+    const v8 = PISTON_ENGINE_PRESETS.find((p) => p.id === 'v8_5000')!.params;
+    const v8Idle = computePistonEngineOperatingPoint(v8, 0);
+    const v8Full = computePistonEngineOperatingPoint(v8, 100);
+    expect(v8Full.liveRpm).toBe(7500);
+    expect(v8Full.brakePowerHp).toBeGreaterThan(v8Idle.brakePowerHp);
+    expect(v8Full.displacementL).toBeGreaterThan(4.8);
+    expect(v8Full.displacementL).toBeLessThan(5.1);
+
+    const v12 = PISTON_ENGINE_PRESETS.find((p) => p.id === 'v12_6500')!.params;
+    const v12Full = computePistonEngineOperatingPoint(v12, 100);
+    expect(v12Full.brakePowerHp).toBeGreaterThan(600);
+
+    expect(ELECTRIC_MOTOR_PRESETS).toHaveLength(4);
+    for (const preset of ELECTRIC_MOTOR_PRESETS) {
+      const out = computeElectricMotorOperatingPoint(preset.params, 100);
+      expect(out.ktNmPerA).toBeCloseTo(30 / (Math.PI * preset.params.kvRpmPerVolt), 5);
+      expect(out.efficiencyPct).toBeGreaterThan(80);
+      expect(out.efficiencyPct).toBeLessThan(99);
+      expect(out.shaftPowerKw).toBeGreaterThan(0.5);
+      expect(evaluateElectricMotorHealth(preset.params).overallStatus).toBe('optimal');
+    }
+  });
+
+  it('provides 1-click Scientific Example Templates routing Piston ICE and Electric Motors to separate studios', () => {
+    expect(EXAMPLE_PROJECT_TEMPLATES.length).toBeGreaterThanOrEqual(24);
+
+    const sources = new Set(EXAMPLE_PROJECT_TEMPLATES.map((t) => t.modelSource));
+    expect(sources.has('real_f22')).toBe(true);
+    expect(sources.has('parametric_cad')).toBe(true);
+    expect(sources.has('f110_turbofan')).toBe(true);
+    expect(sources.has('simple_microjet')).toBe(true);
+    expect(sources.has('piston_ice')).toBe(true);
+    expect(sources.has('electric_motor')).toBe(true);
+
+    const twoJz = EXAMPLE_PROJECT_TEMPLATES.find((t) => t.id === 'example_ice_inline_6_2jz');
+    expect(twoJz?.targetRoute).toBe('piston_studio');
+    expect(twoJz?.hasRealCadGlb).toBe(true);
+
+    const emBldc = EXAMPLE_PROJECT_TEMPLATES.find((t) => t.id === 'example_em_rc_outrunner_5065');
+    expect(emBldc?.targetRoute).toBe('motor_studio');
+    expect(emBldc?.hasRealCadGlb).toBe(true);
+
+    const requiredIds = [
+      'example_f22_raptor',
+      'example_tf_f110_ge_129',
+      'example_tf_f119_pw_100',
+      'example_ice_single_250',
+      'example_ice_inline_2_650',
+      'example_ice_inline_4_2000',
+      'example_ice_inline_6_2jz',
+      'example_ice_inline_6_3000',
+      'example_ice_v2_1000',
+      'example_ice_v6_3500',
+      'example_ice_v8_5000',
+      'example_ice_v10_5200',
+      'example_ice_v12_6500',
+      'example_ice_boxer_6_4000',
+      'example_ice_radial_7_air',
+      'example_em_ev_pmsm_200kw',
+      'example_em_rc_outrunner_5065',
+      'example_em_axial_flux_150kw',
+    ];
+    for (const id of requiredIds) {
+      const rec = createExampleProjectFromTemplate(id);
+      expect(rec.isExample).toBe(true);
+      expect(rec.aircraftData).toBeDefined();
+    }
   });
 });

@@ -6,6 +6,8 @@ import { AlertBanner } from '@/components/ui/CadPrimitives';
 import { DashboardView } from '@/app/views/DashboardView';
 import { ProjectsView } from '@/app/views/ProjectsView';
 import { DesignStudioView } from '@/app/views/DesignStudioView';
+import { PistonEngineStudioView } from '@/app/views/PistonEngineStudioView';
+import { ElectricMotorStudioView } from '@/app/views/ElectricMotorStudioView';
 import { CalculatorView } from '@/app/views/CalculatorView';
 import { ScientificLibraryView } from '@/app/views/ScientificLibraryView';
 import { ComponentsLibraryView } from '@/app/views/ComponentsLibraryView';
@@ -42,6 +44,8 @@ export function App() {
           {activeRoute === 'dashboard' && <DashboardView />}
           {activeRoute === 'projects' && <ProjectsView />}
           {activeRoute === 'design' && <DesignStudioView />}
+          {activeRoute === 'piston_studio' && <PistonEngineStudioView />}
+          {activeRoute === 'motor_studio' && <ElectricMotorStudioView />}
           {activeRoute === 'calculator' && <CalculatorView />}
           {activeRoute === 'scientific_library' && <ScientificLibraryView />}
           {activeRoute === 'components' && <ComponentsLibraryView />}

@@ -274,8 +274,10 @@ export function DesignViewport({
   const stageLabel = getAssemblyStageLabel(viewport.assemblyProgress);
   const isEngineView =
     viewport.modelSource === 'f110_turbofan' || viewport.modelSource === 'simple_microjet';
+  const isStandalonePropulsionView = isEngineView;
   const selectedMeta = viewport.selectedPartId
-    ? ASSEMBLY_PART_MAP[viewport.selectedPartId] ?? SIMPLE_ENGINE_PARTS[viewport.selectedPartId]
+    ? ASSEMBLY_PART_MAP[viewport.selectedPartId] ??
+      SIMPLE_ENGINE_PARTS[viewport.selectedPartId]
     : null;
 
   const modelChoices: Array<{ id: ModelSourceId; label: string }> = [
@@ -883,7 +885,7 @@ export function DesignViewport({
             )}
 
             {/* Aircraft Twin Jet Afterburner Plumes & Wind Tunnel Streamlines */}
-            {!isEngineView && (
+            {!isStandalonePropulsionView && (
               <>
                 <JetEngineEffects
                   engineRunning={viewport.engineRunning}
@@ -901,7 +903,7 @@ export function DesignViewport({
             )}
 
             {/* Aircraft Symmetry Centerline (Z = 0) */}
-            {!isEngineView && viewport.showCenterline && (
+            {!isStandalonePropulsionView && viewport.showCenterline && (
               <Line
                 points={[
                   [centerXOffsetM - 0.25, 0, 0],
@@ -1016,7 +1018,9 @@ export function DesignViewport({
           {viewport.engineRunning && (
             <div className="bg-[#111111]/95 border border-[#FF9B45] px-2 py-1 rounded-[2px] text-[11px] font-mono-num text-[#FF9B45] flex items-center gap-1.5">
               <Flame className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Twin Jet: {viewport.engineThrottlePct}%</span>
+              <span>
+                Twin Jet: {viewport.engineThrottlePct}%
+              </span>
             </div>
           )}
           {viewport.windEnabled && (
@@ -1250,7 +1254,7 @@ export function DesignViewport({
                 </span>
               </button>
 
-              {isEngineView ? (
+              {isStandalonePropulsionView ? (
                 <>
                   <button
                     type="button"
@@ -1269,20 +1273,22 @@ export function DesignViewport({
                   >
                     Cutaway: {viewport.engineCoverMode === 'full_cover' ? 'Off' : 'On'}
                   </button>
-                  <CadDropdown
-                    ariaLabel="Engine Subsystem Focus"
-                    value={viewport.engineSystemFocus}
-                    options={[
-                      { value: 'all', label: 'System: All Parts', shortLabel: 'All Parts' },
-                      { value: 'rotating', label: 'Focus: Rotating Spools', shortLabel: 'Spools' },
-                      { value: 'fuel', label: 'Focus: Fuel System', shortLabel: 'Fuel' },
-                      { value: 'electrical', label: 'Focus: Electrical & ECU', shortLabel: 'Electrical' },
-                      { value: 'casings', label: 'Focus: Outer Casings', shortLabel: 'Casings' },
-                    ]}
-                    onChange={(val) => setViewport({ engineSystemFocus: val as EngineSystemFocus })}
-                    className="w-full sm:w-[148px]"
-                    menuAlign="right"
-                  />
+                  {isEngineView && (
+                    <CadDropdown
+                      ariaLabel="Engine Subsystem Focus"
+                      value={viewport.engineSystemFocus}
+                      options={[
+                        { value: 'all', label: 'System: All Parts', shortLabel: 'All Parts' },
+                        { value: 'rotating', label: 'Focus: Rotating Spools', shortLabel: 'Spools' },
+                        { value: 'fuel', label: 'Focus: Fuel System', shortLabel: 'Fuel' },
+                        { value: 'electrical', label: 'Focus: Electrical & ECU', shortLabel: 'Electrical' },
+                        { value: 'casings', label: 'Focus: Outer Casings', shortLabel: 'Casings' },
+                      ]}
+                      onChange={(val) => setViewport({ engineSystemFocus: val as EngineSystemFocus })}
+                      className="w-full sm:w-[148px]"
+                      menuAlign="right"
+                    />
+                  )}
                 </>
               ) : (
                 <button

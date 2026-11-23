@@ -137,6 +137,7 @@ export function DesignStudioView() {
   const [liveSpool, setLiveSpool] = useState(0);
   const isEngineView =
     viewport.modelSource === 'f110_turbofan' || viewport.modelSource === 'simple_microjet';
+  const isAnyPropulsionView = isEngineView;
 
   const engineCycle = useMemo(
     () => computeJetEngineCycleAndGeometry(jetEngineParams),
@@ -169,7 +170,7 @@ export function DesignStudioView() {
   );
 
   useEffect(() => {
-    if (!isEngineView) return;
+    if (!isAnyPropulsionView) return;
     if (!viewport.engineRunning && animationRuntime.spool <= 0.004 && liveSpool <= 0.004) {
       return;
     }
@@ -198,7 +199,7 @@ export function DesignStudioView() {
     viewport.engineRunning,
     viewport.engineThrottlePct,
     viewport.modelSource,
-    isEngineView,
+    isAnyPropulsionView,
     liveSpool,
     engineCycle.idleSpoolFraction,
   ]);

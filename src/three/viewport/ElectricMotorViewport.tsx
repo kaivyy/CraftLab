@@ -1,0 +1,493 @@
+import React, { Component, Suspense, useEffect, useRef, useState } from 'react';
+import { Canvas, useThree } from '@react-three/fiber';
+import {
+  Grid,
+  OrbitControls,
+  OrthographicCamera,
+  PerspectiveCamera,
+} from '@react-three/drei';
+import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
+import {
+  Grid3X3,
+  Layers,
+  Maximize2,
+  Minimize,
+  Pause,
+  Play,
+  Tag,
+} from 'lucide-react';
+import {
+  useAppStore,
+  type CameraPreset,
+  type VisualizationMode,
+} from '@/stores/useAppStore';
+import {
+  ELECTRIC_MOTOR_PRESETS,
+  MOTOR_REAL_CAD_ASSETS,
+} from '@/modules/electric-motor/electricMotor';
+import type { EngineCoverMode } from '@/modules/jet-engine/parametricEngine';
+import { ELECTRIC_MOTOR_PARTS, ElectricMotorModel } from '../geometry/ElectricMotorModel';
+import {
+  RealEngineLoadingFallback,
+  RealInternetEngineMesh,
+} from '../geometry/RealInternetEngineMesh';
+import { animationRuntime } from '../animationRuntime';
+import { CadDropdown } from '@/components/ui/CadPrimitives';
+
+const CAMERA_PRESET_POSITIONS: Record<CameraPreset, [number, number, number]> = {
+  isometric: [-1.75, 1.05, 1.85],
+  reset: [-1.75, 1.05, 1.85],
+  front: [-2.4, 0.12, 0.001],
+  rear: [2.4, 0.12, 0.001],
+  top: [0.001, 2.6, 0.001],
+  bottom: [0.001, -2.6, 0.001],
+  left: [0.001, 0.12, -2.4],
+  right: [0.001, 0.12, 2.4],
+};
+
+function CameraRig({
+  preset,
+  nonce,
+  projection,
+}: {
+  preset: CameraPreset;
+  nonce: number;
+  projection: 'perspective' | 'orthographic';
+}) {
+  const controlsRef = useRef<OrbitControlsImpl | null>(null);
+  const { camera } = useThree();
+
+  useEffect(() => {
+    const pos = CAMERA_PRESET_POSITIONS[preset] ?? CAMERA_PRESET_POSITIONS.isometric;
+    camera.position.set(pos[0], pos[1], pos[2]);
+    camera.lookAt(0, 0, 0);
+    if ('zoom' in camera && projection === 'orthographic') {
+      camera.zoom = 230;
+    }
+    camera.updateProjectionMatrix();
+    if (controlsRef.current) {
+      controlsRef.current.target.set(0, 0, 0);
+      controlsRef.current.update();
+    }
+  }, [preset, nonce, projection, camera]);
+
+  return (
+    <OrbitControls
+      ref={controlsRef}
+      makeDefault
+      enableDamping
+      dampingFactor={0.08}
+      minDistance={0.4}
+      maxDistance={8}
+    />
+  );
+}
+
+class MotorWebGLErrorBoundary extends Component<
+  { children: React.ReactNode },
+  { hasError: boolean; message: string }
+> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false, message: '' };
+  }
+  static getDerivedStateFromError(error: Error) {
+    return { hasError: true, message: error.message };
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="w-full h-full flex items-center justify-center bg-[#F4F6F9] p-6 text-center">
+          <div className="max-w-md border border-[#292929] bg-[#111111] p-4 rounded-[3px]">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-[#F2B84B]">
+              3D WebGL Context Unavailable
+            </h3>
+            <p className="text-xs text-[#8A8A8A] mt-1.5">
+              Electromagnetic and thermal calculations remain active in IEEE 112 solver.
+            </p>
+            <p className="text-[11px] font-mono-num text-[#8A8A8A] mt-2">{this.state.message}</p>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+const VIZ_MODES: Array<{ id: VisualizationMode; label: string }> = [
+  { id: 'solid', label: 'Solid' },
+  { id: 'wireframe', label: 'Wireframe' },
+  { id: 'transparent', label: 'Transparent' },
+  { id: 'xray', label: 'X-Ray' },
+  { id: 'isolate', label: 'Isolate' },
+];
+
+const CAMERA_VIEWS: Array<{ id: CameraPreset; label: string }> = [
+  { id: 'isometric', label: 'Iso' },
+  { id: 'front', label: 'Front' },
+  { id: 'rear', label: 'Rear' },
+  { id: 'top', label: 'Top' },
+  { id: 'left', label: 'Left' },
+  { id: 'right', label: 'Right' },
+];
+
+export function ElectricMotorViewport() {
+  const {
+    viewport,
+    electricMotorParams,
+    applyElectricMotorPreset,
+    setViewport,
+    triggerCameraPreset,
+    setAssemblyProgress,
+    toggleEngine,
+  } = useAppStore();
+
+  const [cssFullscreen, setCssFullscreen] = useState(false);
+  const realCadAsset = MOTOR_REAL_CAD_ASSETS[electricMotorParams.presetId];
+  const showingRealCad = viewport.motorViewMode === 'real_cad' && Boolean(realCadAsset);
+  const explodePct = Math.round(viewport.assemblyProgress * 100);
+
+  const selectedMeta = viewport.selectedPartId
+    ? ELECTRIC_MOTOR_PARTS[viewport.selectedPartId]?.label ?? viewport.selectedPartId
+    : null;
+
+  const coverModes: Array<{ id: EngineCoverMode; label: string }> = [
+    { id: 'no_cover', label: 'Stator / Rotor Bare' },
+    { id: 'half_cutaway', label: 'Half Cutaway' },
+    { id: 'ghost_cover', label: 'Ghost Housing' },
+    { id: 'full_cover', label: 'Full Housing' },
+  ];
+
+  const resetView = () => {
+    setAssemblyProgress(0);
+    setViewport({
+      visualizationMode: 'solid',
+      engineRunning: false,
+      engineThrottlePct: 60,
+      engineCoverMode: 'no_cover',
+      selectedPartId: null,
+    });
+    triggerCameraPreset('isometric');
+  };
+
+  return (
+    <div
+      className={`${
+        cssFullscreen
+          ? 'fixed inset-0 z-50 h-dvh w-screen'
+          : 'relative w-full h-full min-h-[380px]'
+      } bg-[#F4F6F9] flex flex-col overflow-hidden`}
+    >
+      <div className="shrink-0 bg-[#0D0D0D] border-b border-[#292929] px-2 py-1.5 space-y-1.5 z-30">
+        <div className="flex flex-wrap items-center justify-between gap-1.5">
+          <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Electric Motor Preset Selector">
+            {ELECTRIC_MOTOR_PRESETS.map((p) => {
+              const active = electricMotorParams.presetId === p.id;
+              const hasRealCad = Boolean(MOTOR_REAL_CAD_ASSETS[p.id]);
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => {
+                    applyElectricMotorPreset(p.params);
+                    setViewport({
+                      selectedPartId: null,
+                      motorViewMode: hasRealCad ? 'real_cad' : 'electromagnetic',
+                      engineCoverMode: hasRealCad ? 'full_cover' : 'no_cover',
+                    });
+                  }}
+                  aria-pressed={active}
+                  className={`min-h-[30px] px-2.5 py-0.5 text-[11px] rounded-[2px] border inline-flex items-center gap-1 transition-colors ${
+                    active
+                      ? 'bg-[#00D9FF] text-[#080808] border-[#00D9FF] font-semibold'
+                      : 'bg-[#141414] text-[#D4D4D4] border-[#292929] hover:border-[#00D9FF]/60'
+                  }`}
+                >
+                  <span>{p.shortLabel}</span>
+                  {hasRealCad && (
+                    <span
+                      className={`text-[9px] px-1 rounded-[1px] font-mono-num ${
+                        active ? 'bg-[#080808]/20 text-[#080808]' : 'bg-[#28C78A]/15 text-[#28C78A]'
+                      }`}
+                    >
+                      3D
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="inline-flex rounded-[2px] border border-[#292929] overflow-hidden shrink-0">
+            <button
+              type="button"
+              disabled={!realCadAsset}
+              onClick={() => setViewport({ motorViewMode: 'real_cad', selectedPartId: null })}
+              className={`min-h-[30px] px-2.5 text-[11px] font-medium transition-colors ${
+                showingRealCad
+                  ? 'bg-[#28C78A] text-[#080808] font-semibold'
+                  : realCadAsset
+                    ? 'bg-[#111111] text-[#D4D4D4] hover:text-[#F5F5F5]'
+                    : 'bg-[#0D0D0D] text-[#555555] cursor-not-allowed'
+              }`}
+            >
+              Real 3D CAD (GLB)
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewport({ motorViewMode: 'electromagnetic', selectedPartId: null })}
+              className={`min-h-[30px] px-2.5 text-[11px] font-medium transition-colors ${
+                !showingRealCad
+                  ? 'bg-[#A78BFA] text-[#080808] font-semibold'
+                  : 'bg-[#111111] text-[#D4D4D4] hover:text-[#F5F5F5]'
+              }`}
+            >
+              Live EM Flux 3D
+            </button>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-1.5">
+          <div className="flex flex-wrap items-center gap-1">
+            {CAMERA_VIEWS.map((v) => (
+              <button
+                key={v.id}
+                type="button"
+                onClick={() => triggerCameraPreset(v.id)}
+                className={`min-h-[28px] px-1.5 text-[11px] rounded-[2px] border ${
+                  viewport.cameraPreset === v.id
+                    ? 'bg-[#171717] border-[#00D9FF]/60 text-[#00D9FF]'
+                    : 'bg-[#111111] border-[#292929] text-[#D4D4D4]'
+                }`}
+              >
+                {v.label}
+              </button>
+            ))}
+            <CadDropdown
+              ariaLabel="Motor Visualization Mode"
+              prefix="Mode"
+              value={viewport.visualizationMode}
+              options={VIZ_MODES.map((m) => ({ value: m.id, label: m.label }))}
+              onChange={(val) => setViewport({ visualizationMode: val })}
+              className="w-[125px]"
+            />
+            <CadDropdown
+              ariaLabel="Motor Housing Mode"
+              value={viewport.engineCoverMode}
+              options={coverModes.map((cm) => ({ value: cm.id, label: cm.label }))}
+              onChange={(val) => setViewport({ engineCoverMode: val })}
+              className="w-[135px]"
+            />
+          </div>
+
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setViewport({ showGrid: !viewport.showGrid })}
+              className={`min-h-[28px] inline-flex items-center gap-1 px-2 text-[11px] rounded-[2px] border ${
+                viewport.showGrid
+                  ? 'border-[#00D9FF]/60 bg-[#171717] text-[#00D9FF]'
+                  : 'border-[#292929] bg-[#111111] text-[#8A8A8A]'
+              }`}
+            >
+              <Grid3X3 className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Grid</span>
+            </button>
+            {!showingRealCad && (
+              <button
+                type="button"
+                onClick={() => setViewport({ showLabels: !viewport.showLabels })}
+                className={`min-h-[28px] inline-flex items-center gap-1 px-2 text-[11px] rounded-[2px] border ${
+                  viewport.showLabels
+                    ? 'border-[#00D9FF]/60 bg-[#171717] text-[#00D9FF]'
+                    : 'border-[#292929] bg-[#111111] text-[#8A8A8A]'
+                }`}
+              >
+                <Tag className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Labels</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={resetView}
+              className="min-h-[28px] px-2 text-[11px] rounded-[2px] border border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF]"
+            >
+              Reset 3D
+            </button>
+            <button
+              type="button"
+              onClick={() => setCssFullscreen(!cssFullscreen)}
+              className="min-h-[28px] inline-flex items-center gap-1 px-2 text-[11px] rounded-[2px] border border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF]"
+            >
+              {cssFullscreen ? (
+                <Minimize className="w-3.5 h-3.5" aria-hidden="true" />
+              ) : (
+                <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
+              )}
+              <span>{cssFullscreen ? 'Exit' : 'Full'}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div className="relative flex-1 min-h-[300px]">
+        <MotorWebGLErrorBoundary>
+          <Canvas shadows dpr={[1, 2]} gl={{ antialias: true, localClippingEnabled: true }}>
+            <color attach="background" args={['#F4F6F9']} />
+            {viewport.cameraProjection === 'perspective' ? (
+              <PerspectiveCamera makeDefault position={[-1.75, 1.05, 1.85]} fov={38} near={0.05} far={50} />
+            ) : (
+              <OrthographicCamera makeDefault position={[-1.75, 1.05, 1.85]} zoom={230} near={-20} far={50} />
+            )}
+
+            <ambientLight intensity={0.95} />
+            <directionalLight position={[4, 6, 4]} intensity={1.45} castShadow />
+            <directionalLight position={[-4, 3, -3]} intensity={0.75} color="#BAE6FD" />
+            <hemisphereLight args={['#FFFFFF', '#CBD5E1', 0.65]} />
+
+            {viewport.showGrid && (
+              <Grid
+                args={[8, 8]}
+                cellSize={0.25}
+                cellThickness={0.5}
+                cellColor="#CBD5E1"
+                sectionSize={1}
+                sectionThickness={0.9}
+                sectionColor="#94A3B8"
+                fadeDistance={10}
+                position={[0, -0.68, 0]}
+              />
+            )}
+
+            {showingRealCad && realCadAsset ? (
+              <Suspense
+                fallback={
+                  <RealEngineLoadingFallback label={`Loading ${realCadAsset.label}...`} />
+                }
+              >
+                <RealInternetEngineMesh
+                  key={realCadAsset.glbUrl}
+                  glbUrl={realCadAsset.glbUrl}
+                  visualizationMode={viewport.visualizationMode}
+                  selectedPartId={viewport.selectedPartId}
+                  onSelectPart={(id) => setViewport({ selectedPartId: id })}
+                  engineRunning={viewport.engineRunning}
+                  engineThrottlePct={viewport.engineThrottlePct}
+                  engineCoverMode={viewport.engineCoverMode}
+                  explodeProgress={viewport.assemblyProgress}
+                />
+              </Suspense>
+            ) : (
+              <ElectricMotorModel
+                motorParams={electricMotorParams}
+                visualizationMode={viewport.visualizationMode}
+                selectedPartId={viewport.selectedPartId}
+                onSelectPart={(id) => setViewport({ selectedPartId: id })}
+                showLabels={viewport.showLabels}
+                engineRunning={viewport.engineRunning}
+                engineThrottlePct={viewport.engineThrottlePct}
+                engineCoverMode={viewport.engineCoverMode}
+              />
+            )}
+
+            <CameraRig
+              preset={viewport.cameraPreset}
+              nonce={viewport.cameraRequestNonce}
+              projection={viewport.cameraProjection}
+            />
+          </Canvas>
+        </MotorWebGLErrorBoundary>
+
+        <div className="pointer-events-none absolute top-2 left-2 bg-[#111111]/92 border border-[#292929] px-2 py-1 rounded-[2px] text-[10px] font-mono-num text-[#D4D4D4] z-10">
+          {showingRealCad && realCadAsset ? (
+            <span>
+              <strong className="text-[#28C78A]">CAD GLB:</strong> {realCadAsset.label} ({realCadAsset.license})
+            </span>
+          ) : (
+            <span>
+              <strong className="text-[#A78BFA]">EM MODEL:</strong> {electricMotorParams.topology.toUpperCase()} ({electricMotorParams.statorSlots}s{electricMotorParams.poleCount}p)
+            </span>
+          )}
+        </div>
+
+        {selectedMeta && (
+          <div className="absolute bottom-2 right-2 bg-[#111111]/95 border border-[#00D9FF]/70 px-2.5 py-1 rounded-[2px] text-[11px] flex items-center gap-2 z-10">
+            <Layers className="w-3.5 h-3.5 text-[#00D9FF]" aria-hidden="true" />
+            <span className="font-mono-num text-[#F5F5F5]">{selectedMeta}</span>
+            <button
+              type="button"
+              onClick={() => setViewport({ selectedPartId: null })}
+              className="text-[10px] text-[#8A8A8A] hover:text-[#F5F5F5] underline"
+            >
+              Clear
+            </button>
+          </div>
+        )}
+      </div>
+
+      <div className="shrink-0 bg-[#111111] border-t border-[#292929] px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs z-20">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={toggleEngine}
+            aria-pressed={viewport.engineRunning}
+            className={`min-h-[34px] inline-flex items-center gap-1.5 px-3 py-1 rounded-[2px] border font-medium ${
+              viewport.engineRunning
+                ? 'bg-[#28C78A] text-[#080808] border-[#28C78A] font-semibold'
+                : 'bg-[#171717] text-[#F5F5F5] border-[#292929] hover:border-[#28C78A]'
+            }`}
+          >
+            {viewport.engineRunning ? (
+              <Pause className="w-3.5 h-3.5" aria-hidden="true" />
+            ) : (
+              <Play className="w-3.5 h-3.5 text-[#28C78A]" aria-hidden="true" />
+            )}
+            <span>{viewport.engineRunning ? 'Stop Motor' : 'Start Motor'}</span>
+          </button>
+
+          <div className="flex items-center gap-1.5 bg-[#0D0D0D] border border-[#292929] rounded-[2px] px-2 py-1 min-h-[34px]">
+            <label htmlFor="em-throttle-slider" className="text-[11px] text-[#8A8A8A]">
+              Duty
+            </label>
+            <input
+              id="em-throttle-slider"
+              type="range"
+              min={0}
+              max={100}
+              step={5}
+              value={viewport.engineThrottlePct}
+              onChange={(e) => setViewport({ engineThrottlePct: Number(e.target.value) })}
+              className="w-24 h-1.5 bg-[#292929] accent-[#28C78A]"
+            />
+            <span className="font-mono-num text-[11px] text-[#28C78A] w-8 text-right">
+              {viewport.engineThrottlePct}%
+            </span>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 bg-[#0D0D0D] border border-[#292929] rounded-[2px] px-2.5 py-1 min-h-[34px]">
+          <label htmlFor="em-explode-slider" className="text-[11px] text-[#8A8A8A]">
+            Explode Assembly
+          </label>
+          <input
+            id="em-explode-slider"
+            type="range"
+            min={0}
+            max={100}
+            step={1}
+            value={explodePct}
+            onChange={(e) => {
+              const p = Number(e.target.value) / 100;
+              animationRuntime.assemblyProgress = p;
+              setAssemblyProgress(p);
+            }}
+            className="w-28 h-1.5 bg-[#292929] accent-[#00D9FF]"
+          />
+          <span className="font-mono-num text-[11px] text-[#00D9FF] w-9 text-right">
+            {explodePct}%
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}

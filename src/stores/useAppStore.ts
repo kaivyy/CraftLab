@@ -11,8 +11,20 @@ import {
 } from '@/modules/jet-engine/parametricEngine';
 import {
   DEFAULT_TURBOFAN_PARAMS,
+  TURBOFAN_PRESETS,
   type TurbofanDesignParams,
 } from '@/modules/jet-engine/turbofanEngine';
+import {
+  DEFAULT_PISTON_ENGINE_PARAMS,
+  PISTON_ENGINE_PRESETS,
+  type PistonEngineParams,
+} from '@/modules/piston-engine/pistonEngine';
+import {
+  DEFAULT_ELECTRIC_MOTOR_PARAMS,
+  ELECTRIC_MOTOR_PRESETS,
+  type ElectricMotorParams,
+} from '@/modules/electric-motor/electricMotor';
+import { MICROJET_PRESETS } from '@/data/microJetKnowledgeBase';
 import type { EngineeringMaterial } from '@/types/material';
 import type { LibraryComponent } from '@/types/component';
 import type { CalculationHistoryEntry } from '@/types/engineering';
@@ -30,11 +42,15 @@ import {
   createBlankProject,
   createDefaultF22AircraftState,
   createExampleF22Project,
+  createExampleProjectFromTemplate,
+  EXAMPLE_PROJECT_TEMPLATES,
 } from '@/core/project/project-manager/defaults';
 import { applyParametricUpdate } from '@/modules/aircraft/geometry/parametricAircraft';
 
 const SESSION_ENGINE_KEY = 'craftlab.jetEngineParams.v1';
 const SESSION_TURBOFAN_KEY = 'craftlab.turbofanParams.v1';
+const SESSION_PISTON_KEY = 'craftlab.pistonEngineParams.v1';
+const SESSION_MOTOR_KEY = 'craftlab.electricMotorParams.v1';
 const SESSION_UI_KEY = 'craftlab.sessionUi.v1';
 
 interface SavedSessionUi {
@@ -87,6 +103,48 @@ function saveTurbofanParams(params: TurbofanDesignParams): void {
   }
 }
 
+function loadSavedPistonParams(): PistonEngineParams {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return { ...DEFAULT_PISTON_ENGINE_PARAMS };
+    const raw = window.localStorage.getItem(SESSION_PISTON_KEY);
+    if (!raw) return { ...DEFAULT_PISTON_ENGINE_PARAMS };
+    return { ...DEFAULT_PISTON_ENGINE_PARAMS, ...(JSON.parse(raw) as Partial<PistonEngineParams>) };
+  } catch {
+    return { ...DEFAULT_PISTON_ENGINE_PARAMS };
+  }
+}
+
+function savePistonParams(params: PistonEngineParams): void {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.setItem(SESSION_PISTON_KEY, JSON.stringify(params));
+    }
+  } catch {
+    // ignore
+  }
+}
+
+function loadSavedMotorParams(): ElectricMotorParams {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return { ...DEFAULT_ELECTRIC_MOTOR_PARAMS };
+    const raw = window.localStorage.getItem(SESSION_MOTOR_KEY);
+    if (!raw) return { ...DEFAULT_ELECTRIC_MOTOR_PARAMS };
+    return { ...DEFAULT_ELECTRIC_MOTOR_PARAMS, ...(JSON.parse(raw) as Partial<ElectricMotorParams>) };
+  } catch {
+    return { ...DEFAULT_ELECTRIC_MOTOR_PARAMS };
+  }
+}
+
+function saveMotorParams(params: ElectricMotorParams): void {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.setItem(SESSION_MOTOR_KEY, JSON.stringify(params));
+    }
+  } catch {
+    // ignore
+  }
+}
+
 function loadSavedSessionUi(): SavedSessionUi {
   try {
     if (typeof window === 'undefined' || !window.localStorage) return {};
@@ -112,6 +170,8 @@ export type AppRoute =
   | 'dashboard'
   | 'projects'
   | 'design'
+  | 'piston_studio'
+  | 'motor_studio'
   | 'calculator'
   | 'scientific_library'
   | 'components'
@@ -148,7 +208,13 @@ export type DesignSubTab =
   | 'electrical'
   | 'structures';
 
-export type ModelSourceId = 'real_f22' | 'parametric_cad' | 'f110_turbofan' | 'simple_microjet';
+export type ModelSourceId =
+  | 'real_f22'
+  | 'parametric_cad'
+  | 'f110_turbofan'
+  | 'simple_microjet'
+  | 'piston_ice'
+  | 'electric_motor';
 export type EngineSystemFocus = 'all' | 'rotating' | 'fuel' | 'electrical' | 'casings';
 export type RepoCadOverlay = 'none' | 'kj66_cutaway' | 'kj66_full' | 'fuel_chamber';
 export type AircraftResetSection =
@@ -192,6 +258,8 @@ interface ViewportState {
   engineSectionFocus: EngineSectionId;
   engineFocusIsolation: EngineFocusIsolation;
   repoCadOverlay: RepoCadOverlay;
+  pistonViewMode: 'real_cad' | 'cutaway_kinematics';
+  motorViewMode: 'real_cad' | 'electromagnetic';
 }
 
 interface AppStoreState {
@@ -213,6 +281,8 @@ interface AppStoreState {
   viewport: ViewportState;
   jetEngineParams: JetEngineDesignParams;
   turbofanParams: TurbofanDesignParams;
+  pistonEngineParams: PistonEngineParams;
+  electricMotorParams: ElectricMotorParams;
 
   initialize: () => Promise<void>;
   setRoute: (route: AppRoute) => void;
@@ -225,6 +295,7 @@ interface AppStoreState {
   selectProject: (id: string) => void;
   createProject: (name: string, category: ProjectCategory, description: string) => Promise<ProjectRecord>;
   loadExampleProject: () => Promise<ProjectRecord>;
+  openExampleTemplate: (templateId: string) => Promise<ProjectRecord | null>;
   renameProject: (id: string, newName: string) => Promise<void>;
   duplicateProject: (id: string) => Promise<void>;
   toggleArchiveProject: (id: string) => Promise<void>;
@@ -251,6 +322,22 @@ interface AppStoreState {
   ) => void;
   applyTurbofanPreset: (params: TurbofanDesignParams) => void;
   resetTurbofanParams: () => void;
+
+  // Piston ICE (Single / Inline / V2-V12 / Boxer / Radial) actions
+  updatePistonEngineParam: <K extends keyof PistonEngineParams>(
+    key: K,
+    value: PistonEngineParams[K]
+  ) => void;
+  applyPistonPreset: (params: PistonEngineParams) => void;
+  resetPistonEngineParams: () => void;
+
+  // Electric Motor (BLDC / PMSM / Axial-Flux) actions
+  updateElectricMotorParam: <K extends keyof ElectricMotorParams>(
+    key: K,
+    value: ElectricMotorParams[K]
+  ) => void;
+  applyElectricMotorPreset: (params: ElectricMotorParams) => void;
+  resetElectricMotorParams: () => void;
 
   // Viewport actions
   setViewport: (patch: Partial<ViewportState>) => void;
@@ -321,9 +408,13 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     engineSectionFocus: 'all',
     engineFocusIsolation: 'isolate_only',
     repoCadOverlay: 'none',
+    pistonViewMode: 'real_cad',
+    motorViewMode: 'real_cad',
   },
   jetEngineParams: loadSavedJetEngineParams(),
   turbofanParams: loadSavedTurbofanParams(),
+  pistonEngineParams: loadSavedPistonParams(),
+  electricMotorParams: loadSavedMotorParams(),
 
   initialize: async () => {
     set({ loading: true, error: null });
@@ -407,8 +498,71 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   },
 
   selectProject: (id) => {
-    saveSessionUi({ activeProjectId: id });
-    set({ activeProjectId: id });
+    const state = get();
+    const proj = state.projects.find((p) => p.id === id);
+    const rawSource = proj?.customParameters?.modelSource;
+    const validSources: ModelSourceId[] = [
+      'real_f22',
+      'parametric_cad',
+      'f110_turbofan',
+      'simple_microjet',
+      'piston_ice',
+      'electric_motor',
+    ];
+    let targetSource: ModelSourceId | undefined;
+    if (typeof rawSource === 'string' && validSources.includes(rawSource as ModelSourceId)) {
+      targetSource = rawSource as ModelSourceId;
+    } else if (proj?.id === 'example_f22_twin_rc_jet') {
+      targetSource = 'real_f22';
+    }
+
+    const presetId =
+      typeof proj?.customParameters?.presetId === 'string' ? proj.customParameters.presetId : '';
+    const nextPatch: Partial<AppStoreState> = { activeProjectId: id };
+
+    if (targetSource) {
+      const isAircraft = targetSource === 'real_f22' || targetSource === 'parametric_cad';
+      nextPatch.viewport = {
+        ...state.viewport,
+        modelSource: targetSource,
+        engineCoverMode: isAircraft ? 'full_cover' : 'no_cover',
+        engineCutaway: !isAircraft,
+        cameraPreset: 'isometric',
+        cameraRequestNonce: state.viewport.cameraRequestNonce + 1,
+      };
+      if (targetSource === 'simple_microjet' && presetId) {
+        const found = MICROJET_PRESETS.find((p) => p.id === presetId);
+        if (found) {
+          saveJetEngineParams(found.params);
+          nextPatch.jetEngineParams = { ...found.params };
+        }
+      } else if (targetSource === 'f110_turbofan' && presetId) {
+        const found = TURBOFAN_PRESETS.find((p) => p.id === presetId);
+        if (found) {
+          saveTurbofanParams(found.params);
+          nextPatch.turbofanParams = { ...found.params };
+        }
+      } else if (targetSource === 'piston_ice' && presetId) {
+        const found = PISTON_ENGINE_PRESETS.find((p) => p.id === presetId);
+        if (found) {
+          savePistonParams(found.params);
+          nextPatch.pistonEngineParams = { ...found.params };
+        }
+        nextPatch.viewport.pistonViewMode = 'real_cad';
+      } else if (targetSource === 'electric_motor' && presetId) {
+        const found = ELECTRIC_MOTOR_PRESETS.find((p) => p.id === presetId);
+        if (found) {
+          saveMotorParams(found.params);
+          nextPatch.electricMotorParams = { ...found.params };
+        }
+        nextPatch.viewport.motorViewMode = 'real_cad';
+      }
+      saveSessionUi({ activeProjectId: id, modelSource: targetSource });
+    } else {
+      saveSessionUi({ activeProjectId: id });
+    }
+
+    set(nextPatch);
   },
 
   createProject: async (name, category, description) => {
@@ -433,7 +587,18 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   loadExampleProject: async () => {
     const existing = get().projects.find((p) => p.id === 'example_f22_twin_rc_jet');
     if (existing) {
-      set({ activeProjectId: existing.id });
+      saveSessionUi({ activeProjectId: existing.id, modelSource: 'real_f22' });
+      set((s) => ({
+        activeProjectId: existing.id,
+        viewport: {
+          ...s.viewport,
+          modelSource: 'real_f22',
+          engineCoverMode: 'full_cover',
+          engineCutaway: false,
+          cameraPreset: 'isometric',
+          cameraRequestNonce: s.viewport.cameraRequestNonce + 1,
+        },
+      }));
       return existing;
     }
     const example = createExampleF22Project();
@@ -446,12 +611,59 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       timestamp: example.createdAt,
     };
     await craftlabRepository.appendActivity(act);
+    saveSessionUi({ activeProjectId: example.id, modelSource: 'real_f22' });
     set((s) => ({
       projects: [example, ...s.projects],
       activeProjectId: example.id,
       activity: [act, ...s.activity].slice(0, 30),
+      viewport: {
+        ...s.viewport,
+        modelSource: 'real_f22',
+        engineCoverMode: 'full_cover',
+        engineCutaway: false,
+        cameraPreset: 'isometric',
+        cameraRequestNonce: s.viewport.cameraRequestNonce + 1,
+      },
     }));
     return example;
+  },
+
+  openExampleTemplate: async (templateId) => {
+    const tpl = EXAMPLE_PROJECT_TEMPLATES.find((t) => t.id === templateId);
+    if (!tpl) return null;
+
+    let proj = get().projects.find((p) => p.id === tpl.projectId);
+    if (!proj) {
+      proj = createExampleProjectFromTemplate(tpl.id);
+      await craftlabRepository.saveProject(proj);
+      const act: ProjectActivityItem = {
+        id: `act_${Date.now()}`,
+        projectId: proj.id,
+        projectName: proj.name,
+        action: `Opened scientific 3D example (${tpl.shortLabel})`,
+        timestamp: proj.createdAt,
+      };
+      await craftlabRepository.appendActivity(act);
+      set((s) => ({
+        projects: [proj!, ...s.projects],
+        activity: [act, ...s.activity].slice(0, 30),
+      }));
+    }
+
+    get().selectProject(proj.id);
+    const targetRoute: AppRoute =
+      tpl.modelSource === 'piston_ice'
+        ? 'piston_studio'
+        : tpl.modelSource === 'electric_motor'
+          ? 'motor_studio'
+          : 'design';
+    saveSessionUi({
+      activeProjectId: proj.id,
+      activeRoute: targetRoute,
+      modelSource: tpl.modelSource,
+    });
+    set({ activeRoute: targetRoute, mobileToolsOpen: false });
+    return proj;
   },
 
   renameProject: async (id, newName) => {
@@ -783,6 +995,48 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       return { turbofanParams: next };
     }),
 
+  updatePistonEngineParam: (key, value) =>
+    set((s) => {
+      const next = { ...s.pistonEngineParams, [key]: value };
+      savePistonParams(next);
+      return { pistonEngineParams: next };
+    }),
+
+  applyPistonPreset: (params) =>
+    set(() => {
+      const next = { ...params };
+      savePistonParams(next);
+      return { pistonEngineParams: next };
+    }),
+
+  resetPistonEngineParams: () =>
+    set(() => {
+      const next = { ...DEFAULT_PISTON_ENGINE_PARAMS };
+      savePistonParams(next);
+      return { pistonEngineParams: next };
+    }),
+
+  updateElectricMotorParam: (key, value) =>
+    set((s) => {
+      const next = { ...s.electricMotorParams, [key]: value };
+      saveMotorParams(next);
+      return { electricMotorParams: next };
+    }),
+
+  applyElectricMotorPreset: (params) =>
+    set(() => {
+      const next = { ...params };
+      saveMotorParams(next);
+      return { electricMotorParams: next };
+    }),
+
+  resetElectricMotorParams: () =>
+    set(() => {
+      const next = { ...DEFAULT_ELECTRIC_MOTOR_PARAMS };
+      saveMotorParams(next);
+      return { electricMotorParams: next };
+    }),
+
   triggerCameraPreset: (preset) =>
     set((s) => ({
       viewport: {
@@ -893,6 +1147,8 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       if (typeof window !== 'undefined' && window.localStorage) {
         window.localStorage.removeItem(SESSION_ENGINE_KEY);
         window.localStorage.removeItem(SESSION_TURBOFAN_KEY);
+        window.localStorage.removeItem(SESSION_PISTON_KEY);
+        window.localStorage.removeItem(SESSION_MOTOR_KEY);
         window.localStorage.removeItem(SESSION_UI_KEY);
       }
     } catch {
@@ -910,6 +1166,8 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       simulations: [],
       jetEngineParams: { ...DEFAULT_JET_ENGINE_PARAMS },
       turbofanParams: { ...DEFAULT_TURBOFAN_PARAMS },
+      pistonEngineParams: { ...DEFAULT_PISTON_ENGINE_PARAMS },
+      electricMotorParams: { ...DEFAULT_ELECTRIC_MOTOR_PARAMS },
     });
   },
 }));
