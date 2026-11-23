@@ -216,6 +216,8 @@ export interface JetEngineCycleSummary {
   bearingFrictionPowerW: number;
   discWindagePowerW: number;
   mechanicalEfficiencyPct: number;
+  idleSpoolFraction: number;
+  selfSustainingIdleRpm: number;
   layout: EngineAxialLayoutMm;
   stations: BraytonStationState[];
 }
@@ -778,6 +780,44 @@ export function computeJetEngineCycleAndGeometry(
   const turbineAn2 = turbAnnulusAreaM2 * params.designRpm * params.designRpm;
   const sigmaAvgPa = (2810 * tipSpeedMs * tipSpeedMs) / 3; // 7075-T6 solid disc Robinson avg tangential stress
   const impellerBurstMargin = Math.sqrt((0.85 * 572e6) / Math.max(1e3, sigmaAvgPa));
+  // Self-sustaining idle RPM from shaft power balance (P_turb >= P_comp + P_brg + P_wind) & OPR >= 1.12
+  let loIdle = 0.22;
+  let hiIdle = 0.65;
+  const t04Idle = t0 + Math.max(200, params.turbineInletTempK - t0) * 0.69;
+  const cpGS = cpAir(0.92 * t04Idle) * 1.01;
+  const gamGS = cpGS / (cpGS - R_AIR);
+  const p05Min = 1.02 * p0;
+  for (let i = 0; i < 20; i++) {
+    const mid = 0.5 * (loIdle + hiIdle);
+    const rpmS = Math.max(1000, params.designRpm * mid);
+    const omS = (2 * Math.PI * rpmS) / 60;
+    const uTipS = omS * (dcM * 0.5);
+    const c1S = 115.0 * (rpmS / 117000.0);
+    const t1S = Math.max(180, t0 - (c1S * c1S) / (2 * cp0));
+    const p1S = p0 * Math.pow(t1S / t0, gam0 / (gam0 - 1));
+    const rho1S = p1S / (R_AIR * t1S);
+    const mdotS = rho1S * annulusAreaM2 * c1S * 0.68;
+    const dhCS = 0.62 * slipWorkFactor * uTipS * uTipS * effStages;
+    const t03sS = tempFromEnthalpy(hAir(t0) + dhCS * etaComp, 0.0);
+    const oprS = Math.pow(Math.max(1.001, t03sS / t0), gamComp / (gamComp - 1));
+    const p03S = p0 * 0.99 * oprS;
+    const dpFracS = Math.min(0.18, Math.max(0.025, (combustorPressureDropPct / 100) * Math.max(0.25, mid * mid)));
+    const p04S = p03S * (1 - dpFracS);
+    const m0S = 1.7 * Math.pow(8.0 * rpmS, 2 / 3) * Math.pow(dmMm, 3) * 1e-7;
+    const m1S = 0.5 * 0.0015 * 45.0 * params.shaftDiameterMm;
+    const pBrgS = 2.0 * (m0S + m1S) * 1e-3 * omS;
+    const rhoCavS = 0.5 * (p03S / (R_AIR * Math.max(t0, t03sS)));
+    const pWindS = 2.0 * 0.004 * 0.5 * rhoCavS * Math.pow(omS, 3) * Math.pow(rHubTMPre, 5);
+    const pReqS = mdotS * dhCS + pBrgS + pWindS;
+    const dhTurbAvail =
+      p04S > p05Min ? etaTurb * cpGS * t04Idle * (1 - Math.pow(p05Min / p04S, (gamGS - 1) / gamGS)) : 0;
+    const pTurbAvail = mdotS * 1.012 * dhTurbAvail;
+    if (pTurbAvail >= pReqS && oprS >= 1.12) hiIdle = mid;
+    else loIdle = mid;
+  }
+  const idleSpoolFraction = Number(hiIdle.toFixed(4));
+  const selfSustainingIdleRpm = Math.round(params.designRpm * idleSpoolFraction);
+
   // Published KJ-66 values from GTBA, Xiang et al. (2017), and U. Sydney / Mentor CFD.
   // Note per Rensselaer CORE kj66_baseline.yaml: multiple independent sources do NOT fully close as a single self-consistent cycle.
   const kj66Benchmark: Kj66BenchmarkData = {
@@ -861,9 +901,24 @@ export function computeJetEngineCycleAndGeometry(
     bearingFrictionPowerW,
     discWindagePowerW,
     mechanicalEfficiencyPct,
+    idleSpoolFraction,
+    selfSustainingIdleRpm,
     layout,
     stations,
   };
+}
+
+/**
+ * Maps ECU throttle percentage (0..100%) to physical spool fraction (idleSpoolFraction..1.0)
+ * so 0% throttle corresponds to self-sustaining idle RPM rather than non-physical sub-idle crank.
+ */
+export function throttlePctToSpoolFraction(
+  throttlePct: number,
+  idleSpoolFraction: number
+): number {
+  const t = Math.max(0, Math.min(1, throttlePct / 100));
+  const idle = Math.max(0.2, Math.min(0.7, idleSpoolFraction));
+  return idle + (1 - idle) * t;
 }
 
 /**
@@ -880,10 +935,12 @@ export function computeJetEngineOperatingPoint(
     return computeJetEngineCycleAndGeometry(params);
   }
 
+  const designBase = computeJetEngineCycleAndGeometry(params);
+  const idleS = designBase.idleSpoolFraction;
+
   if (s <= 0.005) {
-    const base = computeJetEngineCycleAndGeometry(params);
     return {
-      ...base,
+      ...designBase,
       tipSpeedMs: 0,
       tipMachNumber: 0,
       inducerRelMach: 0,
@@ -912,7 +969,7 @@ export function computeJetEngineOperatingPoint(
       combustorPressureDropPct: 0,
       combustorRefVelMs: 0,
       combustorResidenceTimeMs: 0,
-      stations: base.stations.map((st) => ({
+      stations: designBase.stations.map((st) => ({
         ...st,
         tempK: 288.15,
         pressureKPa: 101.325,
@@ -922,8 +979,10 @@ export function computeJetEngineOperatingPoint(
   }
 
   const t0 = 288.15;
-  const idleFrac = 0.58 + 0.42 * Math.pow(0.15, 1.5);
-  const tempFrac = s >= 0.15 ? 0.58 + 0.42 * Math.pow(s, 1.5) : (s / 0.15) * idleFrac;
+  const tempFrac =
+    s >= idleS
+      ? 0.69 + 0.31 * Math.pow((s - idleS) / Math.max(0.05, 1 - idleS), 1.35)
+      : (s / Math.max(0.05, idleS)) * 0.69;
   const liveRpm = Math.max(1000, params.designRpm * s);
   const liveT04 = t0 + Math.max(0, params.turbineInletTempK - t0) * tempFrac;
 
@@ -943,6 +1002,8 @@ export function computeJetEngineOperatingPoint(
 
   return {
     ...raw,
+    idleSpoolFraction: designBase.idleSpoolFraction,
+    selfSustainingIdleRpm: designBase.selfSustainingIdleRpm,
     deHallerRatio,
     zweifelCoefficient,
   };

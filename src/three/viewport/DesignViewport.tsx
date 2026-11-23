@@ -1220,7 +1220,7 @@ export function DesignViewport({
                 <input
                   id="jet-throttle-slider"
                   type="range"
-                  min={15}
+                  min={0}
                   max={100}
                   step={5}
                   value={viewport.engineThrottlePct}

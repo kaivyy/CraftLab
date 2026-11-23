@@ -273,7 +273,7 @@ export function F110TurbofanModel({
       }
     }
 
-    const targetSpool = engineRunning ? Math.max(0.15, engineThrottlePct / 100) : 0;
+    const targetSpool = engineRunning ? 0.26 + 0.74 * Math.max(0, Math.min(1, engineThrottlePct / 100)) : 0;
     if (engineRunning && !animationRuntime.wasRunning) {
       animationRuntime.startSparkTimer = 4.5;
     }

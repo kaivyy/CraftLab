@@ -11,6 +11,7 @@ import {
   computeJetEngineOperatingPoint,
   DEFAULT_JET_ENGINE_PARAMS,
   evaluateJetEngineHealth,
+  throttlePctToSpoolFraction,
 } from '@/modules/jet-engine/parametricEngine';
 import { MICROJET_PRESETS } from '@/data/microJetKnowledgeBase';
 import {
@@ -253,6 +254,28 @@ describe('Aircraft Engineering Modules', () => {
     expect(op35.bearingFrictionPowerW).toBeLessThan(op65.bearingFrictionPowerW);
     expect(op65.bearingFrictionPowerW).toBeLessThan(op100.bearingFrictionPowerW);
     expect((op65.overallPressureRatio - 1) / (op100.overallPressureRatio - 1)).toBeLessThan(0.65);
+
+    // Physics-derived self-sustaining idle RPM & ECU throttle mapping
+    expect(cycle.selfSustainingIdleRpm).toBeGreaterThanOrEqual(30000);
+    expect(cycle.selfSustainingIdleRpm).toBeLessThanOrEqual(45000);
+    expect(cycle.idleSpoolFraction).toBeGreaterThanOrEqual(0.26);
+    expect(cycle.idleSpoolFraction).toBeLessThanOrEqual(0.38);
+    const spoolAt15Pct = throttlePctToSpoolFraction(15, cycle.idleSpoolFraction);
+    const rpmAt15Pct = DEFAULT_JET_ENGINE_PARAMS.designRpm * spoolAt15Pct;
+    expect(rpmAt15Pct).toBeGreaterThan(42000);
+    expect(rpmAt15Pct).toBeLessThan(60000);
+
+    const thickShaftIdle = computeJetEngineCycleAndGeometry({
+      ...DEFAULT_JET_ENGINE_PARAMS,
+      shaftDiameterMm: 20,
+    }).selfSustainingIdleRpm;
+    expect(thickShaftIdle).toBeGreaterThan(cycle.selfSustainingIdleRpm);
+
+    const singleStageIdle = computeJetEngineCycleAndGeometry({
+      ...DEFAULT_JET_ENGINE_PARAMS,
+      compressorStages: 1,
+    }).selfSustainingIdleRpm;
+    expect(singleStageIdle).toBeGreaterThan(cycle.selfSustainingIdleRpm);
 
     const stiffFail = evaluateJetEngineHealth({
       ...DEFAULT_JET_ENGINE_PARAMS,

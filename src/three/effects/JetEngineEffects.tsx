@@ -45,7 +45,7 @@ export function JetEngineEffects({
 
   useFrame((state, delta) => {
     const dt = Math.min(0.05, delta);
-    const targetSpool = engineRunning ? Math.max(0.15, throttlePct / 100) : 0;
+    const targetSpool = engineRunning ? 0.26 + 0.74 * Math.max(0, Math.min(1, throttlePct / 100)) : 0;
     const rate = engineRunning ? 2.4 : 1.6;
     animationRuntime.spool = THREE.MathUtils.lerp(
       animationRuntime.spool,

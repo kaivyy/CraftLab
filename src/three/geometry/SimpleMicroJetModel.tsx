@@ -7,6 +7,8 @@ import type { EngineSystemFocus, RepoCadOverlay, VisualizationMode } from '@/sto
 import { useAppStore } from '@/stores/useAppStore';
 import {
   computeEngineAxialLayoutMm,
+  computeJetEngineCycleAndGeometry,
+  throttlePctToSpoolFraction,
   type EngineCoverMode,
   type EngineFocusIsolation,
   type EngineSectionId,
@@ -404,6 +406,10 @@ export function SimpleMicroJetModel({
   // Exact 1:1 millimeter-to-scene scale (1 mm = 0.005 scene units) from single-source-of-truth axial layout
   const MM_TO_SCENE = 0.005;
   const layout = useMemo(() => computeEngineAxialLayoutMm(jetParams), [jetParams]);
+  const idleSpoolFrac = useMemo(
+    () => computeJetEngineCycleAndGeometry(jetParams).idleSpoolFraction,
+    [jetParams]
+  );
   const xScene = (xMm: number) => (xMm - jetParams.engineLengthMm * 0.5) * MM_TO_SCENE;
   const lScale = jetParams.engineLengthMm / 260;
 
@@ -482,7 +488,9 @@ export function SimpleMicroJetModel({
       }
     }
 
-    const targetSpool = engineRunning ? Math.max(0.15, engineThrottlePct / 100) : 0;
+    const targetSpool = engineRunning
+      ? throttlePctToSpoolFraction(engineThrottlePct, idleSpoolFrac)
+      : 0;
     if (engineRunning && !animationRuntime.wasRunning) {
       animationRuntime.startSparkTimer = 4.5;
     }
@@ -502,7 +510,8 @@ export function SimpleMicroJetModel({
 
     const spool = animationRuntime.spool;
     const isStartSparkActive =
-      engineRunning && (animationRuntime.startSparkTimer > 0 || (spool > 0.01 && spool < 0.82));
+      engineRunning &&
+      (animationRuntime.startSparkTimer > 0 || (spool > 0.01 && spool < idleSpoolFrac * 0.92));
     const k = ease(animationRuntime.assemblyProgress);
 
     for (const meta of Object.values(SIMPLE_ENGINE_PARTS)) {

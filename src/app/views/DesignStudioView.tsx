@@ -25,6 +25,7 @@ import {
   DEFAULT_JET_ENGINE_PARAMS,
   ENGINE_SECTION_LABELS,
   evaluateJetEngineHealth,
+  throttlePctToSpoolFraction,
   type JetEngineDesignParams,
 } from '@/modules/jet-engine/parametricEngine';
 import { computeWeightAndBalance } from '@/modules/aircraft/weight-balance';
@@ -126,6 +127,16 @@ export function DesignStudioView() {
   const isEngineView =
     viewport.modelSource === 'f110_turbofan' || viewport.modelSource === 'simple_microjet';
 
+  const engineCycle = useMemo(
+    () => computeJetEngineCycleAndGeometry(jetEngineParams),
+    [jetEngineParams]
+  );
+
+  const engineHealth = useMemo(
+    () => evaluateJetEngineHealth(jetEngineParams),
+    [jetEngineParams]
+  );
+
   useEffect(() => {
     if (!isEngineView) return;
     if (!viewport.engineRunning && animationRuntime.spool <= 0.004 && liveSpool <= 0.004) {
@@ -136,7 +147,10 @@ export function DesignStudioView() {
       if (rt > 0.004) {
         setLiveSpool(rt);
       } else if (viewport.engineRunning) {
-        const target = Math.max(0.15, viewport.engineThrottlePct / 100);
+        const target =
+          viewport.modelSource === 'f110_turbofan'
+            ? 0.26 + 0.74 * (viewport.engineThrottlePct / 100)
+            : throttlePctToSpoolFraction(viewport.engineThrottlePct, engineCycle.idleSpoolFraction);
         setLiveSpool((prev) => {
           const next = prev + (target - prev) * 0.25;
           return Math.abs(target - next) < 0.004 ? target : next;
@@ -149,7 +163,14 @@ export function DesignStudioView() {
       }
     }, 100);
     return () => window.clearInterval(timer);
-  }, [viewport.engineRunning, viewport.engineThrottlePct, isEngineView, liveSpool]);
+  }, [
+    viewport.engineRunning,
+    viewport.engineThrottlePct,
+    viewport.modelSource,
+    isEngineView,
+    liveSpool,
+    engineCycle.idleSpoolFraction,
+  ]);
   const activePresetId = useMemo(() => {
     const match = MICROJET_PRESETS.find((preset) =>
       (Object.keys(preset.params) as Array<keyof JetEngineDesignParams>).every(
@@ -194,16 +215,6 @@ export function DesignStudioView() {
     const struct = computePreliminarySparAnalysis(aircraft, wb.totalMassKg, mat);
     return evaluateAircraftDesignHealth(aircraft, wb, aero, prop, elec, struct);
   }, [aircraft, wb, aero, materials]);
-
-  const engineCycle = useMemo(
-    () => computeJetEngineCycleAndGeometry(jetEngineParams),
-    [jetEngineParams]
-  );
-
-  const engineHealth = useMemo(
-    () => evaluateJetEngineHealth(jetEngineParams),
-    [jetEngineParams]
-  );
 
   const symmetryReport = useMemo(() => {
     if (!aircraft) return null;
@@ -252,9 +263,14 @@ export function DesignStudioView() {
   const defAero = SCIENTIFIC_DEFAULTS.aeroTestConditions;
 
   const isF110 = viewport.modelSource === 'f110_turbofan';
+  const microTargetSpool = throttlePctToSpoolFraction(
+    viewport.engineThrottlePct,
+    engineCycle.idleSpoolFraction
+  );
+  const f110TargetSpool = 0.26 + 0.74 * (viewport.engineThrottlePct / 100);
   const isLiveOperating = !isF110 && (viewport.engineRunning || liveSpool > 0.004);
   const activeSpool = isLiveOperating
-    ? Math.max(0.01, liveSpool > 0.004 ? liveSpool : Math.max(0.15, viewport.engineThrottlePct / 100))
+    ? Math.max(0.01, liveSpool > 0.004 ? liveSpool : microTargetSpool)
     : 1.0;
   const activeCycle = useMemo(
     () => (isLiveOperating ? computeJetEngineOperatingPoint(jetEngineParams, activeSpool) : engineCycle),
@@ -271,7 +287,7 @@ export function DesignStudioView() {
   // Dynamic educational cycle metrics synchronized with live spool & off-design physics
   const f110Spool =
     viewport.engineRunning || liveSpool > 0.004
-      ? Math.max(liveSpool, viewport.engineRunning ? viewport.engineThrottlePct / 100 : 0)
+      ? Math.max(liveSpool, viewport.engineRunning ? f110TargetSpool : 0)
       : 0;
   const liveRpmActual = isF110
     ? Math.round(f110Spool * 14200)
@@ -947,6 +963,12 @@ export function DesignStudioView() {
             step={10}
             onChange={(v) => updateJetEngineParam('turbineInletTempK', v)}
           />
+          <div className="bg-[#171717] border border-[#292929] p-1.5 rounded-[2px] flex items-center justify-between text-[11px] font-mono-num">
+            <span className="text-[#8A8A8A] font-sans">Self-Sustaining Idle RPM</span>
+            <span className="text-[#00D9FF]">
+              {engineCycle.selfSustainingIdleRpm.toLocaleString()} RPM ({Math.round(engineCycle.idleSpoolFraction * 100)}%)
+            </span>
+          </div>
         </div>
       </Panel>
 
@@ -2113,14 +2135,22 @@ export function DesignStudioView() {
                       {!isF110 && (
                         <span
                           className={`px-1.5 py-0.5 text-[10px] font-mono-num rounded-[2px] border ${
-                            isLiveOperating
-                              ? 'border-[#28C78A]/60 bg-[#28C78A]/15 text-[#28C78A]'
-                              : 'border-[#292929] bg-[#141414] text-[#8A8A8A]'
+                            !isLiveOperating
+                              ? 'border-[#292929] bg-[#141414] text-[#8A8A8A]'
+                              : !viewport.engineRunning
+                                ? 'border-[#F2B84B]/60 bg-[#F2B84B]/15 text-[#F2B84B]'
+                                : activeSpool < engineCycle.idleSpoolFraction * 0.92
+                                  ? 'border-[#00D9FF]/60 bg-[#00D9FF]/15 text-[#00D9FF]'
+                                  : 'border-[#28C78A]/60 bg-[#28C78A]/15 text-[#28C78A]'
                           }`}
                         >
-                          {isLiveOperating
-                            ? `LIVE RUN: ${liveRpmActual.toLocaleString()} RPM (${Math.round(activeSpool * 100)}%)`
-                            : `DESIGN POINT: ${jetEngineParams.designRpm.toLocaleString()} RPM (Standby)`}
+                          {!isLiveOperating
+                            ? `DESIGN POINT: ${jetEngineParams.designRpm.toLocaleString()} RPM | Idle ${engineCycle.selfSustainingIdleRpm.toLocaleString()} RPM`
+                            : !viewport.engineRunning
+                              ? `COOLDOWN: ${liveRpmActual.toLocaleString()} RPM`
+                              : activeSpool < engineCycle.idleSpoolFraction * 0.92
+                                ? `STARTER CRANK / LIGHT-OFF: ${liveRpmActual.toLocaleString()} RPM`
+                                : `LIVE RUN: ${liveRpmActual.toLocaleString()} RPM (Thr ${viewport.engineThrottlePct}% | Idle ${engineCycle.selfSustainingIdleRpm.toLocaleString()})`}
                         </span>
                       )}
                     </div>
