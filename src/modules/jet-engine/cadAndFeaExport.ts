@@ -13,12 +13,15 @@ export function generateCadQueryScript(
   params: JetEngineDesignParams,
   cycle: JetEngineCycleSummary
 ): string {
+  const l = cycle.layout;
   return `#!/usr/bin/env python3
 """
 CRAFTLAB Parametric Micro-Jet CadQuery STEP/STL Generator
-Adapted conceptually from Aditya200247/Micro-Turbojet (build_turbojet.py).
+Adapted conceptually from Aditya200247/Micro-Turbojet (build_turbojet.py) and
+Rensselaer CORE/core/assembly.py (1:1 millimeter axial & radial stack).
 NOTICE: Generates conceptual CAD envelopes (inlet, casing, compressor wheel,
-diffuser, shaft, annular combustor envelope, NGV, turbine wheel, nozzle).
+diffuser, shaft, bearings, tunnel, support struts, annular combustor envelope,
+NGV, turbine wheel, nozzle).
 Does NOT include validated pressurized combustor hole/weld details; perform full
 CFD, FEA (CalculiX), and ISO 21940-11 G2.5 balancing before machining.
 
@@ -27,6 +30,7 @@ Live Parameters:
   Compressor     : ${params.compressorStages} stage(s), OD ${params.compressorDiameterMm} mm, ${params.compressorBladeCount} blades, hub/tip ${params.hubTipRatio.toFixed(2)}
   Turbine        : ${params.turbineStages} stage(s), OD ${params.turbineDiameterMm} mm, ${params.turbineBladeCount} blades, ${params.turbineNgvCount} NGVs
   Shaft / Fit    : OD ${params.shaftDiameterMm} mm, span ${params.bearingSpanMm} mm (${cycle.isoShaftFitCode})
+  Radial Clear   : Tunnel gap ${cycle.tunnelRadialClearanceMm.toFixed(2)} mm, Outer annulus ${cycle.outerAnnulusGapMm.toFixed(2)} mm
   Target Balance : <= ${cycle.isoBalanceMaxUnbalanceGmm.toFixed(4)} g-mm total (ISO 21940-11 G2.5)
 """
 import math
@@ -34,6 +38,7 @@ import cadquery as cq
 
 L_ENG = ${params.engineLengthMm.toFixed(2)}
 D_OUTER = ${params.outerDiameterMm.toFixed(2)}
+D_CASING_ID = ${l.casingIdMm.toFixed(2)}
 D_COMP = ${params.compressorDiameterMm.toFixed(2)}
 HUB_TIP = ${params.hubTipRatio.toFixed(3)}
 N_COMP_STAGES = ${params.compressorStages}
@@ -45,21 +50,37 @@ N_TURB_BLADES = ${params.turbineBladeCount}
 D_TURB = ${params.turbineDiameterMm.toFixed(2)}
 D_NOZZLE = ${params.nozzleExitDiameterMm.toFixed(2)}
 T_WALL = ${params.coverThicknessMm.toFixed(2)}
-L_INTAKE = ${params.intakeLengthMm.toFixed(2)}
+X_INTAKE_END = ${l.xIntakeEndMm.toFixed(2)}
 D_SHAFT = ${params.shaftDiameterMm.toFixed(2)}
-D_BRG_OD = ${cycle.bearingOuterDiaMm.toFixed(2)}
-D_TUNNEL = ${cycle.bearingTunnelOdMm.toFixed(2)}
-L_BRG_SPAN = ${params.bearingSpanMm.toFixed(2)}
+D_BRG_OD = ${l.bearingOuterDiaMm.toFixed(2)}
+BRG_WIDTH = ${l.bearingWidthMm.toFixed(2)}
+D_TUNNEL = ${l.bearingTunnelOdMm.toFixed(2)}
+D_INNER_LINER = ${l.innerLinerIdMm.toFixed(2)}
+D_OUTER_LINER = ${l.outerLinerOdMm.toFixed(2)}
+X_FRONT_BRG = ${l.xFrontBearingMm.toFixed(2)}
+X_REAR_BRG = ${l.xRearBearingMm.toFixed(2)}
+X_TUNNEL_START = ${l.xTunnelStartMm.toFixed(2)}
+L_TUNNEL = ${(l.xTunnelEndMm - l.xTunnelStartMm).toFixed(2)}
+X_SHAFT_START = ${l.xShaftStartMm.toFixed(2)}
+L_SHAFT = ${l.shaftLengthMm.toFixed(2)}
+X_COMB_START = ${l.xCombStartMm.toFixed(2)}
+L_COMB = ${l.combustorLengthMm.toFixed(2)}
+X_NOZZLE_START = ${l.xNozzleStartMm.toFixed(2)}
+L_NOZZLE = ${l.nozzleLengthMm.toFixed(2)}
+X_COMP_STAGES = [${l.compStageXMm.map((x) => x.toFixed(2)).join(', ')}]
+X_TURB_STAGES = [${l.turbStageXMm.map((x) => x.toFixed(2)).join(', ')}]
 CHORD = ${params.bladeChordMm.toFixed(2)}
 THICK = ${params.bladeThicknessMm.toFixed(2)}
 PITCH_DEG = ${params.bladePitchDeg.toFixed(1)}
 TIP_CLEAR = ${params.tipClearanceMm.toFixed(2)}
 
 R_O = D_OUTER / 2.0
-R_I = R_O - T_WALL
+R_I = D_CASING_ID / 2.0
 R_SH = D_SHAFT / 2.0
 R_BRG = D_BRG_OD / 2.0
 R_TUNNEL = D_TUNNEL / 2.0
+R_INNER_LINER = D_INNER_LINER / 2.0
+R_OUTER_LINER = D_OUTER_LINER / 2.0
 R_C_TIP = max(R_SH + 4.0, (D_COMP / 2.0) - TIP_CLEAR)
 R_C_HUB = max(R_SH + 2.0, (D_COMP / 2.0) * HUB_TIP)
 R_T_TIP = max(R_SH + 4.0, (D_TURB / 2.0) - TIP_CLEAR)
@@ -92,24 +113,22 @@ def build_rotor_stage(x_center, r_hub, r_tip, n_blades, chord, thick, pitch_deg)
 
 def build_assembly():
     assy = cq.Assembly(name="CRAFTLAB_MicroJet_Conceptual")
-    assy.add(build_ring(0.0, L_INTAKE, R_C_TIP + TIP_CLEAR, R_O), name="intake_shroud", color=cq.Color("slategray"))
-    assy.add(build_ring(L_INTAKE, L_ENG - L_INTAKE - 35.0, R_I, R_O), name="outer_casing", color=cq.Color("gray"))
+    assy.add(build_ring(0.0, X_INTAKE_END, R_C_TIP + TIP_CLEAR, R_O), name="intake_shroud", color=cq.Color("slategray"))
+    assy.add(build_ring(X_INTAKE_END, X_NOZZLE_START - X_INTAKE_END, R_I, R_O), name="outer_casing", color=cq.Color("gray"))
     assy.add(
-        cq.Workplane("YZ").circle(R_SH).extrude(L_ENG * 0.78).translate((L_INTAKE * 0.5, 0, 0)),
+        cq.Workplane("YZ").circle(R_SH).extrude(L_SHAFT).translate((X_SHAFT_START, 0, 0)),
         name="main_shaft",
         color=cq.Color("silver"),
     )
-    brg_front_x = L_INTAKE + 22.0 + N_COMP_STAGES * (CHORD * 1.35)
-    brg_rear_x = min(L_ENG - 45.0, brg_front_x + L_BRG_SPAN)
     assy.add(
-        build_ring(brg_front_x, max(20.0, brg_rear_x - brg_front_x), R_BRG, R_TUNNEL),
+        build_ring(X_TUNNEL_START, L_TUNNEL, R_BRG, R_TUNNEL),
         name="bearing_tunnel",
         color=cq.Color("darkslategray"),
     )
-    assy.add(build_ring(brg_front_x - 6.0, 12.0, R_SH, R_BRG), name="front_bearing_carrier", color=cq.Color("steelblue"))
-    assy.add(build_ring(brg_rear_x - 6.0, 12.0, R_SH, R_BRG), name="rear_bearing_carrier", color=cq.Color("steelblue"))
+    assy.add(build_ring(X_FRONT_BRG - BRG_WIDTH / 2.0, BRG_WIDTH, R_SH, R_BRG), name="front_bearing_carrier", color=cq.Color("steelblue"))
+    assy.add(build_ring(X_REAR_BRG - BRG_WIDTH / 2.0, BRG_WIDTH, R_SH, R_BRG), name="rear_bearing_carrier", color=cq.Color("steelblue"))
     strut_len = max(4.0, R_I - R_TUNNEL + 1.0)
-    for label, bx in (("front_support_struts", brg_front_x), ("rear_support_struts", brg_rear_x)):
+    for label, bx in (("front_support_struts", X_FRONT_BRG), ("rear_support_struts", X_REAR_BRG)):
         strut = (
             cq.Workplane("XY")
             .rect(8.0, 4.0)
@@ -120,18 +139,13 @@ def build_assembly():
         for i in range(1, 5):
             spider = spider.union(strut.rotate((0, 0, 0), (1, 0, 0), i * 72.0))
         assy.add(spider, name=label, color=cq.Color("slategray"))
-    for s in range(N_COMP_STAGES):
-        xc = L_INTAKE + 14.0 + s * (CHORD * 1.35)
-        assy.add(build_rotor_stage(xc, R_C_HUB, R_C_TIP, N_COMP_BLADES, CHORD, THICK, PITCH_DEG), name=f"comp_stage_{s+1}")
-    comb_x0 = L_INTAKE + 20.0 + N_COMP_STAGES * (CHORD * 1.35)
-    comb_len = max(35.0, L_ENG * 0.36)
-    assy.add(build_ring(comb_x0, comb_len, R_I * 0.46, R_I * 0.86), name="combustor_envelope", color=cq.Color("orange"))
-    for s in range(N_TURB_STAGES):
-        xt = comb_x0 + comb_len + 16.0 + s * (CHORD * 1.3)
-        assy.add(build_rotor_stage(xt, R_T_HUB, R_T_TIP, N_TURB_BLADES, CHORD * 0.85, THICK, -PITCH_DEG), name=f"turb_stage_{s+1}")
-    noz_x0 = L_ENG - 35.0
+    for idx, xc in enumerate(X_COMP_STAGES):
+        assy.add(build_rotor_stage(xc, R_C_HUB, R_C_TIP, N_COMP_BLADES, CHORD, THICK, PITCH_DEG), name=f"comp_stage_{idx+1}")
+    assy.add(build_ring(X_COMB_START, L_COMB, R_INNER_LINER, R_OUTER_LINER), name="combustor_envelope", color=cq.Color("orange"))
+    for idx, xt in enumerate(X_TURB_STAGES):
+        assy.add(build_rotor_stage(xt, R_T_HUB, R_T_TIP, N_TURB_BLADES, CHORD * 0.85, THICK, -PITCH_DEG), name=f"turb_stage_{idx+1}")
     assy.add(
-        cq.Workplane("YZ").circle(R_O * 0.92).workplane(offset=35.0).circle(D_NOZZLE / 2.0).loft(combine=True).translate((noz_x0, 0, 0)),
+        cq.Workplane("YZ").circle(R_O).workplane(offset=L_NOZZLE).circle(D_NOZZLE / 2.0).loft(combine=True).translate((X_NOZZLE_START, 0, 0)),
         name="exhaust_nozzle_solid",
         color=cq.Color("darkgray"),
     )

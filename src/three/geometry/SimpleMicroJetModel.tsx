@@ -5,11 +5,12 @@ import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js';
 import { Edges, Html, Line } from '@react-three/drei';
 import type { EngineSystemFocus, RepoCadOverlay, VisualizationMode } from '@/stores/useAppStore';
 import { useAppStore } from '@/stores/useAppStore';
-import type {
-  EngineCoverMode,
-  EngineFocusIsolation,
-  EngineSectionId,
-  JetEngineDesignParams,
+import {
+  computeEngineAxialLayoutMm,
+  type EngineCoverMode,
+  type EngineFocusIsolation,
+  type EngineSectionId,
+  type JetEngineDesignParams,
 } from '@/modules/jet-engine/parametricEngine';
 import { animationRuntime } from '../animationRuntime';
 
@@ -297,13 +298,13 @@ function RepoCadOverlayMesh({
   xFront,
   xEnd,
   rOuter,
-  lScale,
+  xCombMid,
 }: {
   mode: Exclude<RepoCadOverlay, 'none'>;
   xFront: number;
   xEnd: number;
   rOuter: number;
-  lScale: number;
+  xCombMid: number;
 }) {
   const url = REPO_STL_PATHS[mode];
   const rawGeo = useLoader(STLLoader, url);
@@ -329,7 +330,7 @@ function RepoCadOverlayMesh({
       rot = [0, Math.PI / 2, 0];
       yzMax = Math.max(size.x, size.y, 1);
     }
-    const uniformScale = (2 * rOuter * 0.72) / yzMax;
+    const uniformScale = (2 * rOuter * 0.84) / yzMax;
     return { g, rot, uniformScale };
   }, [mode, rawGeo, rOuter]);
 
@@ -343,7 +344,7 @@ function RepoCadOverlayMesh({
     return (
       <mesh
         geometry={chamberInfo.g}
-        position={[0.08 * lScale, 0, 0]}
+        position={[xCombMid, 0, 0]}
         rotation={chamberInfo.rot}
         scale={[chamberInfo.uniformScale, chamberInfo.uniformScale, chamberInfo.uniformScale]}
         raycast={() => null}
@@ -400,21 +401,31 @@ export function SimpleMicroJetModel({
   const dummy = useMemo(() => new THREE.Object3D(), []);
   const colorObj = useMemo(() => new THREE.Color(), []);
 
-  // Live geometric proportions normalized to baseline (240 mm L, 110 mm outer D, 66 mm comp D, 56 mm nozzle D)
-  const lScale = jetParams.engineLengthMm / 240;
-  const rOuter = (jetParams.outerDiameterMm / 110) * 0.27;
-  const rComp = (jetParams.compressorDiameterMm / 66) * 0.175;
-  const rHub = Math.max(0.032, rComp * jetParams.hubTipRatio);
-  const rNozzle = (jetParams.nozzleExitDiameterMm / 56) * 0.145;
-  const rTurb = Math.max(0.09, (jetParams.turbineDiameterMm / 62) * 0.164);
-  const rTurbHub = rTurb * 0.56;
-  const rShaft = Math.max(0.012, (jetParams.shaftDiameterMm / 12) * 0.028);
-  const tipClearScene = THREE.MathUtils.clamp((jetParams.tipClearanceMm / 66) * 0.175, 0.001, 0.018);
-  const bearingHalfSpan = (jetParams.bearingSpanMm / 260) * 0.48 * lScale;
-  const intakeLen = Math.max(0.08, jetParams.intakeLengthMm / 240);
-  const coverWallR = Math.max(0.004, (jetParams.coverThicknessMm / 2.0) * 0.009);
-  const bladeChordScale = Math.max(0.4, jetParams.bladeChordMm / 14);
-  const bladeThickVal = Math.max(0.0025, (jetParams.bladeThicknessMm / 1.8) * 0.006);
+  // Exact 1:1 millimeter-to-scene scale (1 mm = 0.005 scene units) from single-source-of-truth axial layout
+  const MM_TO_SCENE = 0.005;
+  const layout = useMemo(() => computeEngineAxialLayoutMm(jetParams), [jetParams]);
+  const xScene = (xMm: number) => (xMm - jetParams.engineLengthMm * 0.5) * MM_TO_SCENE;
+  const lScale = jetParams.engineLengthMm / 260;
+
+  const rOuter = jetParams.outerDiameterMm * 0.5 * MM_TO_SCENE;
+  const rCasingIn = layout.casingIdMm * 0.5 * MM_TO_SCENE;
+  const rComp = jetParams.compressorDiameterMm * 0.5 * MM_TO_SCENE;
+  const rShaft = Math.max(0.01, jetParams.shaftDiameterMm * 0.5 * MM_TO_SCENE);
+  const rHub = Math.max(rShaft * 1.15, rComp * jetParams.hubTipRatio);
+  const rTurb = jetParams.turbineDiameterMm * 0.5 * MM_TO_SCENE;
+  const rTurbHub = Math.max(rShaft * 1.15, rTurb * 0.56);
+  const rNozzle = jetParams.nozzleExitDiameterMm * 0.5 * MM_TO_SCENE;
+  const rBrgOuter = layout.bearingOuterDiaMm * 0.5 * MM_TO_SCENE;
+  const rTunnel = layout.bearingTunnelOdMm * 0.5 * MM_TO_SCENE;
+  const rInnerLiner = layout.innerLinerIdMm * 0.5 * MM_TO_SCENE;
+  const rOuterLiner = layout.outerLinerOdMm * 0.5 * MM_TO_SCENE;
+  const brgWidthScene = layout.bearingWidthMm * MM_TO_SCENE;
+
+  const tipClearScene = Math.max(0.0006, jetParams.tipClearanceMm * MM_TO_SCENE);
+  const intakeLenScene = (layout.xIntakeEndMm - layout.xIntakeStartMm) * MM_TO_SCENE;
+  const coverWallR = Math.max(0.003, jetParams.coverThicknessMm * MM_TO_SCENE);
+  const bladeChordScene = Math.max(0.015, jetParams.bladeChordMm * MM_TO_SCENE);
+  const bladeThickVal = Math.max(0.002, jetParams.bladeThicknessMm * MM_TO_SCENE);
   const bladePitchRad = (jetParams.bladePitchDeg * Math.PI) / 180;
 
   const halfCutClipPlane = useMemo(() => new THREE.Plane(new THREE.Vector3(0, 0, -1), 0), []);
@@ -523,18 +534,22 @@ export function SimpleMicroJetModel({
       flowInstRef.current.visible = showFlow;
       if (showFlow) {
         const spd = 0.4 + spool * 1.2 + (windEnabled ? 0.35 : 0);
+        const flowX0 = xScene(0) - 0.12;
+        const flowX1 = xScene(layout.xNozzleEndMm) + 0.2;
+        const compU = layout.xDiffuserMm / layout.engineLengthMm;
+        const nozU = layout.xNozzleStartMm / layout.engineLengthMm;
         for (let i = 0; i < FLOW_COUNT; i++) {
           const s = flowSeeds[i];
           const u = (s.phase + t * spd) % 1;
-          const x = (-0.95 + u * 2.25) * lScale;
-          const r = (u < 0.28 ? rComp * 0.85 : u < 0.72 ? rOuter * 0.82 : rNozzle * 0.9) * s.rFrac;
+          const x = THREE.MathUtils.lerp(flowX0, flowX1, u);
+          const r = (u < compU ? rComp * 0.85 : u < nozU ? rOuterLiner * 0.92 : rNozzle * 0.9) * s.rFrac;
           const ang = s.angle + u * 3.8;
           dummy.position.set(x, Math.sin(ang) * r, Math.cos(ang) * r);
           dummy.scale.set(0.08 + spool * 0.06, 0.009, 0.009);
           dummy.updateMatrix();
           flowInstRef.current.setMatrixAt(i, dummy.matrix);
-          if (u < 0.35) colorObj.set('#0284C7');
-          else if (u < 0.55) colorObj.set('#0EA5E9');
+          if (u < compU) colorObj.set('#0284C7');
+          else if (u < nozU) colorObj.set('#0EA5E9');
           else colorObj.set(spool > 0.05 ? '#F97316' : '#0369A1');
           flowInstRef.current.setColorAt(i, colorObj);
         }
@@ -546,12 +561,12 @@ export function SimpleMicroJetModel({
     if (plumeGroupRef.current) {
       const showPlume = spool > 0.05 && (engineSectionFocus === 'all' || engineSectionFocus === 'sec_f_nozzle');
       plumeGroupRef.current.visible = showPlume;
-      plumeGroupRef.current.position.set((0.76 + 0.64 * k) * lScale, 0, 0);
+      plumeGroupRef.current.position.set(xScene(layout.xNozzleEndMm) + 0.64 * lScale * k, 0, 0);
       if (showPlume && plumeOuterRef.current && plumeInnerRef.current) {
         const fl = 0.94 + 0.06 * Math.sin(t * 55);
         const l1 = (0.28 + 0.8 * spool) * fl;
         const l2 = (0.16 + 0.52 * spool) * fl;
-        const nozRadScale = rNozzle / 0.145;
+        const nozRadScale = rNozzle / 0.14;
         plumeOuterRef.current.scale.set((0.8 + spool * 0.25) * nozRadScale, l1, (0.8 + spool * 0.25) * nozRadScale);
         plumeOuterRef.current.position.x = l1 * 0.5;
         plumeInnerRef.current.scale.set((0.5 + spool * 0.2) * nozRadScale, l2, (0.5 + spool * 0.2) * nozRadScale);
@@ -578,7 +593,9 @@ export function SimpleMicroJetModel({
       if (showFuelSpray) {
         const injCount = Math.max(1, jetParams.fuelInjectorCount);
         const spraySpd = 0.9 + spool * 2.1;
-        const rCoreTip = rOuter * 0.72;
+        const rCombMid = 0.5 * (rInnerLiner + rOuterLiner);
+        const xComb0 = xScene(layout.xCombStartMm);
+        const combSpanScene = layout.combustorLengthMm * MM_TO_SCENE;
         for (let i = 0; i < FUEL_SPRAY_COUNT; i++) {
           if (i < 12) {
             // Slugs pulsing inside custom curved 3D fuel supply tube toward manifold ring
@@ -598,12 +615,12 @@ export function SimpleMicroJetModel({
             const injIdx = j % injCount;
             const baseAng = (injIdx / injCount) * Math.PI * 2;
             const phase = ((j / 52) * 3.7 + t * spraySpd) % 1;
-            const coneSpread = (0.015 + phase * 0.065 * (0.5 + spool)) * (Math.sin(j * 4.1) * 0.85);
+            const coneSpread = (0.01 + phase * 0.045 * (0.5 + spool)) * (Math.sin(j * 4.1) * 0.85);
             const angJitter = baseAng + Math.cos(j * 3.3 + uSpinPhase(t, spool)) * 0.07 * phase;
-            const x = (-0.085 + phase * (0.18 + 0.16 * spool)) * lScale;
-            const r = Math.max(rHub * 0.8, rCoreTip * (1 - phase * 0.34) + coneSpread);
+            const x = xComb0 + phase * combSpanScene * (0.55 + 0.35 * spool);
+            const r = Math.max(rInnerLiner * 1.05, rCombMid + coneSpread);
             dummy.position.set(x, Math.sin(angJitter) * r, Math.cos(angJitter) * r);
-            const dropletSize = (0.0085 + fuelTubeR * 0.35) * (1 - phase * 0.45);
+            const dropletSize = (0.0075 + fuelTubeR * 0.35) * (1 - phase * 0.45);
             dummy.scale.set(dropletSize * (1.8 + spool * 1.2), dropletSize, dropletSize);
             dummy.rotation.set(0, 0, 0);
             dummy.updateMatrix();
@@ -746,7 +763,7 @@ export function SimpleMicroJetModel({
     if (
       opts?.isThermalShell &&
       engineCoverMode !== 'full_cover' &&
-      Math.hypot(e.point.y, e.point.z) < rShaft * 2.2
+      Math.hypot(e.point.y, e.point.z) < rTunnel * 1.15
     ) {
       return;
     }
@@ -766,52 +783,39 @@ export function SimpleMicroJetModel({
   const pElec = evalPart('mj_elec_ecu');
   const pFuel = evalPart('mj_fuel_system');
 
-  // Multi-stage compressor & turbine axial station arrays
-  const compStagePositions = useMemo(() => {
-    const n = Math.max(1, jetParams.compressorStages);
-    if (n === 1) return [-0.39 * lScale];
-    const xStart = -0.48 * lScale;
-    const xEnd = -0.22 * lScale;
-    return Array.from({ length: n }, (_, i) => xStart + ((xEnd - xStart) * i) / (n - 1));
-  }, [jetParams.compressorStages, lScale]);
-
-  const compInterStatorPositions = useMemo(() => {
-    const res: number[] = [];
-    for (let i = 0; i < compStagePositions.length - 1; i++) {
-      res.push((compStagePositions[i] + compStagePositions[i + 1]) * 0.5);
-    }
-    return res;
-  }, [compStagePositions]);
-
-  const turbStagePositions = useMemo(() => {
-    const n = Math.max(1, jetParams.turbineStages);
-    if (n === 1) return [0.42 * lScale];
-    const xStart = 0.34 * lScale;
-    const xEnd = 0.5 * lScale;
-    return Array.from({ length: n }, (_, i) => xStart + ((xEnd - xStart) * i) / (n - 1));
-  }, [jetParams.turbineStages, lScale]);
-
-  const compBladeChord =
-    Math.max(
-      0.018,
-      0.085 /
-        (Math.pow(Math.max(1, jetParams.compressorStages), 0.35) *
-          Math.max(0.75, jetParams.compressorBladeCount / 14))
-    ) * lScale;
-  const turbBladeChord =
-    Math.max(0.016, 0.048 / Math.max(0.85, jetParams.turbineBladeCount / 22)) * lScale;
-  const fuelTubeR = Math.max(0.007, (jetParams.fuelLineDiameterMm / 4) * 0.011);
-
-  const fuelTubeCurve = useMemo(
-    () =>
-      new THREE.CatmullRomCurve3([
-        new THREE.Vector3(-0.42 * lScale, -rOuter * 1.12, -0.24),
-        new THREE.Vector3(-0.24 * lScale, -rOuter * 1.08, -0.14),
-        new THREE.Vector3(-0.16 * lScale, -rOuter * 0.96, -0.07),
-        new THREE.Vector3(-0.11 * lScale, -rOuter * 0.84, 0),
-      ]),
-    [lScale, rOuter]
+  // Multi-stage compressor & turbine axial station arrays from single-source-of-truth layout
+  const compStagePositions = useMemo(
+    () => layout.compStageXMm.map((xm) => (xm - jetParams.engineLengthMm * 0.5) * MM_TO_SCENE),
+    [layout.compStageXMm, jetParams.engineLengthMm]
   );
+
+  const compInterStatorPositions = useMemo(
+    () => layout.compInterStatorXMm.map((xm) => (xm - jetParams.engineLengthMm * 0.5) * MM_TO_SCENE),
+    [layout.compInterStatorXMm, jetParams.engineLengthMm]
+  );
+
+  const turbStagePositions = useMemo(
+    () => layout.turbStageXMm.map((xm) => (xm - jetParams.engineLengthMm * 0.5) * MM_TO_SCENE),
+    [layout.turbStageXMm, jetParams.engineLengthMm]
+  );
+
+  const compBladeChord = Math.max(
+    0.015,
+    bladeChordScene / Math.pow(Math.max(1, jetParams.compressorStages), 0.25)
+  );
+  const turbBladeChord = Math.max(0.014, bladeChordScene * 0.85);
+  const fuelTubeR = Math.max(0.004, jetParams.fuelLineDiameterMm * 0.5 * MM_TO_SCENE);
+
+  const fuelTubeCurve = useMemo(() => {
+    const xMan = (layout.xFuelManifoldMm - jetParams.engineLengthMm * 0.5) * MM_TO_SCENE;
+    const rRing = Math.min(rCasingIn * 0.95, rOuterLiner * 1.03);
+    return new THREE.CatmullRomCurve3([
+      new THREE.Vector3(xMan - 0.16, -rOuter * 1.14, -0.22),
+      new THREE.Vector3(xMan - 0.07, -rOuter * 1.08, -0.13),
+      new THREE.Vector3(xMan - 0.03, -rOuter * 0.96, -0.06),
+      new THREE.Vector3(xMan, -rRing, 0),
+    ]);
+  }, [layout.xFuelManifoldMm, jetParams.engineLengthMm, rOuter, rCasingIn, rOuterLiner]);
 
   const fuelTubeGeometry = useMemo(
     () => new THREE.TubeGeometry(fuelTubeCurve, 24, fuelTubeR, 10, false),
@@ -822,15 +826,15 @@ export function SimpleMicroJetModel({
     () =>
       createCurvedAirfoilBladeGeometry({
         rHub: rHub * 0.94,
-        rTip: Math.max(rHub + 0.012, rComp - tipClearScene),
-        chord: compBladeChord * bladeChordScale,
+        rTip: Math.max(rHub + 0.01, rComp - tipClearScene),
+        chord: compBladeChord,
         thickness: bladeThickVal,
         camber: 0.14,
         hubStaggerRad: bladePitchRad * 0.62,
         tipStaggerRad: bladePitchRad * 1.15,
         sweepTipRatio: 0.14,
       }),
-    [rHub, rComp, tipClearScene, compBladeChord, bladeChordScale, bladeThickVal, bladePitchRad]
+    [rHub, rComp, tipClearScene, compBladeChord, bladeThickVal, bladePitchRad]
   );
 
   const interStatorVaneGeo = useMemo(
@@ -838,29 +842,29 @@ export function SimpleMicroJetModel({
       createCurvedAirfoilBladeGeometry({
         rHub: rHub * 0.98,
         rTip: rComp * 1.02,
-        chord: 0.026 * lScale * bladeChordScale,
+        chord: Math.max(0.012, bladeChordScene * 0.55),
         thickness: bladeThickVal * 0.85,
         camber: -0.15,
         hubStaggerRad: -0.34,
         tipStaggerRad: -0.44,
         sweepTipRatio: -0.05,
       }),
-    [rHub, rComp, lScale, bladeChordScale, bladeThickVal]
+    [rHub, rComp, bladeChordScene, bladeThickVal]
   );
 
   const diffuserVaneGeo = useMemo(
     () =>
       createCurvedAirfoilBladeGeometry({
         rHub: Math.max(rHub, rComp * 0.62),
-        rTip: rComp * 1.08,
-        chord: 0.044 * lScale * bladeChordScale,
+        rTip: Math.min(rCasingIn * 0.96, rComp * 1.08),
+        chord: Math.max(0.018, bladeChordScene * 0.85),
         thickness: bladeThickVal * 1.05,
         camber: -0.18,
         hubStaggerRad: -0.42,
         tipStaggerRad: -0.52,
         sweepTipRatio: -0.06,
       }),
-    [rHub, rComp, lScale, bladeChordScale, bladeThickVal]
+    [rHub, rComp, rCasingIn, bladeChordScene, bladeThickVal]
   );
 
   const ngvVaneGeo = useMemo(
@@ -868,29 +872,29 @@ export function SimpleMicroJetModel({
       createCurvedAirfoilBladeGeometry({
         rHub: rTurbHub * 0.96,
         rTip: rTurb * 1.0,
-        chord: 0.034 * lScale * bladeChordScale,
+        chord: Math.max(0.016, bladeChordScene * 0.72),
         thickness: bladeThickVal * 0.92,
         camber: -0.22,
         hubStaggerRad: -0.52,
         tipStaggerRad: -0.62,
         sweepTipRatio: -0.04,
       }),
-    [rTurbHub, rTurb, lScale, bladeChordScale, bladeThickVal]
+    [rTurbHub, rTurb, bladeChordScene, bladeThickVal]
   );
 
   const turbBladeGeo = useMemo(
     () =>
       createCurvedAirfoilBladeGeometry({
         rHub: rTurbHub * 0.94,
-        rTip: Math.max(rTurbHub + 0.012, rTurb - tipClearScene),
-        chord: turbBladeChord * bladeChordScale,
+        rTip: Math.max(rTurbHub + 0.01, rTurb - tipClearScene),
+        chord: turbBladeChord,
         thickness: bladeThickVal,
         camber: 0.24,
         hubStaggerRad: bladePitchRad * 0.7,
         tipStaggerRad: bladePitchRad * 1.08,
         sweepTipRatio: 0.08,
       }),
-    [rTurbHub, rTurb, tipClearScene, turbBladeChord, bladeChordScale, bladeThickVal, bladePitchRad]
+    [rTurbHub, rTurb, tipClearScene, turbBladeChord, bladeThickVal, bladePitchRad]
   );
 
   return (
@@ -903,11 +907,11 @@ export function SimpleMicroJetModel({
         }}
       >
         <mesh
-          position={[(-0.5 - intakeLen * 0.5) * lScale, 0, 0]}
+          position={[xScene(0.5 * layout.xIntakeEndMm), 0, 0]}
           rotation={[0, 0, Math.PI / 2]}
           onClick={(e) => handlePartClick('mj_intake_bell', e, { isCover: true })}
         >
-          <cylinderGeometry args={[rComp * 1.18, rOuter, intakeLen * lScale, 32, 1, true]} />
+          <cylinderGeometry args={[Math.min(rOuter * 0.96, rComp * 1.12), rOuter, intakeLenScene, 32, 1, true]} />
           <meshStandardMaterial
             color={pIntake.isSelected ? '#00D9FF' : '#475569'}
             metalness={0.65}
@@ -920,7 +924,7 @@ export function SimpleMicroJetModel({
           />
           {pIntake.isSelected && <Edges color="#0284C7" />}
         </mesh>
-        {renderLabel('mj_intake_bell', [-0.6 * lScale, rOuter + 0.08, 0])}
+        {renderLabel('mj_intake_bell', [xScene(0.5 * layout.xIntakeEndMm), rOuter + 0.08, 0])}
       </group>
 
       {/* 2. Outer Cover / Casing Shell (hidden in Tanpa Cover mode) */}
@@ -931,11 +935,13 @@ export function SimpleMicroJetModel({
         }}
       >
         <mesh
-          position={[0.02 * lScale, 0, 0]}
+          position={[xScene(0.5 * (layout.xIntakeEndMm + layout.xNozzleStartMm)), 0, 0]}
           rotation={[0, 0, Math.PI / 2]}
           onClick={(e) => handlePartClick('mj_outer_casing', e, { isCover: true })}
         >
-          <cylinderGeometry args={[rOuter, rOuter, 1.04 * lScale, 36, 1, true]} />
+          <cylinderGeometry
+            args={[rOuter, rOuter, (layout.xNozzleStartMm - layout.xIntakeEndMm) * MM_TO_SCENE, 36, 1, true]}
+          />
           <meshStandardMaterial
             color={pCasing.isSelected ? '#00D9FF' : '#64748B'}
             metalness={0.7}
@@ -949,7 +955,7 @@ export function SimpleMicroJetModel({
           {pCasing.isSelected && <Edges color="#0284C7" />}
         </mesh>
         {/* Front & Rear Cover Wall Thickness Structural Flanges */}
-        {[-0.5 * lScale, 0.54 * lScale].map((fx) => (
+        {[xScene(layout.xIntakeEndMm), xScene(layout.xNozzleStartMm)].map((fx) => (
           <mesh key={fx} position={[fx, 0, 0]} rotation={[0, Math.PI / 2, 0]}>
             <torusGeometry args={[rOuter, coverWallR, 10, 36]} />
             <meshStandardMaterial
@@ -962,7 +968,7 @@ export function SimpleMicroJetModel({
             />
           </mesh>
         ))}
-        {renderLabel('mj_outer_casing', [0.02 * lScale, rOuter + 0.09, 0])}
+        {renderLabel('mj_outer_casing', [xScene(0.5 * layout.engineLengthMm), rOuter + 0.09, 0])}
       </group>
 
       {/* 3. Bagian B: Parametric Multi-Stage Compressor Rotor(s) with Live Blade Count & Hub-Tip Ratio */}
@@ -1063,7 +1069,7 @@ export function SimpleMicroJetModel({
             );
           })}
         </group>
-        {renderLabel('mj_impeller', [-0.36 * lScale, rComp + 0.09, 0])}
+        {renderLabel('mj_impeller', [xScene(0.5 * (layout.xCompStartMm + layout.xCompEndMm)), rComp + 0.09, 0])}
       </group>
 
       {/* 4. Bagian B: Inter-Stage Stators & Parametric Diffuser Stator Vanes */}
@@ -1118,16 +1124,16 @@ export function SimpleMicroJetModel({
           ))}
 
           {/* Main Rear Diffuser Ring */}
-          <group position={[(compStagePositions[compStagePositions.length - 1] ?? -0.24 * lScale) + 0.075 * lScale, 0, 0]}>
+          <group position={[xScene(layout.xDiffuserMm), 0, 0]}>
             <mesh
               rotation={[0, 0, Math.PI / 2]}
               raycast={pDiffuser.visible && pDiffuser.opacity >= 0.25 ? undefined : () => null}
             >
-              <cylinderGeometry args={[rComp * 1.1, rComp * 1.1, 0.045 * lScale, 24]} />
+              <cylinderGeometry args={[rComp * 1.1, rComp * 1.1, 0.036, 24]} />
               <meshBasicMaterial transparent opacity={0} depthWrite={false} />
             </mesh>
             <mesh rotation={[0, Math.PI / 2, 0]}>
-              <torusGeometry args={[rComp * 1.09, 0.015, 12, 36]} />
+              <torusGeometry args={[Math.min(rCasingIn * 0.96, rComp * 1.09), 0.013, 12, 36]} />
               <meshStandardMaterial
                 color={pDiffuser.isSelected ? '#00D9FF' : '#475569'}
                 metalness={0.72}
@@ -1157,7 +1163,7 @@ export function SimpleMicroJetModel({
             })}
           </group>
         </group>
-        {renderLabel('mj_diffuser', [-0.22 * lScale, rComp + 0.14, 0])}
+        {renderLabel('mj_diffuser', [xScene(layout.xDiffuserMm), rComp + 0.14, 0])}
       </group>
 
       {/* 5. Bagian E: Main Rotor Shaft, Hybrid Ceramic Bearings, Tunnel & Body-Support Struts */}
@@ -1168,25 +1174,18 @@ export function SimpleMicroJetModel({
         }}
       >
         {(() => {
-          const bearingOuterDiaMm =
-            jetParams.shaftDiameterMm <= 8
-              ? 22
-              : jetParams.shaftDiameterMm <= 10
-                ? 26
-                : jetParams.shaftDiameterMm <= 12
-                  ? 28
-                  : jetParams.shaftDiameterMm <= 15
-                    ? 32
-                    : 42;
-          const rBrgOuter = Math.max(rShaft * 1.65, (bearingOuterDiaMm / 110) * 0.27);
           const rInnerRace = rShaft * 1.24;
           const rPitch = 0.5 * (rInnerRace + rBrgOuter);
-          const ballR = Math.max(0.0045, (rBrgOuter - rInnerRace) * 0.34);
-          const rTunnel = Math.min(rOuter * 0.52, rBrgOuter + 0.015);
-          const rBodyMount = rOuter * 0.96;
-          const strutLen = Math.max(0.02, rBodyMount - rTunnel);
+          const ballR = Math.max(0.004, (rBrgOuter - rInnerRace) * 0.34);
+          const rBodyMount = rCasingIn;
+          const strutLen = Math.max(0.015, rBodyMount - rTunnel);
           const strutMidR = rTunnel + strutLen * 0.5;
-          const tunnelLen = Math.max(0.12, bearingHalfSpan * 2 + 0.055 * lScale);
+          const xFrontBrg = xScene(layout.xFrontBearingMm);
+          const xRearBrg = xScene(layout.xRearBearingMm);
+          const tunnelLen = (layout.xTunnelEndMm - layout.xTunnelStartMm) * MM_TO_SCENE;
+          const xTunnelMid = xScene(0.5 * (layout.xTunnelStartMm + layout.xTunnelEndMm));
+          const shaftLenScene = layout.shaftLengthMm * MM_TO_SCENE;
+          const xShaftMid = xScene(0.5 * (layout.xShaftStartMm + layout.xShaftEndMm));
 
           return (
             <>
@@ -1197,8 +1196,8 @@ export function SimpleMicroJetModel({
                 }}
                 onClick={(e) => handlePartClick('mj_shaft_bearings', e)}
               >
-                <mesh position={[-0.02 * lScale, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
-                  <cylinderGeometry args={[rShaft, rShaft, 0.94 * lScale, 20]} />
+                <mesh position={[xShaftMid, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
+                  <cylinderGeometry args={[rShaft, rShaft, shaftLenScene, 20]} />
                   <meshStandardMaterial
                     color={pShaft.isSelected ? '#00D9FF' : '#94A3B8'}
                     metalness={0.9}
@@ -1209,17 +1208,17 @@ export function SimpleMicroJetModel({
                   />
                 </mesh>
                 {/* Front & Rear Shaft Lock Nuts */}
-                {[-0.47 * lScale, 0.49 * lScale].map((nx) => (
+                {[xScene(layout.xShaftStartMm + 3), xScene(layout.xShaftEndMm - 3)].map((nx) => (
                   <mesh key={nx} position={[nx, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
-                    <cylinderGeometry args={[rShaft * 1.35, rShaft * 1.35, 0.032 * lScale, 6]} />
+                    <cylinderGeometry args={[rShaft * 1.35, rShaft * 1.35, 0.025, 6]} />
                     <meshStandardMaterial color="#CBD5E1" metalness={0.88} roughness={0.22} />
                   </mesh>
                 ))}
                 {/* Inner Bearing Races + 8 Ceramic Si3N4 Balls per Bearing */}
-                {[-bearingHalfSpan, bearingHalfSpan].map((bx) => (
+                {[xFrontBrg, xRearBrg].map((bx) => (
                   <group key={bx} position={[bx, 0, 0]}>
                     <mesh rotation={[0, 0, Math.PI / 2]}>
-                      <cylinderGeometry args={[rInnerRace, rInnerRace, 0.038 * lScale, 20]} />
+                      <cylinderGeometry args={[rInnerRace, rInnerRace, brgWidthScene, 20]} />
                       <meshStandardMaterial color="#CBD5E1" metalness={0.88} roughness={0.2} />
                     </mesh>
                     {Array.from({ length: 8 }, (_, bi) => {
@@ -1241,7 +1240,7 @@ export function SimpleMicroJetModel({
               {/* Stationary Bearing Tunnel, Carriers, Preload Spring & 5-Strut Body Mounts */}
               <group onClick={(e) => handlePartClick('mj_shaft_bearings', e)}>
                 {/* Central Bearing Tunnel (TU-01) */}
-                <mesh position={[0, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
+                <mesh position={[xTunnelMid, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
                   <cylinderGeometry args={[rTunnel, rTunnel, tunnelLen, 28, 1, true]} />
                   <meshStandardMaterial
                     color={pShaft.isSelected ? '#00D9FF' : '#475569'}
@@ -1255,17 +1254,17 @@ export function SimpleMicroJetModel({
                 </mesh>
 
                 {/* Rear Preload Wave-Spring Collar */}
-                <mesh position={[bearingHalfSpan - 0.032 * lScale, 0, 0]} rotation={[0, Math.PI / 2, 0]}>
-                  <torusGeometry args={[rBrgOuter * 0.96, 0.005, 8, 24]} />
+                <mesh position={[xScene(layout.xRearBearingMm - layout.bearingWidthMm * 0.85), 0, 0]} rotation={[0, Math.PI / 2, 0]}>
+                  <torusGeometry args={[rBrgOuter * 0.96, 0.004, 8, 24]} />
                   <meshStandardMaterial color="#D97706" metalness={0.8} roughness={0.25} />
                 </mesh>
 
                 {/* Front & Rear Bearing Outer Carriers + Outer Body-Support Rings + 5 Radial Struts */}
-                {[-bearingHalfSpan, bearingHalfSpan].map((bx) => (
+                {[xFrontBrg, xRearBrg].map((bx) => (
                   <group key={bx} position={[bx, 0, 0]}>
                     {/* Bearing Carrier Housing Ring */}
                     <mesh rotation={[0, 0, Math.PI / 2]}>
-                      <cylinderGeometry args={[rTunnel * 1.06, rTunnel * 1.06, 0.052 * lScale, 24]} />
+                      <cylinderGeometry args={[rTunnel * 1.05, rTunnel * 1.05, brgWidthScene * 1.35, 24]} />
                       <meshStandardMaterial
                         color={pShaft.isSelected ? '#00D9FF' : '#334155'}
                         metalness={0.78}
@@ -1277,7 +1276,7 @@ export function SimpleMicroJetModel({
                     </mesh>
                     {/* Stationary Outer Body Mounting Ring */}
                     <mesh rotation={[0, Math.PI / 2, 0]}>
-                      <torusGeometry args={[rBodyMount, 0.011, 10, 32]} />
+                      <torusGeometry args={[rBodyMount, 0.009, 10, 32]} />
                       <meshStandardMaterial
                         color={pShaft.isSelected ? '#00D9FF' : '#475569'}
                         metalness={0.74}
@@ -1288,11 +1287,11 @@ export function SimpleMicroJetModel({
                     </mesh>
                     {/* 5 Radial Support Struts Anchoring Bearing Tunnel to Outer Engine Body */}
                     {Array.from({ length: 5 }, (_, si) => {
-                      const sang = (si / 5) * Math.PI * 2 + (bx > 0 ? 0.31 : 0);
+                      const sang = (si / 5) * Math.PI * 2 + (bx > xTunnelMid ? 0.31 : 0);
                       return (
                         <group key={si} rotation={[-sang, 0, 0]}>
                           <mesh position={[0, strutMidR, 0]}>
-                            <cylinderGeometry args={[0.011, 0.013, strutLen, 8]} />
+                            <cylinderGeometry args={[0.009, 0.011, strutLen, 8]} />
                             <meshStandardMaterial
                               color={pShaft.isSelected ? '#00D9FF' : '#64748B'}
                               metalness={0.78}
@@ -1310,10 +1309,10 @@ export function SimpleMicroJetModel({
             </>
           );
         })()}
-        {renderLabel('mj_shaft_bearings', [-0.02 * lScale, -0.14, 0])}
+        {renderLabel('mj_shaft_bearings', [xScene(0.5 * (layout.xFrontBearingMm + layout.xRearBearingMm)), -rTunnel - 0.06, 0])}
       </group>
 
-      {/* 6. Bagian C: Conceptual Thermal Core Envelope */}
+      {/* 6. Bagian C: Conceptual Thermal Core Envelope (Outer + Inner Liner per CORE/assembly.py) */}
       <group
         visible={pThermal.visible}
         ref={(el) => {
@@ -1321,11 +1320,11 @@ export function SimpleMicroJetModel({
         }}
       >
         <mesh
-          position={[0.06 * lScale, 0, 0]}
+          position={[xScene(0.5 * (layout.xCombStartMm + layout.xCombEndMm)), 0, 0]}
           rotation={[0, 0, Math.PI / 2]}
           onClick={(e) => handlePartClick('mj_thermal_zone', e, { isThermalShell: true })}
         >
-          <cylinderGeometry args={[rOuter * 0.78, rOuter * 0.78, 0.46 * lScale, 28, 1, true]} />
+          <cylinderGeometry args={[rOuterLiner, rOuterLiner, layout.combustorLengthMm * MM_TO_SCENE, 28, 1, true]} />
           <meshStandardMaterial
             ref={thermalMatRef}
             color={pThermal.isSelected ? '#00D9FF' : '#B45309'}
@@ -1334,11 +1333,27 @@ export function SimpleMicroJetModel({
             side={THREE.DoubleSide}
             wireframe={pThermal.wireframe}
             transparent
-            opacity={Math.min(0.68, pThermal.opacity)}
+            opacity={Math.min(0.62, pThermal.opacity)}
           />
           <Edges color="#78350F" />
         </mesh>
-        {renderLabel('mj_thermal_zone', [0.06 * lScale, rOuter * 0.85, 0])}
+        <mesh
+          position={[xScene(0.5 * (layout.xCombStartMm + layout.xCombEndMm)), 0, 0]}
+          rotation={[0, 0, Math.PI / 2]}
+          onClick={(e) => handlePartClick('mj_thermal_zone', e, { isThermalShell: true })}
+        >
+          <cylinderGeometry args={[rInnerLiner, rInnerLiner, layout.combustorLengthMm * MM_TO_SCENE, 24, 1, true]} />
+          <meshStandardMaterial
+            color={pThermal.isSelected ? '#00D9FF' : '#92400E'}
+            metalness={0.55}
+            roughness={0.42}
+            side={THREE.DoubleSide}
+            wireframe={pThermal.wireframe}
+            transparent
+            opacity={Math.min(0.55, pThermal.opacity)}
+          />
+        </mesh>
+        {renderLabel('mj_thermal_zone', [xScene(0.5 * (layout.xCombStartMm + layout.xCombEndMm)), rOuterLiner + 0.05, 0])}
       </group>
 
       {/* 7. Bagian D: Multi-Stage Parametric Turbine Nozzle Guide Vanes (NGV Rings) */}
@@ -1352,7 +1367,7 @@ export function SimpleMicroJetModel({
           onClick={(e) => handlePartClick('mj_ngv_ring', e)}
         >
           {turbStagePositions.map((turbX, sIdx) => (
-            <group key={sIdx} position={[turbX - 0.045 * lScale, 0, 0]}>
+            <group key={sIdx} position={[sIdx === 0 ? xScene(layout.xNgvMm) : turbX - 0.036, 0, 0]}>
               <mesh
                 rotation={[0, 0, Math.PI / 2]}
                 raycast={pNgv.visible && pNgv.opacity >= 0.25 ? undefined : () => null}
@@ -1391,7 +1406,7 @@ export function SimpleMicroJetModel({
             </group>
           ))}
         </group>
-        {renderLabel('mj_ngv_ring', [0.31 * lScale, rTurb + 0.14, 0])}
+        {renderLabel('mj_ngv_ring', [xScene(layout.xNgvMm), rTurb + 0.14, 0])}
       </group>
 
       {/* 8. Bagian D: Parametric Multi-Stage Axial Turbine Rotor Stage(s) with Live Blade Count */}
@@ -1460,7 +1475,7 @@ export function SimpleMicroJetModel({
             </group>
           ))}
         </group>
-        {renderLabel('mj_turbine_wheel', [0.43 * lScale, rTurb + 0.08, 0])}
+        {renderLabel('mj_turbine_wheel', [xScene(0.5 * (layout.xTurbStartMm + layout.xTurbEndMm)), rTurb + 0.08, 0])}
       </group>
 
       {/* 9. Bagian F: Convergent Exhaust Nozzle & Tailcone */}
@@ -1473,8 +1488,11 @@ export function SimpleMicroJetModel({
         <group
           onClick={(e) => handlePartClick('mj_exhaust_cone', e)}
         >
-          <mesh position={[0.64 * lScale, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
-            <cylinderGeometry args={[rNozzle, rOuter * 0.92, 0.26 * lScale, 32, 1, true]} />
+          <mesh
+            position={[xScene(0.5 * (layout.xNozzleStartMm + layout.xNozzleEndMm)), 0, 0]}
+            rotation={[0, 0, Math.PI / 2]}
+          >
+            <cylinderGeometry args={[rNozzle, rOuter, layout.nozzleLengthMm * MM_TO_SCENE, 32, 1, true]} />
             <meshStandardMaterial
               color={pNozzle.isSelected ? '#00D9FF' : '#52525B'}
               metalness={0.78}
@@ -1485,12 +1503,15 @@ export function SimpleMicroJetModel({
               opacity={pNozzle.opacity}
             />
           </mesh>
-          <mesh position={[0.62 * lScale, 0, 0]} rotation={[0, 0, -Math.PI / 2]}>
-            <coneGeometry args={[rTurbHub * 0.9, 0.32 * lScale, 24]} />
+          <mesh
+            position={[xScene(layout.xTurbEndMm + 4 + layout.nozzleLengthMm * 0.52), 0, 0]}
+            rotation={[0, 0, -Math.PI / 2]}
+          >
+            <coneGeometry args={[rTurbHub * 0.9, (layout.nozzleLengthMm + 12) * MM_TO_SCENE, 24]} />
             <meshStandardMaterial color="#3F3F46" metalness={0.8} roughness={0.35} />
           </mesh>
         </group>
-        {renderLabel('mj_exhaust_cone', [0.64 * lScale, rOuter + 0.06, 0])}
+        {renderLabel('mj_exhaust_cone', [xScene(0.5 * (layout.xNozzleStartMm + layout.xNozzleEndMm)), rOuter + 0.06, 0])}
       </group>
 
       {/* 10. Bagian G: Compact Electrical Module & Sensor Harness (Shown in Fuel + ECU Mode) */}
@@ -1540,8 +1561,8 @@ export function SimpleMicroJetModel({
         onClick={(e) => handlePartClick('mj_fuel_system', e)}
       >
         {/* Annular Fuel Manifold Ring */}
-        <mesh position={[-0.11 * lScale, 0, 0]} rotation={[0, Math.PI / 2, 0]}>
-          <torusGeometry args={[rOuter * 0.84, fuelTubeR, 12, 36]} />
+        <mesh position={[xScene(layout.xFuelManifoldMm), 0, 0]} rotation={[0, Math.PI / 2, 0]}>
+          <torusGeometry args={[Math.min(rCasingIn * 0.95, rOuterLiner * 1.03), fuelTubeR, 12, 36]} />
           <meshStandardMaterial
             color={pFuel.isSelected ? '#00D9FF' : '#EA580C'}
             metalness={0.65}
@@ -1554,14 +1575,14 @@ export function SimpleMicroJetModel({
         {/* Customizable Radial Fuel Injector Ports & Brass/Copper Nozzles */}
         {Array.from({ length: jetParams.fuelInjectorCount }, (_, idx) => {
           const ang = (idx / jetParams.fuelInjectorCount) * Math.PI * 2;
-          const rRing = rOuter * 0.84;
-          const rCore = rOuter * 0.72;
+          const rRing = Math.min(rCasingIn * 0.95, rOuterLiner * 1.03);
+          const rCore = 0.5 * (rInnerLiner + rOuterLiner);
           const midR = (rRing + rCore) * 0.5;
-          const radialLen = Math.max(0.018, rRing - rCore);
+          const radialLen = Math.max(0.015, rRing - rCore);
           return (
-            <group key={idx} position={[-0.11 * lScale, 0, 0]}>
+            <group key={idx} position={[xScene(layout.xFuelManifoldMm), 0, 0]}>
               <mesh
-                position={[0.015 * lScale, Math.sin(ang) * midR, Math.cos(ang) * midR]}
+                position={[0.012, Math.sin(ang) * midR, Math.cos(ang) * midR]}
                 rotation={[ang, 0, 0]}
               >
                 <cylinderGeometry args={[fuelTubeR * 0.65, fuelTubeR * 0.55, radialLen, 8]} />
@@ -1573,7 +1594,7 @@ export function SimpleMicroJetModel({
                   opacity={pFuel.opacity}
                 />
               </mesh>
-              <mesh position={[0.025 * lScale, Math.sin(ang) * rCore, Math.cos(ang) * rCore]}>
+              <mesh position={[0.022, Math.sin(ang) * rCore, Math.cos(ang) * rCore]}>
                 <sphereGeometry args={[fuelTubeR * 0.85, 8, 8]} />
                 <meshStandardMaterial
                   color="#D97706"
@@ -1590,10 +1611,10 @@ export function SimpleMicroJetModel({
                 }}
                 visible={false}
                 raycast={() => null}
-                position={[0.075 * lScale, Math.sin(ang) * (rCore * 0.9), Math.cos(ang) * (rCore * 0.9)]}
+                position={[0.06, Math.sin(ang) * rCore, Math.cos(ang) * rCore]}
                 rotation={[0, 0, -Math.PI / 2]}
               >
-                <coneGeometry args={[0.02 + fuelTubeR * 0.75, 0.11 * lScale, 10, 1, true]} />
+                <coneGeometry args={[0.018 + fuelTubeR * 0.75, 0.085, 10, 1, true]} />
                 <meshBasicMaterial
                   color="#FF9B45"
                   transparent
@@ -1618,8 +1639,8 @@ export function SimpleMicroJetModel({
         </mesh>
 
         {/* Compact Side Fuel Metering Valve Block */}
-        <mesh position={[-0.24 * lScale, -rOuter * 1.08, -0.14]}>
-          <boxGeometry args={[0.11, 0.055, 0.075]} />
+        <mesh position={[xScene(layout.xFuelManifoldMm - 14), -rOuter * 1.08, -0.13]}>
+          <boxGeometry args={[0.1, 0.05, 0.07]} />
           <meshStandardMaterial
             color={pFuel.isSelected ? '#00D9FF' : '#C2410C'}
             metalness={0.55}
@@ -1640,16 +1661,16 @@ export function SimpleMicroJetModel({
           <sphereGeometry args={[1, 8, 8]} />
           <meshBasicMaterial color="#FFFFFF" transparent opacity={0.9} />
         </instancedMesh>
-        {renderLabel('mj_fuel_system', [-0.16 * lScale, -rOuter * 1.24, -0.14])}
+        {renderLabel('mj_fuel_system', [xScene(layout.xFuelManifoldMm - 10), -rOuter * 1.24, -0.14])}
       </group>
 
       {/* Dual Combustor Igniter Plugs & Start-Up Electrical Ignition Spark Effect */}
       <group visible={engineSectionFocus === 'all' || engineSectionFocus === 'sec_c_combustor' || engineSectionFocus === 'sec_g_accessories'}>
         {[0.85, -2.2].map((ignAng, idx) => {
-          const plugR = rOuter * 0.76;
-          const sparkR = rOuter * 0.64;
+          const plugR = rOuterLiner * 0.98;
+          const sparkR = 0.5 * (rInnerLiner + rOuterLiner);
           return (
-            <group key={ignAng} position={[-0.06 * lScale, 0, 0]}>
+            <group key={ignAng} position={[xScene(layout.xCombStartMm + 12), 0, 0]}>
               <mesh
                 position={[0, Math.sin(ignAng) * plugR, Math.cos(ignAng) * plugR]}
                 rotation={[-ignAng, 0, 0]}
@@ -1715,10 +1736,10 @@ export function SimpleMicroJetModel({
         <Suspense fallback={null}>
           <RepoCadOverlayMesh
             mode={repoCadOverlay}
-            xFront={(-0.5 - intakeLen) * lScale}
-            xEnd={0.77 * lScale}
+            xFront={xScene(0)}
+            xEnd={xScene(jetParams.engineLengthMm)}
             rOuter={rOuter}
-            lScale={lScale}
+            xCombMid={xScene(0.5 * (layout.xCombStartMm + layout.xCombEndMm))}
           />
         </Suspense>
       )}

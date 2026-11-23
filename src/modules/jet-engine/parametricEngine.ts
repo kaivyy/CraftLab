@@ -211,10 +211,51 @@ export interface JetEngineCycleSummary {
   bearingOuterDiaMm: number;
   bearingTunnelOdMm: number;
   tunnelRadialClearanceMm: number;
+  outerAnnulusGapMm: number;
+  axialBearingMarginMm: number;
   bearingFrictionPowerW: number;
   discWindagePowerW: number;
   mechanicalEfficiencyPct: number;
+  layout: EngineAxialLayoutMm;
   stations: BraytonStationState[];
+}
+
+export interface EngineAxialLayoutMm {
+  engineLengthMm: number;
+  xIntakeStartMm: number;
+  xIntakeEndMm: number;
+  compStageXMm: number[];
+  compInterStatorXMm: number[];
+  xCompStartMm: number;
+  xCompEndMm: number;
+  xDiffuserMm: number;
+  xCombStartMm: number;
+  xCombEndMm: number;
+  combustorLengthMm: number;
+  xNgvMm: number;
+  turbStageXMm: number[];
+  xTurbStartMm: number;
+  xTurbEndMm: number;
+  xNozzleStartMm: number;
+  xNozzleEndMm: number;
+  nozzleLengthMm: number;
+  xFrontBearingMm: number;
+  xRearBearingMm: number;
+  bearingWidthMm: number;
+  bearingOuterDiaMm: number;
+  bearingTunnelOdMm: number;
+  xTunnelStartMm: number;
+  xTunnelEndMm: number;
+  xShaftStartMm: number;
+  xShaftEndMm: number;
+  shaftLengthMm: number;
+  casingIdMm: number;
+  outerLinerOdMm: number;
+  innerLinerIdMm: number;
+  tunnelRadialClearanceMm: number;
+  outerAnnulusGapMm: number;
+  axialBearingMarginMm: number;
+  xFuelManifoldMm: number;
 }
 
 export interface BraytonStationState {
@@ -312,13 +353,138 @@ function lookupIso2768FineMm(nominalMm: number): number {
   return 0.3;
 }
 
-function lookupIsoBearingOuterDiaMm(boreMm: number): number {
+export function lookupIsoBearingOuterDiaMm(boreMm: number): number {
   if (boreMm <= 8) return 22; // ISO 608
   if (boreMm <= 10) return 26; // ISO 7000
   if (boreMm <= 12) return 28; // ISO 7001
   if (boreMm <= 15) return 32; // ISO 7002
   if (boreMm <= 20) return 42; // ISO 7004
   return Math.round(boreMm * 2.05);
+}
+
+export function lookupIsoBearingWidthMm(boreMm: number): number {
+  if (boreMm <= 8) return 7;
+  if (boreMm <= 10) return 8;
+  if (boreMm <= 12) return 8;
+  if (boreMm <= 15) return 9;
+  if (boreMm <= 20) return 12;
+  return Math.round(boreMm * 0.6);
+}
+
+/**
+ * Single source of truth for millimeter axial stations and radial clearances,
+ * grounded in Aditya200247/Micro-Turbojet (0..234 mm) and Rensselaer CORE/core/assembly.py.
+ */
+export function computeEngineAxialLayoutMm(params: JetEngineDesignParams): EngineAxialLayoutMm {
+  const engineLengthMm = Math.max(120, params.engineLengthMm);
+  const xIntakeStartMm = 0;
+  const xIntakeEndMm = Math.max(20, Math.min(engineLengthMm * 0.32, params.intakeLengthMm));
+  const nozzleLengthMm = Math.max(28, Math.min(55, engineLengthMm * 0.155));
+  const xNozzleEndMm = engineLengthMm;
+  const xNozzleStartMm = engineLengthMm - nozzleLengthMm;
+
+  const nC = Math.max(1, Math.round(params.compressorStages));
+  let compStageXMm: number[];
+  if (nC === 1) {
+    compStageXMm = [Math.max(24, xIntakeEndMm * 0.78)];
+  } else {
+    const xStart = Math.max(18, xIntakeEndMm * 0.52);
+    const maxCompSpan = Math.max(16, engineLengthMm * 0.34 - xStart);
+    const pitch = Math.min(Math.max(10, params.bladeChordMm * 1.15), maxCompSpan / (nC - 1));
+    compStageXMm = Array.from({ length: nC }, (_, i) => xStart + i * pitch);
+  }
+  const xCompStartMm = compStageXMm[0];
+  const xCompEndMm = compStageXMm[compStageXMm.length - 1];
+  const compInterStatorXMm: number[] = [];
+  for (let i = 0; i < compStageXMm.length - 1; i++) {
+    compInterStatorXMm.push(0.5 * (compStageXMm[i] + compStageXMm[i + 1]));
+  }
+  const xDiffuserMm = xCompEndMm + Math.max(6, Math.min(14, params.bladeChordMm * 0.5));
+
+  const nT = Math.max(1, Math.round(params.turbineStages));
+  const xTurbEndMm = xNozzleStartMm - Math.max(8, Math.min(14, params.bladeChordMm * 0.65));
+  let turbStageXMm: number[];
+  if (nT === 1) {
+    turbStageXMm = [xTurbEndMm];
+  } else {
+    const tPitch = Math.min(
+      Math.max(10, params.bladeChordMm * 1.0),
+      Math.max(12, engineLengthMm * 0.14) / (nT - 1)
+    );
+    const xT0 = xTurbEndMm - tPitch * (nT - 1);
+    turbStageXMm = Array.from({ length: nT }, (_, i) => xT0 + i * tPitch);
+  }
+  const xTurbStartMm = turbStageXMm[0];
+  const xNgvMm = xTurbStartMm - Math.max(7, Math.min(12, params.bladeChordMm * 0.55));
+
+  const xCombStartMm = xDiffuserMm + 12;
+  const xCombEndMm = Math.max(xCombStartMm + 28, xNgvMm - 6);
+  const combustorLengthMm = xCombEndMm - xCombStartMm;
+  const xFuelManifoldMm = xCombStartMm - 5;
+
+  const bearingOuterDiaMm = lookupIsoBearingOuterDiaMm(params.shaftDiameterMm);
+  const bearingWidthMm = lookupIsoBearingWidthMm(params.shaftDiameterMm);
+  const bearingTunnelOdMm = bearingOuterDiaMm + 8;
+
+  const xCoreMidMm = 0.5 * (xDiffuserMm + xNgvMm);
+  const xFrontBearingMm = xCoreMidMm - 0.5 * params.bearingSpanMm;
+  const xRearBearingMm = xCoreMidMm + 0.5 * params.bearingSpanMm;
+  const xTunnelStartMm = xFrontBearingMm - bearingWidthMm * 0.6;
+  const xTunnelEndMm = xRearBearingMm + bearingWidthMm * 0.6;
+
+  const xShaftStartMm = Math.max(4, xCompStartMm - Math.max(10, params.bladeChordMm * 0.7));
+  const xShaftEndMm = Math.min(engineLengthMm - 4, xTurbEndMm + Math.max(10, params.bladeChordMm * 0.7));
+  const shaftLengthMm = Math.max(40, xShaftEndMm - xShaftStartMm);
+
+  const casingIdMm = Math.max(20, params.outerDiameterMm - 2 * params.coverThicknessMm);
+  const innerLinerIdMm = casingIdMm * 0.48;
+  const outerLinerOdMm = casingIdMm * 0.84;
+  const tunnelRadialClearanceMm = 0.5 * (innerLinerIdMm - bearingTunnelOdMm);
+  const outerAnnulusGapMm = 0.5 * (casingIdMm - outerLinerOdMm);
+
+  const frontBrgMargin =
+    xFrontBearingMm - 0.5 * bearingWidthMm - (xCompEndMm + params.bladeChordMm * 0.35);
+  const rearBrgMargin =
+    xTurbStartMm - params.bladeChordMm * 0.35 - (xRearBearingMm + 0.5 * bearingWidthMm);
+  const axialBearingMarginMm = Math.min(frontBrgMargin, rearBrgMargin);
+
+  return {
+    engineLengthMm,
+    xIntakeStartMm,
+    xIntakeEndMm,
+    compStageXMm,
+    compInterStatorXMm,
+    xCompStartMm,
+    xCompEndMm,
+    xDiffuserMm,
+    xCombStartMm,
+    xCombEndMm,
+    combustorLengthMm,
+    xNgvMm,
+    turbStageXMm,
+    xTurbStartMm,
+    xTurbEndMm,
+    xNozzleStartMm,
+    xNozzleEndMm,
+    nozzleLengthMm,
+    xFrontBearingMm,
+    xRearBearingMm,
+    bearingWidthMm,
+    bearingOuterDiaMm,
+    bearingTunnelOdMm,
+    xTunnelStartMm,
+    xTunnelEndMm,
+    xShaftStartMm,
+    xShaftEndMm,
+    shaftLengthMm,
+    casingIdMm,
+    outerLinerOdMm,
+    innerLinerIdMm,
+    tunnelRadialClearanceMm,
+    outerAnnulusGapMm,
+    axialBearingMarginMm,
+    xFuelManifoldMm,
+  };
 }
 
 function gcd(a: number, b: number): number {
@@ -412,18 +578,21 @@ export function computeJetEngineCycleAndGeometry(
   const p03 = p0 * 0.99 * overallPressureRatio;
 
   // Bearing carrier, shaft tunnel & combustor 1D screening (CORE/core/assembly.py + combustor.py)
-  const engLenM = params.engineLengthMm / 1000;
+  const layout = computeEngineAxialLayoutMm(params);
   const dShaftM = Math.max(0.004, params.shaftDiameterMm / 1000);
-  const bearingOuterDiaMm = lookupIsoBearingOuterDiaMm(params.shaftDiameterMm);
-  const bearingTunnelOdMm = bearingOuterDiaMm + 8; // 4 mm carrier wall each side
-  const innerLinerIdMm = (params.outerDiameterMm - 2 * params.coverThicknessMm) * 0.44;
-  const tunnelRadialClearanceMm = 0.5 * (innerLinerIdMm - bearingTunnelOdMm);
-  const idCasing = Math.max(0.02, doM - 2 * (params.coverThicknessMm / 1000));
+  const {
+    bearingOuterDiaMm,
+    bearingTunnelOdMm,
+    tunnelRadialClearanceMm,
+    outerAnnulusGapMm,
+    axialBearingMarginMm,
+  } = layout;
+  const idCasing = layout.casingIdMm / 1000;
   const odTunnel = bearingTunnelOdMm / 1000;
   const aAnnulusTotal = (Math.PI / 4) * Math.max(1e-4, idCasing * idCasing - odTunnel * odTunnel);
   const aComb = 0.66 * aAnnulusTotal;
   const dMeanComb = 0.5 * (idCasing + odTunnel);
-  const lComb = 0.38 * engLenM;
+  const lComb = layout.combustorLengthMm / 1000;
   const rho3Cold = p03 / (R_AIR * compressorExitTempK);
   const vColdLiner = airMassFlowKgS / Math.max(1e-5, rho3Cold * aComb);
   const qRefCold = 0.5 * rho3Cold * vColdLiner * vColdLiner;
@@ -459,7 +628,7 @@ export function computeJetEngineCycleAndGeometry(
   const fuelFlowMlMin = Math.round((fuelMassKgS / 804.0) * 1e6 * 60.0);
   const fuelAreaM2 = Math.PI * Math.pow(Math.max(1, params.fuelLineDiameterMm) * 0.0005, 2);
   const fuelLineVelocityMs = ((fuelFlowMlMin / 60) * 1e-6) / Math.max(1e-9, fuelAreaM2);
-  const injectorPitchMm = (Math.PI * params.outerDiameterMm * 0.76) / Math.max(1, params.fuelInjectorCount);
+  const injectorPitchMm = (Math.PI * layout.outerLinerOdMm) / Math.max(1, params.fuelInjectorCount);
 
   // SKF / Palmgren 2-bearing hybrid ceramic friction + turbine disc windage (CORE/core/engine_match.py)
   const dmMm = 0.5 * (params.shaftDiameterMm + bearingOuterDiaMm);
@@ -529,7 +698,7 @@ export function computeJetEngineCycleAndGeometry(
   const rTurbM = 0.5 * dtM;
   const rHubTM = rTurbM * 0.56;
 
-  const mShaftKg = 7850 * (Math.PI / 4) * dShaftM * dShaftM * (0.78 * engLenM);
+  const mShaftKg = 7850 * (Math.PI / 4) * dShaftM * dShaftM * (layout.shaftLengthMm / 1000);
   const compWebVol = Math.max(0, Math.PI * (rHubCM * rHubCM - rShaftM * rShaftM) * 0.007);
   const compBladeVol =
     params.compressorBladeCount *
@@ -687,9 +856,12 @@ export function computeJetEngineCycleAndGeometry(
     bearingOuterDiaMm,
     bearingTunnelOdMm,
     tunnelRadialClearanceMm,
+    outerAnnulusGapMm,
+    axialBearingMarginMm,
     bearingFrictionPowerW,
     discWindagePowerW,
     mechanicalEfficiencyPct,
+    layout,
     stations,
   };
 }
@@ -1320,6 +1492,34 @@ export function evaluateJetEngineHealth(
       critLowMsg: 'Bearing tunnel interferes with combustor inner liner (< 1.0 mm): reduce shaft dia or enlarge casing.',
       reference: 'CORE/core/assembly.py (inner_liner_id - tunnel_od >= 3 mm radial)',
     }),
+    checkRange({
+      key: 'eng_outer_annulus_gap',
+      label: 'Combustor Outer Liner / Casing Gap',
+      value: Number(calc.outerAnnulusGapMm.toFixed(2)),
+      unit: 'mm',
+      optMin: 4.0,
+      optMax: 30.0,
+      critMin: 1.5,
+      critMax: 45.0,
+      lowMsg: 'Narrow outer cooling annulus (< 4.0 mm) restricts secondary air feed around combustor liner.',
+      overMsg: 'Wide outer annulus gap.',
+      critLowMsg: 'Outer combustor liner interferes with casing ID (< 1.5 mm radial).',
+      reference: 'CORE/core/assembly.py (outer_liner_od inside casing_id >= 4 mm radial)',
+    }),
+    checkRange({
+      key: 'eng_bearing_axial_fit',
+      label: 'Bearing Axial Stack Margin',
+      value: Number(calc.axialBearingMarginMm.toFixed(2)),
+      unit: 'mm',
+      optMin: 1.5,
+      optMax: 80.0,
+      critMin: -4.0,
+      critMax: 140.0,
+      lowMsg: 'Bearing carrier sits very close to compressor/turbine wheel (< 1.5 mm axial margin).',
+      overMsg: 'Generous axial bearing clearance.',
+      critLowMsg: 'Bearing span overlaps compressor or turbine rotor axially: shorten bearingSpanMm or lengthen engineLengthMm.',
+      reference: 'CORE/core/assembly.py & Aditya200247/Micro-Turbojet Axial Bearing Stack',
+    }),
   ];
 
   const rawRecommendations: CoupledParameterSuggestion[] = [];
@@ -1665,6 +1865,28 @@ export function evaluateJetEngineHealth(
       rationale: `Chord bilah sempit (${params.bladeChordMm} mm) menurunkan soliditas; menambah jumlah bilah mengembalikan rasio de Haller W2/W1 >= 0.72.`,
       journalReference: 'Lieblein (1953) NACA Solidity sigma = Z * c / (pi * D_m)',
     });
+  }
+
+  if (calc.axialBearingMarginMm < 1.5) {
+    const recSpan = Math.max(
+      60,
+      Math.floor((params.bearingSpanMm - (2.5 - calc.axialBearingMarginMm) * 2) / 5) * 5
+    );
+    if (params.bearingSpanMm - recSpan >= 5) {
+      rawRecommendations.push({
+        id: 'eng_bearing_axial_overlap',
+        sourceKey: 'bearingSpanMm',
+        sourceLabel: 'Bearing Support Span',
+        targetKey: 'bearingSpanMm',
+        targetLabel: 'Bearing Support Span',
+        currentValue: params.bearingSpanMm,
+        suggestedValue: recSpan,
+        unit: 'mm',
+        actionText: `Pendekkan Bearing Support Span dari ${params.bearingSpanMm} ke ${recSpan} mm`,
+        rationale: `Jarak tumpuan bantalan saat ini menyisakan margin aksial ${calc.axialBearingMarginMm.toFixed(1)} mm terhadap roda kompresor/turbin; pemendekan ke ${recSpan} mm menjaga celah rakitan >= 1.5 mm.`,
+        journalReference: 'CORE/core/assembly.py Axial Stack Interference Check',
+      });
+    }
   }
 
   const reqTipMin = Number(Math.max(0.25, calc.thermalExpansionClearanceMm + 0.1).toFixed(2));

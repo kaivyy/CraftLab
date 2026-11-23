@@ -48,21 +48,31 @@ export function CalculatorView() {
     [selectedId]
   );
 
-  useEffect(() => {
+  const buildFormulaInitialInputs = (
+    targetFormula: typeof formula,
+    lenUnit: string,
+    massUnit: string
+  ) => {
     const initial: Record<string, { value: number; unit: string }> = {};
-    for (const v of formula.inputs) {
+    for (const v of targetFormula.inputs) {
       let unit = v.defaultUnit;
       let val = v.defaultValue ?? 1;
-      if (v.dimension === 'length' && preferences.lengthDisplayUnit !== v.defaultUnit) {
-        unit = preferences.lengthDisplayUnit;
+      if (v.dimension === 'length' && lenUnit !== v.defaultUnit) {
+        unit = lenUnit;
         val = Number(convertUnit(val, v.defaultUnit, unit).toPrecision(6));
-      } else if (v.dimension === 'mass' && preferences.massDisplayUnit !== v.defaultUnit) {
-        unit = preferences.massDisplayUnit;
+      } else if (v.dimension === 'mass' && massUnit !== v.defaultUnit) {
+        unit = massUnit;
         val = Number(convertUnit(val, v.defaultUnit, unit).toPrecision(6));
       }
       initial[v.key] = { value: val, unit };
     }
-    setInputs(initial);
+    return initial;
+  };
+
+  useEffect(() => {
+    setInputs(
+      buildFormulaInitialInputs(formula, preferences.lengthDisplayUnit, preferences.massDisplayUnit)
+    );
     let outUnit = formula.output.defaultUnit;
     if (formula.output.dimension === 'length') outUnit = preferences.lengthDisplayUnit;
     else if (formula.output.dimension === 'mass') outUnit = preferences.massDisplayUnit;
@@ -146,12 +156,13 @@ export function CalculatorView() {
   };
 
   const resetFormulaInputs = () => {
-    const initial: Record<string, { value: number; unit: string }> = {};
-    for (const v of formula.inputs) {
-      initial[v.key] = { value: v.defaultValue ?? 1, unit: v.defaultUnit };
-    }
-    setInputs(initial);
-    setOutputUnit(formula.output.defaultUnit);
+    setInputs(
+      buildFormulaInitialInputs(formula, preferences.lengthDisplayUnit, preferences.massDisplayUnit)
+    );
+    let outUnit = formula.output.defaultUnit;
+    if (formula.output.dimension === 'length') outUnit = preferences.lengthDisplayUnit;
+    else if (formula.output.dimension === 'mass') outUnit = preferences.massDisplayUnit;
+    setOutputUnit(outUnit);
     setSavedNotice('Inputs reset to scientific baseline values.');
   };
 
@@ -370,7 +381,12 @@ export function CalculatorView() {
                       </select>
                     </div>
                     <div className="font-mono-num text-[11px] text-[#8A8A8A] mt-1">
-                      Internal SI value: {evalOutput.res.valueSI.toPrecision(6)} {evalOutput.res.siUnit}
+                      Internal SI value:{' '}
+                      {formatEngineeringNumber(evalOutput.res.valueSI, {
+                        rule: preferences.roundingRule,
+                        precision: preferences.precisionDigits,
+                      })}{' '}
+                      {evalOutput.res.siUnit}
                     </div>
                   </div>
 
@@ -528,7 +544,11 @@ export function CalculatorView() {
                       <tr key={item.id}>
                         <td className="py-1.5 pr-2 text-[#F5F5F5]">{item.formulaName}</td>
                         <td className="py-1.5 px-2 font-mono-num text-[#00D9FF]">
-                          {item.resultValue.toPrecision(5)} {item.resultUnit}
+                          {formatEngineeringNumber(item.resultValue, {
+                            rule: preferences.roundingRule,
+                            precision: preferences.precisionDigits,
+                          })}{' '}
+                          {item.resultUnit}
                         </td>
                         <td className="py-1.5 px-2">
                           <ProvenanceTag provenance={item.provenance} compact />

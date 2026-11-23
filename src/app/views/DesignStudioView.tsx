@@ -68,6 +68,7 @@ import {
   generateStandaloneSpecJson,
   triggerBrowserDownload,
 } from '@/modules/jet-engine/cadAndFeaExport';
+import { convertUnit, formatEngineeringNumber } from '@/core/engineering/unit-system';
 
 const SUB_TABS: Array<{ id: DesignSubTab; label: string }> = [
   { id: 'geometry', label: '3D Geometry & Symmetry' },
@@ -94,11 +95,28 @@ export function DesignStudioView() {
     setRoute,
     viewport,
     setViewport,
+    preferences,
     jetEngineParams,
     updateJetEngineParam,
     applyJetEnginePreset,
     resetJetEngineParams,
   } = useAppStore();
+
+  const fmtLenMm = (mm: number) => {
+    const val = convertUnit(mm, 'mm', preferences.lengthDisplayUnit);
+    return `${formatEngineeringNumber(val, {
+      rule: preferences.roundingRule,
+      precision: preferences.precisionDigits,
+    })} ${preferences.lengthDisplayUnit}`;
+  };
+
+  const fmtMassG = (g: number) => {
+    const val = convertUnit(g, 'g', preferences.massDisplayUnit);
+    return `${formatEngineeringNumber(val, {
+      rule: preferences.roundingRule,
+      precision: preferences.precisionDigits,
+    })} ${preferences.massDisplayUnit}`;
+  };
 
   const [mobileSheetExpanded, setMobileSheetExpanded] = useState(false);
   const [kbTab, setKbTab] = useState<'alloys' | 'bearings' | 'engines' | 'iso'>('alloys');
@@ -615,7 +633,7 @@ export function DesignStudioView() {
               </div>
               <div className="bg-[#141414] border border-[#292929] p-1.5 rounded-[2px] min-w-0">
                 <span className="block text-[10px] text-[#8A8A8A] font-sans truncate">
-                  ISO 21940-11 G2.5 ({engineCycle.rotorMassG.toFixed(0)} g)
+                  ISO 21940-11 G2.5 ({fmtMassG(engineCycle.rotorMassG)})
                 </span>
                 <span className="text-[#00D9FF] truncate block">
                   {engineCycle.isoBalanceMaxUnbalanceGmm.toFixed(3)} g-mm ({engineCycle.isoBalanceEccentricityUm.toFixed(2)} um)
@@ -641,6 +659,26 @@ export function DesignStudioView() {
                 <span className="block text-[10px] text-[#8A8A8A] font-sans truncate">Tunnel Gap (CORE)</span>
                 <span className={engineCycle.tunnelRadialClearanceMm >= 3.0 ? 'text-[#28C78A]' : 'text-[#EF5350]'}>
                   {engineCycle.tunnelRadialClearanceMm.toFixed(1)} mm
+                </span>
+              </div>
+              <div className="bg-[#141414] border border-[#292929] p-1.5 rounded-[2px] min-w-0">
+                <span className="block text-[10px] text-[#8A8A8A] font-sans truncate">Outer Annulus (CORE)</span>
+                <span className={engineCycle.outerAnnulusGapMm >= 4.0 ? 'text-[#28C78A]' : 'text-[#EF5350]'}>
+                  {engineCycle.outerAnnulusGapMm.toFixed(1)} mm
+                </span>
+              </div>
+              <div className="bg-[#141414] border border-[#292929] p-1.5 rounded-[2px] min-w-0">
+                <span className="block text-[10px] text-[#8A8A8A] font-sans truncate">Brg Axial Margin</span>
+                <span className={engineCycle.axialBearingMarginMm >= 1.5 ? 'text-[#28C78A]' : engineCycle.axialBearingMarginMm >= 0 ? 'text-[#F2B84B]' : 'text-[#EF5350]'}>
+                  {engineCycle.axialBearingMarginMm.toFixed(1)} mm
+                </span>
+              </div>
+              <div className="bg-[#141414] border border-[#292929] p-1.5 rounded-[2px] col-span-2 min-w-0">
+                <span className="block text-[10px] text-[#8A8A8A] font-sans truncate">
+                  1:1 Axial Stack ({preferences.lengthDisplayUnit})
+                </span>
+                <span className="text-[#D4D4D4] truncate block">
+                  L {fmtLenMm(engineCycle.layout.engineLengthMm)} | Brg {fmtLenMm(engineCycle.layout.xFrontBearingMm)} / {fmtLenMm(engineCycle.layout.xRearBearingMm)} | Comb {fmtLenMm(engineCycle.layout.combustorLengthMm)}
                 </span>
               </div>
               <div className="bg-[#141414] border border-[#292929] p-1.5 rounded-[2px] col-span-2 min-w-0">

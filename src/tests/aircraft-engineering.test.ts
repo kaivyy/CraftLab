@@ -147,9 +147,36 @@ describe('Aircraft Engineering Modules', () => {
     expect(cycle.bearingOuterDiaMm).toBe(28);
     expect(cycle.bearingTunnelOdMm).toBe(36);
     expect(cycle.tunnelRadialClearanceMm).toBeGreaterThanOrEqual(3.0);
+    expect(cycle.outerAnnulusGapMm).toBeGreaterThanOrEqual(4.0);
+    expect(cycle.axialBearingMarginMm).toBeGreaterThanOrEqual(1.5);
     expect(cycle.bearingFrictionPowerW).toBeGreaterThan(50);
     expect(cycle.mechanicalEfficiencyPct).toBeGreaterThan(95);
     expect(cycle.stations).toHaveLength(7);
+
+    // 1:1 axial & radial geometric ordering (Aditya200247 + CORE assembly.py)
+    const l = cycle.layout;
+    expect(l.xIntakeStartMm).toBe(0);
+    expect(l.xIntakeEndMm).toBeGreaterThan(0);
+    expect(l.compStageXMm).toHaveLength(DEFAULT_JET_ENGINE_PARAMS.compressorStages);
+    for (let i = 1; i < l.compStageXMm.length; i++) {
+      expect(l.compStageXMm[i]).toBeGreaterThan(l.compStageXMm[i - 1]);
+    }
+    expect(l.xCompEndMm).toBeLessThan(l.xDiffuserMm);
+    expect(l.xDiffuserMm).toBeLessThan(l.xCombStartMm);
+    expect(l.xCombStartMm).toBeLessThan(l.xCombEndMm);
+    expect(l.xCombEndMm).toBeLessThan(l.xNgvMm);
+    expect(l.xNgvMm).toBeLessThan(l.turbStageXMm[0]);
+    expect(l.xTurbEndMm).toBeLessThan(l.xNozzleStartMm);
+    expect(l.xNozzleEndMm).toBe(DEFAULT_JET_ENGINE_PARAMS.engineLengthMm);
+    expect(l.xCompEndMm).toBeLessThan(l.xFrontBearingMm);
+    expect(l.xFrontBearingMm).toBeLessThan(l.xRearBearingMm);
+    expect(l.xRearBearingMm).toBeLessThan(l.xTurbStartMm);
+    expect(DEFAULT_JET_ENGINE_PARAMS.shaftDiameterMm).toBeLessThan(l.bearingOuterDiaMm);
+    expect(l.bearingOuterDiaMm).toBeLessThan(l.bearingTunnelOdMm);
+    expect(l.bearingTunnelOdMm).toBeLessThan(l.innerLinerIdMm);
+    expect(l.innerLinerIdMm).toBeLessThan(l.outerLinerOdMm);
+    expect(l.outerLinerOdMm).toBeLessThan(l.casingIdMm);
+    expect(l.casingIdMm).toBeLessThan(DEFAULT_JET_ENGINE_PARAMS.outerDiameterMm);
 
     // Verify all standalone presets & CAD/FEA exporters produce valid output
     expect(MICROJET_PRESETS).toHaveLength(4);
@@ -157,12 +184,29 @@ describe('Aircraft Engineering Modules', () => {
       const c = computeJetEngineCycleAndGeometry(preset.params);
       expect(Number.isFinite(c.estimatedThrustN)).toBe(true);
       expect(c.estimatedThrustN).toBeGreaterThan(20);
+      expect(c.tunnelRadialClearanceMm).toBeGreaterThanOrEqual(3.0);
+      expect(c.outerAnnulusGapMm).toBeGreaterThanOrEqual(4.0);
+      expect(c.axialBearingMarginMm).toBeGreaterThan(0);
     }
     const cqScript = generateCadQueryScript(DEFAULT_JET_ENGINE_PARAMS, cycle);
     expect(cqScript).toContain('import cadquery as cq');
     expect(cqScript).toContain('craftlab_microjet.step');
     expect(cqScript).toContain('bearing_tunnel');
     expect(cqScript).toContain('support_struts');
+    expect(cqScript).toContain('X_FRONT_BRG');
+    expect(cqScript).toContain('X_REAR_BRG');
+    expect(cqScript).toContain('D_INNER_LINER');
+    expect(cqScript).toContain('D_OUTER_LINER');
+
+    const axialOverlapHealth = evaluateJetEngineHealth({
+      ...DEFAULT_JET_ENGINE_PARAMS,
+      shaftDiameterMm: 18,
+      bearingSpanMm: 135,
+    });
+    expect(axialOverlapHealth.systemChecks.find((c) => c.key === 'eng_bearing_axial_fit')?.status).toBe('critical');
+    expect(
+      axialOverlapHealth.coupledRecommendations.some((r) => r.id === 'eng_bearing_axial_overlap')
+    ).toBe(true);
     const ccxDeck = generateCalculixRotorDeck(DEFAULT_JET_ENGINE_PARAMS, cycle);
     expect(ccxDeck).toContain('*DLOAD');
     expect(ccxDeck).toContain('CENTRIF');
