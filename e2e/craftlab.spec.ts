@@ -348,6 +348,7 @@ test.describe('CRAFTLAB Desktop, Tablet & Mobile Verification', () => {
       '/models/engines/vtwin-moto.glb',
       '/models/engines/inline4-atlas.glb',
       '/models/engines/inline6-2jz.glb',
+      '/models/engines/inline6-2jz-gte-full.glb',
       '/models/engines/inline6-turbo.glb',
       '/models/engines/v6-fsi.glb',
       '/models/engines/v8-animated.glb',
@@ -374,7 +375,7 @@ test.describe('CRAFTLAB Desktop, Tablet & Mobile Verification', () => {
     const pistonGroup = page.getByRole('group', { name: 'Piston Engine Architecture Selector' });
     await expect(page.getByText('6.5L 60 deg Supercar V12 Engine CAD').first()).toBeVisible();
     await pistonGroup.getByRole('button', { name: /2JZ-GTE I6/ }).click();
-    await expect(page.getByText('Toyota 2JZ-GE / GTE 3.0L Inline-6 CAD').first()).toBeVisible();
+    await expect(page.getByText('Toyota 2JZ-GTE 3.0L Turbo Full PBR CAD (HKS Cam Gears)').first()).toBeVisible();
     await pistonGroup.getByRole('button', { name: /V8 5.0L/ }).click();
     await expect(page.getByText('Animated 90 deg V8 Supercar Engine CAD').first()).toBeVisible();
     await page.getByRole('button', { name: 'Start Engine' }).click();

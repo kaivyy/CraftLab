@@ -59,6 +59,7 @@ export interface Inline62JzRig {
 export type EngineRigMode =
   | 'inline4_atlas'
   | 'inline6_2jz'
+  | 'inline6_2jz_full'
   | 'two_cyl_khronos'
   | 'native_anim'
   | 'inline6_turbo'
@@ -77,6 +78,7 @@ export interface SpinAxisSpec {
 
 export function detectEngineRigMode(glbUrl: string): EngineRigMode {
   if (glbUrl.includes('inline4-atlas.glb')) return 'inline4_atlas';
+  if (glbUrl.includes('inline6-2jz-gte-full.glb')) return 'inline6_2jz_full';
   if (glbUrl.includes('inline6-2jz.glb')) return 'inline6_2jz';
   if (glbUrl.includes('2cyl-inline.glb')) return 'two_cyl_khronos';
   if (
@@ -101,6 +103,8 @@ export function describeRigMode(mode: EngineRigMode): string {
       return 'MIT Engine-Atlas 211-Part Exact 4-Stroke + Fixed Pulleys & Belt Rig';
     case 'inline6_2jz':
       return '2JZ Straight-6 Exact Z-Crank + Dual Cam + Moving Timing Belt Rig';
+    case 'inline6_2jz_full':
+      return 'Toyota 2JZ-GTE Full Turbo PBR CAD + Dual HKS 0.5x Cam Gears, Crank/Alt/PS Pulleys & 3 Belts';
     case 'two_cyl_khronos':
       return 'Khronos 2-Cyl Opposed X Slider-Crank + 0.5x Cam Gear + Drive Coupling';
     case 'native_anim':
@@ -645,6 +649,31 @@ export function classifyGenericSpinPart(
 ): { spinSpec?: SpinAxisSpec; isOuter?: boolean; isHousingShell?: boolean } {
   const ln = name.toLowerCase();
   const lpn = parentName.toLowerCase();
+
+  if (mode === 'inline6_2jz_full') {
+    if (ln === 'cam_gear_in') {
+      return { spinSpec: { axis: 'z', pivot: [0.0465, 0.255, -0.248], ratio: 0.5 } };
+    }
+    if (ln === 'cam_gear_ex') {
+      return { spinSpec: { axis: 'z', pivot: [-0.082, 0.255, -0.248], ratio: 0.5 } };
+    }
+    if (ln === 'crank_pulley' || ln === 'crank_pulley_metal') {
+      return { spinSpec: { axis: 'z', pivot: [0.008, -0.201, -0.348], ratio: 1.0 } };
+    }
+    if (ln === 'alt_pulley') {
+      return { spinSpec: { axis: 'z', pivot: [0.207, -0.166, -0.309], ratio: 2.38 } };
+    }
+    if (ln === 'ps_pulley') {
+      return { spinSpec: { axis: 'z', pivot: [-0.202, -0.181, -0.393], ratio: 1.5 } };
+    }
+    if (ln === 'cam_cover_clear') {
+      return { isOuter: true, isHousingShell: true };
+    }
+    if (ln === 'object_3' || ln === 'object_4') {
+      return { isHousingShell: true, isOuter: false };
+    }
+    return { isHousingShell: false, isOuter: false };
+  }
 
   if (mode === 'inline6_turbo') {
     if (ln.includes('cube.005')) {

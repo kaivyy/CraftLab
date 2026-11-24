@@ -486,7 +486,8 @@ describe('Aircraft Engineering Modules', () => {
     expect(jzFull.displacementCc).toBeGreaterThan(2950);
     expect(jzFull.displacementCc).toBeLessThan(3050);
     expect(PISTON_REAL_CAD_ASSETS.v12_6500?.glbUrl).toBe('/models/engines/v12-supercar.glb');
-    expect(PISTON_REAL_CAD_ASSETS.inline_6_2jz?.glbUrl).toBe('/models/engines/inline6-2jz.glb');
+    expect(PISTON_REAL_CAD_ASSETS.inline_6_2jz?.glbUrl).toBe('/models/engines/inline6-2jz-gte-full.glb');
+    expect(PISTON_REAL_CAD_ASSETS.inline_6_3000?.glbUrl).toBe('/models/engines/inline6-2jz.glb');
     expect(PISTON_REAL_CAD_ASSETS.inline_4_2000?.glbUrl).toBe('/models/engines/inline4-atlas.glb');
     expect(PISTON_REAL_CAD_ASSETS.v8_5000?.glbUrl).toBe('/models/engines/v8-animated.glb');
     expect(PISTON_REAL_CAD_ASSETS.radial_7_air?.glbUrl).toBe('/models/engines/radial-7cyl.glb');
@@ -605,7 +606,23 @@ describe('Aircraft Engineering Modules', () => {
     expect(classify2JzPart('Courroie', 0, 0.18, 0.1, jzRig).role).toEqual({ t: 'belt' });
 
     expect(detectEngineRigMode('/models/engines/inline4-atlas.glb')).toBe('inline4_atlas');
+    expect(detectEngineRigMode('/models/engines/inline6-2jz-gte-full.glb')).toBe('inline6_2jz_full');
     expect(detectEngineRigMode('/models/engines/inline6-2jz.glb')).toBe('inline6_2jz');
+    expect(
+      classifyGenericSpinPart('inline6_2jz_full', 'cam_gear_in', '', new THREE.Vector3()).spinSpec?.ratio
+    ).toBe(0.5);
+    expect(
+      classifyGenericSpinPart('inline6_2jz_full', 'cam_gear_ex', '', new THREE.Vector3()).spinSpec?.ratio
+    ).toBe(0.5);
+    expect(
+      classifyGenericSpinPart('inline6_2jz_full', 'crank_pulley', '', new THREE.Vector3()).spinSpec?.ratio
+    ).toBe(1.0);
+    expect(
+      classifyGenericSpinPart('inline6_2jz_full', 'alt_pulley', '', new THREE.Vector3()).spinSpec?.ratio
+    ).toBeCloseTo(2.38, 2);
+    expect(
+      classifyGenericSpinPart('inline6_2jz_full', 'ps_pulley', '', new THREE.Vector3()).spinSpec?.ratio
+    ).toBeCloseTo(1.5, 2);
     expect(detectEngineRigMode('/models/engines/2cyl-inline.glb')).toBe('two_cyl_khronos');
     expect(detectEngineRigMode('/models/engines/v8-animated.glb')).toBe('native_anim');
     expect(detectEngineRigMode('/models/engines/inline6-turbo.glb')).toBe('inline6_turbo');

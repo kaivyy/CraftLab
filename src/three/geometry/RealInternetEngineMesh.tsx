@@ -344,8 +344,19 @@ export function RealInternetEngineMesh({
       // Detect belt & timing chain meshes on i4 & 2jz and apply seamless animated ribbed texture
       const isBeltOrChain =
         (rigMode === 'inline4_atlas' && (ln === 'belt' || ln === 'chain')) ||
-        (rigMode === 'inline6_2jz' && ln.includes('courroie'));
-      const beltPlane: 'yz' | 'xy' = rigMode === 'inline6_2jz' ? 'xy' : 'yz';
+        (rigMode === 'inline6_2jz' && ln.includes('courroie')) ||
+        (rigMode === 'inline6_2jz_full' &&
+          (ln === 'timing_belt' || ln === 'serp_belt_left' || ln === 'serp_belt_right'));
+      const beltPlane: 'yz' | 'xy' =
+        rigMode === 'inline6_2jz' || rigMode === 'inline6_2jz_full' ? 'xy' : 'yz';
+
+      if (rigMode === 'inline6_2jz_full' && ln === 'cam_cover_clear') {
+        mat.transparent = true;
+        mat.opacity = 0.24;
+        mat.roughness = 0.14;
+        mat.metalness = 0.1;
+        mat.depthWrite = false;
+      }
 
       if (isBeltOrChain) {
         const isChain = ln === 'chain';
@@ -532,6 +543,17 @@ export function RealInternetEngineMesh({
         }));
         inAnchor = { pos: [-0.215, 0.2, 0.26], dir: [1, 0, 0], radius: 0.036, span: 0.22 };
         exAnchor = { pos: [0, -0.095, -0.215], dir: [0, -1, 0], radius: 0.035, span: 0.26 };
+      } else if (rigMode === 'inline6_2jz_full') {
+        const fireAt = [0, 480, 240, 600, 120, 360];
+        const zCyls = [-0.14, -0.044, 0.052, 0.148, 0.244, 0.34];
+        chambers = zCyls.map((z, idx) => ({
+          position: [-0.018, 0.15, z],
+          boreRadius: 0.042,
+          strokeLength: 0.086,
+          fireAtDeg: fireAt[idx],
+        }));
+        inAnchor = { pos: [0.37, 0.17, -0.35], dir: [-0.7, -0.1, 0.7], radius: 0.075, span: 0.28 };
+        exAnchor = { pos: [0.36, 0.06, 0.42], dir: [0.15, -0.15, 0.98], radius: 0.052, span: 0.34 };
       } else if (rigMode === 'inline6_2jz') {
         const fireAt = [0, 480, 240, 600, 120, 360];
         const zCyls = [0, -0.0923, -0.1846, -0.2769, -0.3692, -0.4615];
