@@ -619,20 +619,58 @@ describe('Aircraft Engineering Modules', () => {
     expect(detectEngineRigMode('/models/engines/ev-tesla-motor.glb')).toBe('closed_cad_dyno');
   });
 
-  it('derives authentic Heywood/Bosch part dimensions, ignition advance, and EGT for K20A & 2JZ', () => {
+  it('derives authentic Heywood/Bosch part dimensions, collision-free V-belt clearance, and coupled ICE health recs', () => {
     const k20 = PISTON_ENGINE_PRESETS.find((p) => p.id === 'inline_4_2000')!;
     const k20Dims = computePistonPartDimensions(k20.params);
     expect(k20Dims.deckHeightMm).toBeCloseTo(213.96, 1);
     expect(k20Dims.crankMainJournalDiaMm).toBeCloseTo(55.04, 1);
-    expect(k20Dims.crankPinDiaMm).toBeCloseTo(47.3, 1);
+    expect(k20Dims.crankPinDiaMm).toBeCloseTo(48.16, 1);
+    expect(k20Dims.intakeValveDiaMm).toBeCloseTo(34.83, 1);
+    expect(k20Dims.exhaustValveDiaMm).toBeCloseTo(29.67, 1);
     expect(k20Dims.flywheelDiaMm).toBeCloseTo(270.9, 1);
     expect(k20Dims.headHeightMm).toBeCloseTo(101.48, 1);
-    expect(k20Dims.intakeValveDiaMm).toBeGreaterThan(k20Dims.exhaustValveDiaMm);
+
+    const coyote = PISTON_ENGINE_PRESETS.find((p) => p.id === 'v8_5000')!;
+    const coyoteDims = computePistonPartDimensions(coyote.params);
+    expect(coyoteDims.deckHeightMm).toBeCloseTo(231.24, 1);
+    expect(coyoteDims.intakeValveDiaMm).toBeCloseTo(37.34, 1);
+    expect(coyoteDims.exhaustValveDiaMm).toBeCloseTo(31.81, 1);
 
     const jz = PISTON_ENGINE_PRESETS.find((p) => p.id === 'inline_6_2jz')!;
     const jzDims = computePistonPartDimensions(jz.params);
     expect(jzDims.deckHeightMm).toBeCloseTo(216.96, 1);
+    expect(jzDims.crankMainJournalDiaMm).toBeCloseTo(60.2, 1);
     expect(jzDims.blockLengthMm).toBeGreaterThan(k20Dims.blockLengthMm);
+
+    // Every piston preset mathematically guarantees timing & serpentine V-belt clear the front piston
+    for (const preset of PISTON_ENGINE_PRESETS) {
+      const dims = computePistonPartDimensions(preset.params);
+      expect(
+        dims.layout.beltClearanceFromPistonMm,
+        `${preset.id} belt clearance`
+      ).toBeGreaterThanOrEqual(38);
+      expect(dims.layout.xAccessoryBeltPlaneMm).toBeGreaterThan(
+        dims.layout.xTimingPlaneMm + 20
+      );
+      expect(dims.layout.isoMainBearingClearanceUm).toBeGreaterThan(25);
+    }
+
+    // Live Kinematics 3D model contains zero boxy cube/box primitives
+    const pistonModelSrc = readFileSync(
+      resolve(process.cwd(), 'src/three/geometry/PistonEngineModel.tsx')
+    )
+      .subarray(0, 200000)
+      .toString('utf-8');
+    expect(pistonModelSrc.includes('<boxGeometry')).toBe(false);
+
+    // Coupled parameter suggestions trigger cleanly when limits are exceeded
+    const extremeHealth = evaluatePistonEngineHealth({
+      ...k20.params,
+      boostBar: 1.4,
+      compressionRatio: 12.5,
+      redlineRpm: 11000,
+    });
+    expect(extremeHealth.coupledRecommendations.length).toBeGreaterThanOrEqual(2);
 
     const wotSummary = computePistonEngineOperatingPoint(k20.params, 100);
     expect(wotSummary.ignitionAdvanceDegBTDC).toBeGreaterThan(15);

@@ -11,6 +11,7 @@ import {
 } from '@/modules/piston-engine/pistonEngine';
 import type { VisualizationMode } from '@/stores/useAppStore';
 import { animationRuntime } from '../animationRuntime';
+import { createAnimatedBeltTexture } from './engineKinematicsRig';
 import {
   CylinderFourStrokeFx,
   ExternalFlowAndPlumeFx,
@@ -28,33 +29,59 @@ export interface PistonEnginePartMeta {
 export const PISTON_ENGINE_PARTS: Record<string, PistonEnginePartMeta> = {
   ice_crankshaft: {
     id: 'ice_crankshaft',
-    label: 'Forged Crankshaft, Ring-Gear Flywheel & Damper',
+    label: 'Forged Crankshaft, Counterweights & Flywheel',
     explodeOffset: [-0.45, -0.18, 0],
-    description: 'Forged steel crankshaft with teardrop counterweights, toothed flywheel, and harmonic damper.',
+    description:
+      'Precision-ground alloy crankshaft with teardrop counterweight webs and machined ring-gear flywheel.',
   },
   ice_pistons_rods: {
     id: 'ice_pistons_rods',
-    label: 'Forged Pistons & H-Beam Connecting Rods',
+    label: 'Forged 3-Ring Pistons & H-Beam Con-Rods',
     explodeOffset: [0, 0.34, 0],
-    description: '3-ring forged aluminum pistons with gudgeon pins & H-beam rods driven by exact slider-crank kinematics.',
+    description:
+      'Slipper-skirt 3-ring forged aluminum pistons, floating wrist pins & pocketed H-beam rods.',
   },
   ice_block: {
     id: 'ice_block',
-    label: 'Cast Cylinder Block, Sleeves & Finned Sump',
+    label: 'Contoured Crankcase, Liners & Stepped Oil Sump',
     explodeOffset: [0, -0.35, 0],
-    description: 'Honed cylinder liners, cast cooling jackets, and finned aluminum oil pan.',
+    description:
+      'Arched main-saddle crankcase, honed water-jacket liners, bolted main caps & stepped baffled sump.',
   },
   ice_heads: {
     id: 'ice_heads',
-    label: 'DOHC Pent-Roof Heads, Cams & Live Valve Springs',
-    explodeOffset: [0, 0.55, 0],
-    description: 'Synchronized 0.5x camshafts, animated 4-valve/cyl poppet springs, and contoured DOHC covers.',
+    label: 'Sculpted Heads, Cams, Valves, Plugs & Coils',
+    explodeOffset: [0, 0.56, 0],
+    description:
+      'Continuous pent-roof aluminum heads, MLS fire-ring gasket, 0.5x cams, poppet springs & pencil coils.',
+  },
+  ice_timing_fead: {
+    id: 'ice_timing_fead',
+    label: 'Front Timing Chain, Serpentine V-Belt & Alternator',
+    explodeOffset: [0.58, 0.08, 0],
+    description:
+      'Front timing chain plane & separate FEAD multi-ribbed serpentine V-belt driving alternator & water pump.',
   },
   ice_manifolds: {
     id: 'ice_manifolds',
-    label: 'Tuned Intake Plenum, Swept Headers & Billet Turbo',
-    explodeOffset: [0.35, 0.2, 0.35],
-    description: 'Curved intake runners, swept tubular headers with thermal glow, and live billet compressor wheel.',
+    label: 'Tapered Plenum, Throttle Body, Fuel Rail & Headers',
+    explodeOffset: [0.22, 0.24, 0.36],
+    description:
+      'Curved runners, live-butterfly throttle body, billet fuel rail + injectors & thermal-glow headers.',
+  },
+  ice_accessories: {
+    id: 'ice_accessories',
+    label: 'Starter Motor, Spin-On Oil Filter & Dipstick',
+    explodeOffset: [-0.36, -0.26, 0.34],
+    description:
+      'High-torque reduction starter engaging ring gear, spin-on oil filter canister & crankcase dipstick.',
+  },
+  ice_turbo: {
+    id: 'ice_turbo',
+    label: 'Turbocharger Airfoil Inducer & Exhaust Volute',
+    explodeOffset: [-0.28, 0.16, -0.44],
+    description:
+      'Dual-volute snail housings with spinning backswept 8-blade billet compressor wheel.',
   },
 };
 
@@ -69,6 +96,7 @@ interface PistonEngineModelProps {
   engineCoverMode: EngineCoverMode;
   showCombustionFx?: boolean;
   ignitionAdvanceDeg?: number;
+  exhaustGasTempC?: number;
 }
 
 const MM_TO_SCENE = 0.0028;
@@ -172,7 +200,6 @@ function createHBeamRodGeometry(lRod: number, rBore: number): THREE.ExtrudeGeome
   s.lineTo(-smallHalf, halfL);
   s.closePath();
 
-  // Lightweight H-beam web pocket cutout
   const pocket = new THREE.Path();
   pocket.moveTo(-bigHalf * 0.45, -halfL * 0.62);
   pocket.lineTo(bigHalf * 0.45, -halfL * 0.62);
@@ -219,7 +246,7 @@ function createCamLobeGeometry(baseR: number, liftR: number, width: number): THR
 
 /** Build contoured twin-cam DOHC valve cover ExtrudeGeometry spanning one bank along X. */
 function createDohcCoverGeometry(
-  bankSpanX: number,
+  bankLenX: number,
   rBore: number,
   coverHeight: number,
   isRadial: boolean
@@ -238,22 +265,341 @@ function createDohcCoverGeometry(
   s.lineTo(hw, 0);
   s.closePath();
 
-  const depth = Math.max(rBore * 1.45, bankSpanX + rBore * 1.35);
   const geom = new THREE.ExtrudeGeometry(s, {
-    depth,
+    depth: bankLenX,
     bevelEnabled: true,
     bevelThickness: 0.005,
     bevelSize: 0.005,
     bevelSegments: 2,
   });
-  geom.translate(0, 0, -depth * 0.5);
+  geom.translate(0, 0, -bankLenX * 0.5);
   geom.rotateY(Math.PI / 2);
   geom.computeVertexNormals();
   return geom;
 }
 
+/** Sculpted arched aluminum/iron crankcase skirt with rounded sump flange, extruded along X. */
+function createCrankcaseSaddleGeometry(
+  blockLenX: number,
+  rBore: number,
+  skirtTopY: number,
+  skirtBottomY: number,
+  halfWidthZ: number
+): THREE.ExtrudeGeometry {
+  const s = new THREE.Shape();
+  const wTop = halfWidthZ * 0.88;
+  const wRail = halfWidthZ * 1.06;
+  const railH = Math.max(0.012, rBore * 0.16);
+  s.moveTo(-wRail, skirtBottomY);
+  s.lineTo(wRail, skirtBottomY);
+  s.lineTo(wRail, skirtBottomY + railH);
+  s.quadraticCurveTo(wTop * 1.04, (skirtBottomY + skirtTopY) * 0.5, wTop, skirtTopY);
+  s.lineTo(rBore * 0.62, skirtTopY + rBore * 0.18);
+  s.lineTo(-rBore * 0.62, skirtTopY + rBore * 0.18);
+  s.lineTo(-wTop, skirtTopY);
+  s.quadraticCurveTo(-wTop * 1.04, (skirtBottomY + skirtTopY) * 0.5, -wRail, skirtBottomY + railH);
+  s.closePath();
+
+  const geom = new THREE.ExtrudeGeometry(s, {
+    depth: blockLenX,
+    bevelEnabled: true,
+    bevelThickness: 0.006,
+    bevelSize: 0.005,
+    bevelSegments: 2,
+  });
+  geom.translate(0, 0, -blockLenX * 0.5);
+  geom.rotateY(Math.PI / 2);
+  geom.computeVertexNormals();
+  return geom;
+}
+
+/** Sculpted stepped oil sump pan (shallow front clearing frame + sloped deep rear sump), extruded along Z. */
+function createSteppedOilPanGeometry(
+  blockLenX: number,
+  sumpTopY: number,
+  sumpDepth: number,
+  panWidthZ: number
+): THREE.ExtrudeGeometry {
+  const halfX = blockLenX * 0.48;
+  const deepY = sumpTopY - sumpDepth;
+  const shallowY = sumpTopY - sumpDepth * 0.44;
+  const stepX = -blockLenX * 0.04;
+  const chamfer = Math.min(0.025, sumpDepth * 0.25);
+
+  const s = new THREE.Shape();
+  s.moveTo(-halfX, sumpTopY);
+  s.lineTo(halfX, sumpTopY);
+  s.lineTo(halfX * 0.96, shallowY + chamfer);
+  s.quadraticCurveTo(halfX * 0.94, shallowY, halfX * 0.85, shallowY);
+  s.lineTo(stepX + chamfer * 1.4, shallowY);
+  s.lineTo(stepX - chamfer, deepY + chamfer * 0.4);
+  s.quadraticCurveTo(stepX - chamfer * 1.6, deepY, stepX - chamfer * 2.5, deepY);
+  s.lineTo(-halfX * 0.86, deepY);
+  s.quadraticCurveTo(-halfX * 0.96, deepY, -halfX * 0.97, deepY + chamfer);
+  s.closePath();
+
+  const geom = new THREE.ExtrudeGeometry(s, {
+    depth: panWidthZ,
+    bevelEnabled: true,
+    bevelThickness: 0.007,
+    bevelSize: 0.006,
+    bevelSegments: 3,
+    curveSegments: 10,
+  });
+  geom.translate(0, 0, -panWidthZ * 0.5);
+  geom.computeVertexNormals();
+  return geom;
+}
+
+/** Continuous sculpted pent-roof cylinder head casting spanning a whole bank along X. */
+function createCylinderHeadGeometry(
+  bankLenX: number,
+  rBore: number,
+  headH: number
+): THREE.ExtrudeGeometry {
+  const hw = rBore * 1.06;
+  const hh = headH * 0.5;
+  const bevel = Math.min(0.014, rBore * 0.14);
+
+  const s = new THREE.Shape();
+  s.moveTo(-hw + bevel, -hh);
+  s.lineTo(hw - bevel, -hh);
+  s.lineTo(hw, -hh + bevel);
+  s.lineTo(hw * 0.97, hh * 0.45);
+  s.lineTo(hw * 0.88, hh);
+  s.lineTo(-hw * 0.88, hh);
+  s.lineTo(-hw * 0.97, hh * 0.45);
+  s.lineTo(-hw, -hh + bevel);
+  s.closePath();
+
+  const geom = new THREE.ExtrudeGeometry(s, {
+    depth: bankLenX,
+    bevelEnabled: true,
+    bevelThickness: 0.005,
+    bevelSize: 0.004,
+    bevelSegments: 2,
+  });
+  geom.translate(0, 0, -bankLenX * 0.5);
+  geom.rotateY(Math.PI / 2);
+  geom.computeVertexNormals();
+  return geom;
+}
+
+/** Back-swept curved airfoil turbocharger compressor blade extruded in Y-Z and radial X. */
+function createTurboAirfoilBladeGeometry(rBore: number): THREE.ExtrudeGeometry {
+  const rInner = rBore * 0.08;
+  const rOuter = rBore * 0.42;
+  const s = new THREE.Shape();
+  s.moveTo(0, rInner);
+  s.quadraticCurveTo(rBore * 0.09, (rInner + rOuter) * 0.52, rBore * 0.04, rOuter);
+  s.quadraticCurveTo(rBore * 0.015, rOuter * 1.02, -rBore * 0.025, rOuter);
+  s.quadraticCurveTo(rBore * 0.03, (rInner + rOuter) * 0.5, -rBore * 0.018, rInner);
+  s.closePath();
+
+  const geom = new THREE.ExtrudeGeometry(s, {
+    depth: rBore * 0.14,
+    bevelEnabled: true,
+    bevelThickness: 0.002,
+    bevelSize: 0.0015,
+    bevelSegments: 1,
+  });
+  geom.translate(0, 0, -rBore * 0.07);
+  geom.computeVertexNormals();
+  return geom;
+}
+
+interface PulleyLoopCircle {
+  y: number;
+  z: number;
+  r: number;
+}
+
+/**
+ * Generate a closed flat belt / timing chain ribbon mesh in the X-plane wrapping
+ * strictly tangentially around a CCW loop of (y, z, r) pulleys with continuous UVs.
+ */
+function createClosedBeltRibbonGeometry(
+  xPlane: number,
+  beltWidthX: number,
+  beltThickness: number,
+  circles: PulleyLoopCircle[]
+): THREE.BufferGeometry {
+  const n = circles.length;
+  if (n < 2) return new THREE.BufferGeometry();
+
+  // Sort pulleys CCW around centroid in (z, y) so outward normals never cross
+  let cy = 0;
+  let cz = 0;
+  for (const c of circles) {
+    cy += c.y;
+    cz += c.z;
+  }
+  cy /= n;
+  cz /= n;
+  const ordered = [...circles].sort(
+    (a, b) => Math.atan2(a.y - cy, a.z - cz) - Math.atan2(b.y - cy, b.z - cz)
+  );
+
+  // Build dense 2D centerline spine along external tangent segments + pulley wrap arcs
+  const pts2d: Array<[number, number]> = [];
+  const startAngles: number[] = [];
+  const endAngles: number[] = [];
+
+  for (let i = 0; i < n; i++) {
+    const c1 = ordered[i];
+    const c2 = ordered[(i + 1) % n];
+    const dy = c2.y - c1.y;
+    const dz = c2.z - c1.z;
+    const d = Math.max(1e-5, Math.hypot(dy, dz));
+    const ratio = Math.max(-0.92, Math.min(0.92, (c1.r - c2.r) / d));
+    const phi = Math.atan2(dy, dz);
+    const tanAng = phi - Math.PI * 0.5 + Math.asin(ratio);
+    endAngles[i] = tanAng;
+    startAngles[(i + 1) % n] = tanAng;
+  }
+
+  for (let i = 0; i < n; i++) {
+    const c = ordered[i];
+    const a0 = startAngles[i];
+    let a1 = endAngles[i];
+    while (a1 <= a0) a1 += Math.PI * 2;
+    const arcSteps = Math.max(4, Math.ceil(((a1 - a0) / (Math.PI * 2)) * 28));
+    for (let s = 0; s <= arcSteps; s++) {
+      const a = a0 + ((a1 - a0) * s) / arcSteps;
+      const rMid = c.r + beltThickness * 0.5;
+      pts2d.push([c.z + Math.cos(a) * rMid, c.y + Math.sin(a) * rMid]);
+    }
+  }
+
+  const m = pts2d.length;
+  if (m < 4) return new THREE.BufferGeometry();
+
+  // Compute cumulative arc length and unit outward normals along spine
+  const arcU = new Float32Array(m + 1);
+  const normYZ: Array<[number, number]> = [];
+  for (let i = 0; i < m; i++) {
+    const [zPrev, yPrev] = pts2d[(i - 1 + m) % m];
+    const [zCurr, yCurr] = pts2d[i];
+    const [zNext, yNext] = pts2d[(i + 1) % m];
+    const tz = zNext - zPrev;
+    const ty = yNext - yPrev;
+    const tLen = Math.max(1e-6, Math.hypot(tz, ty));
+    // CCW in (z, y) -> outward normal is (ty, -tz) / tLen
+    normYZ.push([ty / tLen, -tz / tLen]);
+    arcU[i + 1] = arcU[i] + Math.hypot(zNext - zCurr, yNext - yCurr);
+  }
+  const totalLen = Math.max(1e-5, arcU[m]);
+
+  const hx = beltWidthX * 0.5;
+  const ht = beltThickness * 0.5;
+  const positions: number[] = [];
+  const uvs: number[] = [];
+
+  const pushTri = (
+    p0: [number, number, number, number, number],
+    p1: [number, number, number, number, number],
+    p2: [number, number, number, number, number]
+  ) => {
+    positions.push(p0[0], p0[1], p0[2], p1[0], p1[1], p1[2], p2[0], p2[1], p2[2]);
+    uvs.push(p0[3], p0[4], p1[3], p1[4], p2[3], p2[4]);
+  };
+
+  for (let i = 0; i < m; i++) {
+    const j = (i + 1) % m;
+    const u0 = arcU[i] / totalLen;
+    const u1 = i + 1 === m ? 1.0 : arcU[i + 1] / totalLen;
+
+    const [z0, y0] = pts2d[i];
+    const [z1, y1] = pts2d[j];
+    const [nz0, ny0] = normYZ[i];
+    const [nz1, ny1] = normYZ[j];
+
+    // 4 corners per cross-section: outer-right (+x), outer-left (-x), inner-left (-x), inner-right (+x)
+    const oR0: [number, number, number, number, number] = [
+      xPlane + hx,
+      y0 + ny0 * ht,
+      z0 + nz0 * ht,
+      u0,
+      1,
+    ];
+    const oL0: [number, number, number, number, number] = [
+      xPlane - hx,
+      y0 + ny0 * ht,
+      z0 + nz0 * ht,
+      u0,
+      0,
+    ];
+    const iR0: [number, number, number, number, number] = [
+      xPlane + hx,
+      y0 - ny0 * ht,
+      z0 - nz0 * ht,
+      u0,
+      1,
+    ];
+    const iL0: [number, number, number, number, number] = [
+      xPlane - hx,
+      y0 - ny0 * ht,
+      z0 - nz0 * ht,
+      u0,
+      0,
+    ];
+
+    const oR1: [number, number, number, number, number] = [
+      xPlane + hx,
+      y1 + ny1 * ht,
+      z1 + nz1 * ht,
+      u1,
+      1,
+    ];
+    const oL1: [number, number, number, number, number] = [
+      xPlane - hx,
+      y1 + ny1 * ht,
+      z1 + nz1 * ht,
+      u1,
+      0,
+    ];
+    const iR1: [number, number, number, number, number] = [
+      xPlane + hx,
+      y1 - ny1 * ht,
+      z1 - nz1 * ht,
+      u1,
+      1,
+    ];
+    const iL1: [number, number, number, number, number] = [
+      xPlane - hx,
+      y1 - ny1 * ht,
+      z1 - nz1 * ht,
+      u1,
+      0,
+    ];
+
+    // Outer face
+    pushTri(oR0, oR1, oL1);
+    pushTri(oR0, oL1, oL0);
+    // Inner face
+    pushTri(iL0, iL1, iR1);
+    pushTri(iL0, iR1, iR0);
+    // +X sidewall
+    pushTri(iR0, iR1, oR1);
+    pushTri(iR0, oR1, oR0);
+    // -X sidewall
+    pushTri(oL0, oL1, iL1);
+    pushTri(oL0, iL1, iL0);
+  }
+
+  const geom = new THREE.BufferGeometry();
+  geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geom.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geom.computeVertexNormals();
+  return geom;
+}
+
 /** Build helical valve coil spring centered at y = [0..springH] for live compression. */
-function createHelicalSpringGeometry(radius: number, springH: number, wireR: number): THREE.TubeGeometry {
+function createHelicalSpringGeometry(
+  radius: number,
+  springH: number,
+  wireR: number
+): THREE.TubeGeometry {
   const pts: THREE.Vector3[] = [];
   const turns = 5.5;
   const segments = 52;
@@ -277,6 +623,7 @@ export function PistonEngineModel({
   engineCoverMode,
   showCombustionFx = true,
   ignitionAdvanceDeg = 22,
+  exhaustGasTempC = 650,
 }: PistonEngineModelProps) {
   const partRefs = useRef<Record<string, THREE.Group | null>>({});
   const crankGroupRef = useRef<THREE.Group>(null);
@@ -288,6 +635,10 @@ export function PistonEngineModel({
   const exhaustSpringRefs = useRef<Array<THREE.Group | null>>([]);
   const bankCamInRefs = useRef<Array<THREE.Group | null>>([]);
   const bankCamExRefs = useRef<Array<THREE.Group | null>>([]);
+  const altPulleyRef = useRef<THREE.Group>(null);
+  const wpPulleyRef = useRef<THREE.Group>(null);
+  const tensPulleyRef = useRef<THREE.Group>(null);
+  const throttleButterflyRef = useRef<THREE.Group>(null);
   const turboWheelRef = useRef<THREE.Group>(null);
   const headerMatsRef = useRef<Array<THREE.MeshStandardMaterial | null>>([]);
   const crankAngleRef = useRef(0);
@@ -295,39 +646,62 @@ export function PistonEngineModel({
 
   const kin = useMemo(() => computePistonKinematics(pistonParams), [pistonParams]);
   const dims = useMemo(() => computePistonPartDimensions(pistonParams), [pistonParams]);
-  const rBore = (pistonParams.boreMm * 0.5) * MM_TO_SCENE;
+  const ax = dims.layout;
+
+  const rBore = pistonParams.boreMm * 0.5 * MM_TO_SCENE;
   const rCrank = kin.crankRadiusMm * MM_TO_SCENE;
   const lRod = pistonParams.conRodLengthMm * MM_TO_SCENE;
-  const engLen = dims.blockLengthMm * MM_TO_SCENE;
-  const rMainJournal = Math.min(rCrank * 0.65, (dims.crankMainJournalDiaMm * 0.5) * MM_TO_SCENE);
-  const rCrankPin = Math.min(rCrank * 0.55, (dims.crankPinDiaMm * 0.5) * MM_TO_SCENE);
-  const rWristPin = Math.max(0.012, (dims.wristPinDiaMm * 0.5) * MM_TO_SCENE);
-  const rFlywheel = (dims.flywheelDiaMm * 0.5) * MM_TO_SCENE;
+  const xBlockRear = ax.xBlockRearMm * MM_TO_SCENE;
+  const xBlockFront = ax.xBlockFrontMm * MM_TO_SCENE;
+  const blockLen = xBlockFront - xBlockRear;
+  const blockMidX = (xBlockRear + xBlockFront) * 0.5;
+  const xFlywheel = ax.xFlywheelMm * MM_TO_SCENE;
+  const xTiming = ax.xTimingPlaneMm * MM_TO_SCENE;
+  const xBelt = ax.xAccessoryBeltPlaneMm * MM_TO_SCENE;
+
+  const rMainJournal = Math.min(rCrank * 0.65, dims.crankMainJournalDiaMm * 0.5 * MM_TO_SCENE);
+  const rCrankPin = Math.min(rCrank * 0.55, dims.crankPinDiaMm * 0.5 * MM_TO_SCENE);
+  const rWristPin = Math.max(0.012, dims.wristPinDiaMm * 0.5 * MM_TO_SCENE);
+  const rFlywheel = dims.flywheelDiaMm * 0.5 * MM_TO_SCENE;
+  const rCrankPulley = ax.crankPulleyDiaMm * 0.5 * MM_TO_SCENE;
+  const rCrankSpr = rCrankPulley * 0.56;
+  const rCamSpr = ax.camSprocketDiaMm * 0.5 * MM_TO_SCENE;
+  const rAltPulley = ax.alternatorPulleyDiaMm * 0.5 * MM_TO_SCENE;
+  const rWpPulley = ax.waterPumpPulleyDiaMm * 0.5 * MM_TO_SCENE;
+  const rTensPulley = ax.tensionerPulleyDiaMm * 0.5 * MM_TO_SCENE;
+  const rOilFilter = ax.oilFilterDiaMm * 0.5 * MM_TO_SCENE;
+  const rStarter = ax.starterMotorDiaMm * 0.5 * MM_TO_SCENE;
+  const rThrottle = ax.throttleBoreDiaMm * 0.5 * MM_TO_SCENE;
+
   const pistonCompH = dims.pistonCompressionHeightMm * MM_TO_SCENE;
   const pistonSkirtH = dims.pistonSkirtHeightMm * MM_TO_SCENE;
   const deckDist = dims.deckHeightMm * MM_TO_SCENE;
   const cylOuterR = rBore + dims.linerWallThicknessMm * MM_TO_SCENE;
   const cylLen = (pistonParams.strokeMm + dims.pistonSkirtHeightMm) * MM_TO_SCENE;
-  // Clamp honed cylinder sleeve deck cleanly at blueprint deckDist (flush under head)
   const cylTop = deckDist;
   const cylBottom = Math.max(rCrank * 1.15, cylTop - cylLen);
   const cylActualLen = Math.max(0.03, cylTop - cylBottom);
   const cylMidR = (cylTop + cylBottom) * 0.5;
   const cylBaseR = cylBottom;
-  const headCastingH = Math.max(0.042, dims.headHeightMm * MM_TO_SCENE * 0.28);
+  const headCastingH = Math.max(0.044, dims.headHeightMm * MM_TO_SCENE * 0.28);
   const headDist = deckDist + headCastingH * 0.5 + 0.002;
   const isRadial = pistonParams.layout === 'radial';
   const isVOrBoxer = pistonParams.layout === 'v_angle' || pistonParams.layout === 'boxer';
+  const isBoxer = pistonParams.layout === 'boxer';
+  const isTwoValve = pistonParams.valvesPerCyl < 4;
   const valveLen = Math.max(rBore * 0.48, dims.headHeightMm * MM_TO_SCENE * 0.42);
   const springH = valveLen * 0.6;
-  const camDeckDist = Math.max(headDist + 0.034 + springH * 0.72, deckDist + dims.headHeightMm * MM_TO_SCENE * 0.85);
+  const camDeckDist = Math.max(
+    headDist + 0.034 + springH * 0.72,
+    deckDist + dims.headHeightMm * MM_TO_SCENE * 0.85
+  );
   const maxLift = dims.maxValveLiftMm * MM_TO_SCENE;
-  const rValveIn = (dims.intakeValveDiaMm * 0.5) * MM_TO_SCENE;
-  const rValveEx = (dims.exhaustValveDiaMm * 0.5) * MM_TO_SCENE;
-  const rCamJournal = (dims.camshaftJournalDiaMm * 0.5) * MM_TO_SCENE * 0.45;
+  const rValveIn = dims.intakeValveDiaMm * 0.5 * MM_TO_SCENE;
+  const rValveEx = dims.exhaustValveDiaMm * 0.5 * MM_TO_SCENE;
+  const rCamJournal = dims.camshaftJournalDiaMm * 0.5 * MM_TO_SCENE * 0.45;
   const coverHeight = Math.max(0.032, dims.valveCoverHeightMm * MM_TO_SCENE * 0.45);
-  const rInRunner = Math.max(0.018, (dims.intakeRunnerDiaMm * 0.5) * MM_TO_SCENE * 0.55);
-  const rExRunner = Math.max(0.016, (dims.exhaustRunnerDiaMm * 0.5) * MM_TO_SCENE * 0.55);
+  const rInRunner = Math.max(0.018, dims.intakeRunnerDiaMm * 0.5 * MM_TO_SCENE * 0.55);
+  const rExRunner = Math.max(0.016, dims.exhaustRunnerDiaMm * 0.5 * MM_TO_SCENE * 0.55);
   const sumpDepth = dims.oilSumpDepthMm * MM_TO_SCENE * 0.7;
 
   const halfCutPlane = useMemo(() => new THREE.Plane(new THREE.Vector3(0, 0, -1), 0), []);
@@ -337,7 +711,7 @@ export function PistonEngineModel({
   const tmpDir = useMemo(() => new THREE.Vector3(), []);
   const tmpQuat = useMemo(() => new THREE.Quaternion(), []);
 
-  // Group cylinders into distinct banks so camshafts, DOHC covers & collectors span cleanly per bank
+  // Group cylinders into banks; each bank cam & head extends forward cleanly to xBlockFront / xTiming
   const banks = useMemo(() => {
     const map = new Map<
       number,
@@ -372,17 +746,135 @@ export function PistonEngineModel({
     return Array.from(map.values());
   }, [kin.cylinders]);
 
-  // Cached precision machined CAD geometries per parameter configuration
+  // Compact normalized fit scale so Single 250cc, V8/V12, Boxer, and 12.4L Radial 7 all frame cleanly inside canvas
+  const modelFitScale = useMemo(() => {
+    const radialSpan = (cylTop + headCastingH + rBore * 0.8) * 2.15;
+    const spanY = isRadial
+      ? radialSpan
+      : deckDist + camDeckDist * 0.45 + sumpDepth + cylBaseR * 0.55;
+    const spanX = Math.max(0.42, xBelt - xFlywheel + rBore);
+    const spanZ = isRadial
+      ? radialSpan
+      : isBoxer
+        ? radialSpan
+        : Math.max(rBore * 4.5, blockLen * 0.7);
+    const raw = Math.min(1.92 / Math.max(spanX, spanZ, spanY), 1.24 / Math.max(0.32, spanY));
+    return Math.max(0.42, Math.min(1.25, raw));
+  }, [isRadial, isBoxer, cylTop, headCastingH, rBore, deckDist, camDeckDist, sumpDepth, cylBaseR, xBelt, xFlywheel, blockLen]);
+
+  // Convex non-crossing front FEAD accessory pulley coordinates at exact xBelt plane
+  const feadLayout = useMemo(() => {
+    const altPos: [number, number] = isBoxer
+      ? [rBore * 0.62, rBore * 0.98]
+      : [rBore * 0.72, rBore * 1.62];
+    const wpPos: [number, number] = isBoxer
+      ? [rBore * 0.92, 0]
+      : [Math.min(deckDist * 0.64, rCrankPulley * 2.05), 0];
+    const tensPos: [number, number] = isBoxer
+      ? [rBore * 0.54, -rBore * 0.92]
+      : [rBore * 0.58, -rBore * 1.32];
+    return { altPos, wpPos, tensPos };
+  }, [isBoxer, rBore, deckDist, rCrankPulley]);
+
+  const { chainTex, beltTex } = useMemo(
+    () => ({
+      chainTex: createAnimatedBeltTexture('timing_chain'),
+      beltTex: createAnimatedBeltTexture('ribbed_belt'),
+    }),
+    []
+  );
+
+  useEffect(() => {
+    return () => {
+      chainTex.dispose();
+      beltTex.dispose();
+    };
+  }, [chainTex, beltTex]);
+
+  // Cached sculpted CAD geometries per parameter configuration
   const cadGeoms = useMemo(() => {
     const webGeom = createCounterweightGeometry(rCrank, rCrankPin, rBore * 0.14);
-    const flywheelGeom = createGearGeometry(rFlywheel * 0.88, rMainJournal * 0.65, 0.024, 38);
-    const crankSprocketGeom = createGearGeometry(rCrank * 0.62, rMainJournal * 0.6, 0.016, 20);
-    const camSprocketGeom = createGearGeometry(rBore * 0.42, rCamJournal * 0.5, 0.014, 28);
+    const flywheelGeom = createGearGeometry(rFlywheel * 0.9, rMainJournal * 0.65, 0.024, 42);
+    const crankSprocketGeom = createGearGeometry(rCrankSpr, rMainJournal * 0.6, 0.016, 22);
+    const camSprocketGeom = createGearGeometry(rCamSpr, rCamJournal * 0.55, 0.015, 34);
+    const crankPulleyGeom = createGearGeometry(rCrankPulley, rMainJournal * 0.5, 0.022, 32);
     const rodBeamGeom = createHBeamRodGeometry(lRod, rBore);
     const camLobeGeom = createCamLobeGeometry(rCamJournal * 1.25, maxLift * 1.25, rBore * 0.18);
     const springGeom = createHelicalSpringGeometry(rBore * 0.125, springH, rBore * 0.024);
+    const turboBladeGeom = createTurboAirfoilBladeGeometry(rBore);
 
-    // Exhaust curved tube geometries (+1 = normal inline/left bank, -1 = mirrored right V/Boxer bank)
+    const crankcaseGeom = createCrankcaseSaddleGeometry(
+      blockLen,
+      rBore,
+      Math.max(0.01, -cylBaseR * 0.06),
+      -cylBaseR * 0.52,
+      rBore * (isVOrBoxer ? 1.28 : 1.12)
+    );
+    const sumpPanGeom = createSteppedOilPanGeometry(
+      blockLen,
+      -cylBaseR * 0.52,
+      sumpDepth,
+      rBore * 1.88
+    );
+    const pickupTubeGeom = new THREE.TubeGeometry(
+      new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-blockLen * 0.18, -cylBaseR * 0.52 - sumpDepth * 0.72, 0),
+        new THREE.Vector3(-blockLen * 0.1, -cylBaseR * 0.52 - sumpDepth * 0.45, 0),
+        new THREE.Vector3(0, -cylBaseR * 0.25, 0),
+      ]),
+      12,
+      rBore * 0.11,
+      8,
+      false
+    );
+    const dipstickGeom = new THREE.TubeGeometry(
+      new THREE.CatmullRomCurve3([
+        new THREE.Vector3(blockMidX + blockLen * 0.12, -cylBaseR * 0.42, rBore * 0.95),
+        new THREE.Vector3(blockMidX + blockLen * 0.2, deckDist * 0.35, rBore * 1.18),
+        new THREE.Vector3(blockMidX + blockLen * 0.24, deckDist * 0.95, rBore * 1.24),
+      ]),
+      14,
+      0.0055,
+      8,
+      false
+    );
+
+    const camZ = rBore * 0.44;
+    const headGeoms = banks.map((b) => {
+      const bankLen = b.maxX - b.minX + rBore * 1.65;
+      return createCylinderHeadGeometry(bankLen, rBore, headCastingH);
+    });
+    const coverGeoms = banks.map((b) => {
+      const coverLen = b.maxX - b.minX + rBore * 1.48;
+      return createDohcCoverGeometry(coverLen, rBore, coverHeight, isRadial);
+    });
+
+    // Exact tangent timing chain per bank at exact xTiming plane (forward of all pistons!)
+    const timingChainGeoms = banks.map((b) => {
+      const uy = Math.cos(b.bankAngleRad);
+      const uz = Math.sin(b.bankAngleRad);
+      const wy = -uz;
+      const wz = uy;
+      const yIn = camDeckDist * uy + camZ * wy;
+      const zIn = camDeckDist * uz + camZ * wz;
+      const yEx = camDeckDist * uy - camZ * wy;
+      const zEx = camDeckDist * uz - camZ * wz;
+      const loops: PulleyLoopCircle[] = [
+        { y: 0, z: 0, r: rCrankSpr * 0.94 },
+        { y: yIn, z: zIn, r: rCamSpr * 0.94 },
+        { y: yEx, z: zEx, r: rCamSpr * 0.94 },
+      ];
+      return createClosedBeltRibbonGeometry(xTiming, 0.012, 0.004, loops);
+    });
+
+    // Exact tangent front serpentine V-belt at exact xBelt plane (50mm ahead of block front!)
+    const feadBeltGeom = createClosedBeltRibbonGeometry(xBelt, 0.017, 0.0042, [
+      { y: 0, z: 0, r: rCrankPulley * 0.96 },
+      { y: feadLayout.altPos[0], z: feadLayout.altPos[1], r: rAltPulley * 0.96 },
+      { y: feadLayout.wpPos[0], z: feadLayout.wpPos[1], r: rWpPulley * 0.96 },
+      { y: feadLayout.tensPos[0], z: feadLayout.tensPos[1], r: rTensPulley * 0.96 },
+    ]);
+
     const makeExGeom = (zSign: number) =>
       new THREE.TubeGeometry(
         new THREE.CatmullRomCurve3([
@@ -407,65 +899,63 @@ export function PistonEngineModel({
         10,
         false
       );
-    const exRunnerGeom = makeExGeom(1);
-    const exRunnerMirrorGeom = makeExGeom(-1);
-    const inRunnerGeom = makeInGeom(1);
-    const inRunnerMirrorGeom = makeInGeom(-1);
-
-    // Timing belt closed ribbon connecting crank (0,0) to twin cams (camDeckDist, ±camZ)
-    const camZ = rBore * 0.44;
-    const beltSpanY = camDeckDist;
-    const beltGeoms = banks.map((b) => {
-      const uy = Math.cos(b.bankAngleRad);
-      const uz = Math.sin(b.bankAngleRad);
-      const wy = -uz;
-      const wz = uy;
-      const beltX = b.maxX + rBore * 0.72;
-      const pts = [
-        new THREE.Vector3(beltX, -rCrank * 0.55 * uy, -rCrank * 0.55 * uz),
-        new THREE.Vector3(beltX, beltSpanY * uy - camZ * wy, beltSpanY * uz - camZ * wz),
-        new THREE.Vector3(beltX, (beltSpanY + rBore * 0.34) * uy, (beltSpanY + rBore * 0.34) * uz),
-        new THREE.Vector3(beltX, beltSpanY * uy + camZ * wy, beltSpanY * uz + camZ * wz),
-      ];
-      return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), 36, 0.0085, 8, true);
-    });
-
-    const coverGeoms = banks.map((b) =>
-      createDohcCoverGeometry(b.maxX - b.minX, rBore, coverHeight, isRadial)
-    );
 
     return {
       webGeom,
       flywheelGeom,
       crankSprocketGeom,
       camSprocketGeom,
+      crankPulleyGeom,
       rodBeamGeom,
       camLobeGeom,
       springGeom,
-      exRunnerGeom,
-      exRunnerMirrorGeom,
-      inRunnerGeom,
-      inRunnerMirrorGeom,
-      beltGeoms,
+      turboBladeGeom,
+      crankcaseGeom,
+      sumpPanGeom,
+      pickupTubeGeom,
+      dipstickGeom,
+      headGeoms,
       coverGeoms,
+      timingChainGeoms,
+      feadBeltGeom,
+      exRunnerGeom: makeExGeom(1),
+      exRunnerMirrorGeom: makeExGeom(-1),
+      inRunnerGeom: makeInGeom(1),
+      inRunnerMirrorGeom: makeInGeom(-1),
     };
   }, [
     rCrank,
     rCrankPin,
     rMainJournal,
     rFlywheel,
+    rCrankSpr,
+    rCamSpr,
+    rCrankPulley,
+    rAltPulley,
+    rWpPulley,
+    rTensPulley,
     rCamJournal,
     maxLift,
     rInRunner,
     rExRunner,
     coverHeight,
+    headCastingH,
     rBore,
     lRod,
     springH,
+    cylBaseR,
+    deckDist,
     headDist,
     camDeckDist,
+    sumpDepth,
+    blockLen,
+    blockMidX,
+    xTiming,
+    xBelt,
     banks,
+    feadLayout,
     isRadial,
+    isVOrBoxer,
   ]);
 
   const fxChambers = useMemo<CylinderChamberAnchor[]>(() => {
@@ -491,8 +981,18 @@ export function PistonEngineModel({
     if (!b0) return { inFlowAnchor: null, exFlowAnchor: null };
     if (isRadial) {
       return {
-        inFlowAnchor: { pos: [-rBore * 1.2, cylTop * 0.8, 0], dir: [1, -0.35, 0], radius: rBore * 0.45, span: 0.24 },
-        exFlowAnchor: { pos: [-rBore * 1.25, -cylTop * 0.85, 0], dir: [-1, -0.25, 0], radius: rBore * 0.45, span: 0.28 },
+        inFlowAnchor: {
+          pos: [-rBore * 1.2, cylTop * 0.8, 0],
+          dir: [1, -0.35, 0],
+          radius: rBore * 0.45,
+          span: 0.24,
+        },
+        exFlowAnchor: {
+          pos: [-rBore * 1.25, -cylTop * 0.85, 0],
+          dir: [-1, -0.25, 0],
+          radius: rBore * 0.45,
+          span: 0.28,
+        },
       };
     }
     const uy = Math.cos(b0.bankAngleRad);
@@ -507,9 +1007,9 @@ export function PistonEngineModel({
     const exZ = -zS * rBore * 2.08;
     return {
       inFlowAnchor: {
-        pos: [b0.midX + pLen * 0.54, inY * uy + inZ * wy, inY * uz + inZ * wz],
+        pos: [b0.midX + pLen * 0.56 + 0.04, inY * uy + inZ * wy, inY * uz + inZ * wz],
         dir: [-1, 0, 0],
-        radius: rInRunner * 1.35,
+        radius: rThrottle * 0.95,
         span: 0.28,
       },
       exFlowAnchor: {
@@ -519,7 +1019,7 @@ export function PistonEngineModel({
         span: 0.32,
       },
     };
-  }, [banks, isRadial, isVOrBoxer, rBore, cylTop, camDeckDist, headDist, rInRunner, rExRunner]);
+  }, [banks, isRadial, isVOrBoxer, rBore, cylTop, camDeckDist, headDist, rThrottle, rExRunner]);
 
   useEffect(() => {
     return () => {
@@ -527,15 +1027,23 @@ export function PistonEngineModel({
       cadGeoms.flywheelGeom.dispose();
       cadGeoms.crankSprocketGeom.dispose();
       cadGeoms.camSprocketGeom.dispose();
+      cadGeoms.crankPulleyGeom.dispose();
       cadGeoms.rodBeamGeom.dispose();
       cadGeoms.camLobeGeom.dispose();
       cadGeoms.springGeom.dispose();
+      cadGeoms.turboBladeGeom.dispose();
+      cadGeoms.crankcaseGeom.dispose();
+      cadGeoms.sumpPanGeom.dispose();
+      cadGeoms.pickupTubeGeom.dispose();
+      cadGeoms.dipstickGeom.dispose();
+      cadGeoms.headGeoms.forEach((g) => g.dispose());
+      cadGeoms.coverGeoms.forEach((g) => g.dispose());
+      cadGeoms.timingChainGeoms.forEach((g) => g.dispose());
+      cadGeoms.feadBeltGeom.dispose();
       cadGeoms.exRunnerGeom.dispose();
       cadGeoms.exRunnerMirrorGeom.dispose();
       cadGeoms.inRunnerGeom.dispose();
       cadGeoms.inRunnerMirrorGeom.dispose();
-      cadGeoms.beltGeoms.forEach((g) => g.dispose());
-      cadGeoms.coverGeoms.forEach((g) => g.dispose());
     };
   }, [cadGeoms]);
 
@@ -553,19 +1061,45 @@ export function PistonEngineModel({
       const g = partRefs.current[meta.id];
       if (!g) continue;
       g.position.set(
-        meta.explodeOffset[0] * k,
-        meta.explodeOffset[1] * k,
-        meta.explodeOffset[2] * k
+        (meta.explodeOffset[0] * k) / modelFitScale,
+        (meta.explodeOffset[1] * k) / modelFitScale,
+        (meta.explodeOffset[2] * k) / modelFitScale
       );
     }
 
+    let dTheta = 0;
     if (spool > 0.004) {
       const rpmScale = pistonParams.redlineRpm / 7500;
-      crankAngleRef.current += dt * (4 + spool * 26 * rpmScale);
+      dTheta = dt * (4 + spool * 26 * rpmScale);
+      crankAngleRef.current += dTheta;
     }
     const theta = crankAngleRef.current;
     if (crankGroupRef.current) {
       crankGroupRef.current.rotation.x = theta;
+    }
+
+    // Live accessory pulley speeds inversely scaled by diameter ratio (Crank/Pulley)
+    if (altPulleyRef.current) {
+      altPulleyRef.current.rotation.x = theta * (rCrankPulley / Math.max(0.005, rAltPulley));
+    }
+    if (wpPulleyRef.current) {
+      wpPulleyRef.current.rotation.x = theta * (rCrankPulley / Math.max(0.005, rWpPulley));
+    }
+    if (tensPulleyRef.current) {
+      tensPulleyRef.current.rotation.x = -theta * (rCrankPulley / Math.max(0.005, rTensPulley));
+    }
+
+    // Continuous GPU belt & chain texture scroll synchronized to crank delta
+    if (dTheta > 0) {
+      const revDelta = dTheta / (Math.PI * 2);
+      beltTex.offset.x = (beltTex.offset.x + revDelta * 0.38) % 1;
+      chainTex.offset.x = (chainTex.offset.x + revDelta * 0.42) % 1;
+    }
+
+    // Live Throttle Body Butterfly Valve opening (7 deg idle -> 85 deg WOT)
+    if (throttleButterflyRef.current) {
+      const alphaRad = ((7 + 78 * (engineThrottlePct / 100)) * Math.PI) / 180;
+      throttleButterflyRef.current.rotation.y = engineRunning ? alphaRad : 0.12;
     }
 
     // Dual Overhead Camshafts turn at exactly 0.5x crank speed
@@ -576,16 +1110,17 @@ export function PistonEngineModel({
       if (camEx) camEx.rotation.x = theta * 0.5;
     }
 
-    // Live spinning billet turbo compressor wheel (spool speed)
     if (turboWheelRef.current && spool > 0.004) {
       turboWheelRef.current.rotation.x += dt * (18 + spool * 75);
     }
 
-    // Subtle load-driven exhaust thermal glow
-    const glowIntensity = Math.max(0, (spool - 0.32) * 1.15);
+    const thermalIntensity =
+      engineRunning && showCombustionFx && exhaustGasTempC > 520
+        ? Math.min(0.65, ((exhaustGasTempC - 520) / 400) * (0.25 + 0.75 * spool))
+        : Math.max(0, (spool - 0.35) * 0.85);
     for (const mat of headerMatsRef.current) {
       if (!mat) continue;
-      mat.emissiveIntensity = glowIntensity;
+      mat.emissiveIntensity = thermalIntensity;
     }
 
     const thetaDeg = ((theta * 180) / Math.PI) % 720;
@@ -607,7 +1142,6 @@ export function PistonEngineModel({
       const pGrp = pistonRefs.current[i];
       if (pGrp) {
         pGrp.position.set(c.axialXMm * MM_TO_SCENE, wristDist * uy, wristDist * uz);
-        // Align piston +Y axis exactly along bank vector (0, cos(bankRad), sin(bankRad))
         pGrp.rotation.x = bankRad;
       }
 
@@ -621,7 +1155,6 @@ export function PistonEngineModel({
         rGrp.quaternion.copy(tmpQuat);
       }
 
-      // 4-stroke synchronized poppet valve lift & helical coil spring compression
       const fIn = computeValveLiftFactor(thetaDeg, c.firingPhaseDeg, 'in');
       const fEx = computeValveLiftFactor(thetaDeg, c.firingPhaseDeg, 'ex');
       const liftIn = fIn * maxLift;
@@ -641,14 +1174,16 @@ export function PistonEngineModel({
 
   const evalPart = (id: string, isCover = false) => {
     const isSelected = selectedPartId === id;
-    const hidden = isCover && engineCoverMode === 'no_cover';
+    const isolatedOut =
+      visualizationMode === 'isolate' && Boolean(selectedPartId) && !isSelected;
+    const hidden = isolatedOut || (isCover && engineCoverMode === 'no_cover');
     const ghost = isCover && engineCoverMode === 'ghost_cover' && !isSelected;
     const halfCut = isCover && engineCoverMode === 'half_cutaway';
     const wireframe = visualizationMode === 'wireframe';
     const transparent =
       ghost || visualizationMode === 'transparent' || visualizationMode === 'xray';
     let opacity = 1;
-    if (ghost) opacity = 0.16;
+    if (ghost) opacity = 0.22;
     else if (visualizationMode === 'xray') opacity = 0.35;
     else if (visualizationMode === 'transparent') opacity = 0.55;
     return {
@@ -657,6 +1192,7 @@ export function PistonEngineModel({
       wireframe,
       transparent,
       opacity,
+      depthWrite: !transparent,
       clippingPlanes: halfCut ? [halfCutPlane] : [],
     };
   };
@@ -665,7 +1201,10 @@ export function PistonEngineModel({
   const pPistons = evalPart('ice_pistons_rods');
   const pBlock = evalPart('ice_block', true);
   const pHeads = evalPart('ice_heads', true);
+  const pTiming = evalPart('ice_timing_fead');
   const pManifolds = evalPart('ice_manifolds');
+  const pAccessories = evalPart('ice_accessories');
+  const pTurbo = evalPart('ice_turbo');
 
   const handleClick = (id: string, e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation();
@@ -683,19 +1222,29 @@ export function PistonEngineModel({
     );
   };
 
+  const b0 = banks[0];
+
   return (
-    <group>
-      {/* 1. Forged Crankshaft, Counterweight Webs, Ring-Gear Flywheel & Harmonic Damper */}
+    <group scale={modelFitScale}>
+      {/* 1. Forged Crankshaft, Counterweight Webs, Flywheel, Timing Sprocket & Damper Pulley */}
       <group
+        visible={pCrank.visible}
         ref={(el) => {
           partRefs.current.ice_crankshaft = el;
         }}
         onClick={(e) => handleClick('ice_crankshaft', e)}
       >
         <group ref={crankGroupRef}>
-          {/* Precision ground main journal shaft */}
-          <mesh rotation={[0, 0, Math.PI / 2]}>
-            <cylinderGeometry args={[rMainJournal * 0.55, rMainJournal * 0.55, engLen + 0.12, 24]} />
+          {/* Precision ground main journal shaft spanning full axial layout [xFlywheel .. xBelt+0.015] */}
+          <mesh position={[(xFlywheel + xBelt) * 0.5, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
+            <cylinderGeometry
+              args={[
+                rMainJournal * 0.55,
+                rMainJournal * 0.55,
+                xBelt - xFlywheel + 0.03,
+                24,
+              ]}
+            />
             <meshStandardMaterial
               color={pCrank.isSelected ? '#00D9FF' : '#94A3B8'}
               metalness={0.9}
@@ -704,8 +1253,8 @@ export function PistonEngineModel({
             />
           </mesh>
 
-          {/* Rear Lightened Flywheel with Machined Ring Gear & Clutch Bolt Pattern */}
-          <group position={[-engLen * 0.5 - 0.045, 0, 0]}>
+          {/* Rear Lightened Flywheel with Machined Ring Gear & Clutch Bolts */}
+          <group position={[xFlywheel, 0, 0]}>
             <mesh geometry={cadGeoms.flywheelGeom}>
               <meshStandardMaterial
                 color={pCrank.isSelected ? '#00D9FF' : '#475569'}
@@ -720,7 +1269,11 @@ export function PistonEngineModel({
               return (
                 <mesh
                   key={bi}
-                  position={[-0.015, Math.cos(ba) * rFlywheel * 0.56, Math.sin(ba) * rFlywheel * 0.56]}
+                  position={[
+                    -0.015,
+                    Math.cos(ba) * rFlywheel * 0.56,
+                    Math.sin(ba) * rFlywheel * 0.56,
+                  ]}
                   rotation={[0, 0, Math.PI / 2]}
                 >
                   <cylinderGeometry args={[0.007, 0.007, 0.012, 6]} />
@@ -730,33 +1283,56 @@ export function PistonEngineModel({
             })}
           </group>
 
-          {/* Front Multi-Ribbed Harmonic Damper Pulley + Timing Sprocket */}
-          <group position={[engLen * 0.5 + 0.042, 0, 0]}>
-            <mesh rotation={[0, 0, Math.PI / 2]}>
-              <cylinderGeometry args={[rBore * 0.62, rBore * 0.62, 0.026, 28]} />
-              <meshStandardMaterial color="#1E293B" metalness={0.62} roughness={0.38} />
-            </mesh>
-            <mesh position={[0.008, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
-              <cylinderGeometry args={[rBore * 0.42, rBore * 0.42, 0.014, 24]} />
-              <meshStandardMaterial color="#94A3B8" metalness={0.9} roughness={0.2} />
-            </mesh>
-            {[0, 1, 2, 3, 4, 5].map((bi) => {
-              const ba = (bi / 6) * Math.PI * 2;
-              return (
-                <mesh
-                  key={bi}
-                  position={[0.018, Math.cos(ba) * rBore * 0.34, Math.sin(ba) * rBore * 0.34]}
-                  rotation={[0, 0, Math.PI / 2]}
-                >
-                  <cylinderGeometry args={[0.005, 0.005, 0.008, 6]} />
-                  <meshStandardMaterial color="#E2E8F0" metalness={0.94} roughness={0.16} />
+          {/* Crankshaft Timing Sprocket strictly at x = xTiming (or Nose Gear on Radial) */}
+          {!isRadial ? (
+            <>
+              <mesh position={[xTiming, 0, 0]} geometry={cadGeoms.crankSprocketGeom}>
+                <meshStandardMaterial color="#CBD5E1" metalness={0.9} roughness={0.22} />
+              </mesh>
+
+              {/* Front Multi-Ribbed Harmonic Damper Pulley strictly at x = xBelt */}
+              <group position={[xBelt, 0, 0]}>
+                <mesh geometry={cadGeoms.crankPulleyGeom}>
+                  <meshStandardMaterial color="#1E293B" metalness={0.68} roughness={0.34} />
                 </mesh>
-              );
-            })}
-            <mesh position={[-0.022, 0, 0]} geometry={cadGeoms.crankSprocketGeom}>
-              <meshStandardMaterial color="#CBD5E1" metalness={0.9} roughness={0.22} />
-            </mesh>
-          </group>
+                <mesh position={[0.009, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
+                  <cylinderGeometry
+                    args={[rCrankPulley * 0.56, rCrankPulley * 0.56, 0.014, 24]}
+                  />
+                  <meshStandardMaterial color="#94A3B8" metalness={0.9} roughness={0.2} />
+                </mesh>
+                {[0, 1, 2, 3, 4, 5].map((bi) => {
+                  const ba = (bi / 6) * Math.PI * 2;
+                  return (
+                    <mesh
+                      key={bi}
+                      position={[
+                        0.018,
+                        Math.cos(ba) * rCrankPulley * 0.42,
+                        Math.sin(ba) * rCrankPulley * 0.42,
+                      ]}
+                      rotation={[0, 0, Math.PI / 2]}
+                    >
+                      <cylinderGeometry args={[0.005, 0.005, 0.008, 6]} />
+                      <meshStandardMaterial color="#E2E8F0" metalness={0.94} roughness={0.16} />
+                    </mesh>
+                  );
+                })}
+              </group>
+            </>
+          ) : (
+            /* Aircraft Radial Nose Propeller Drive Shaft & Polished Aero Spinner Hub */
+            <group position={[xBelt, 0, 0]}>
+              <mesh rotation={[0, 0, -Math.PI / 2]}>
+                <coneGeometry args={[rMainJournal * 1.45, rBore * 0.95, 24]} />
+                <meshStandardMaterial color="#CBD5E1" metalness={0.92} roughness={0.16} />
+              </mesh>
+              <mesh position={[-0.035, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
+                <cylinderGeometry args={[rMainJournal * 1.38, rMainJournal * 1.38, 0.025, 24]} />
+                <meshStandardMaterial color="#475569" metalness={0.86} roughness={0.26} />
+              </mesh>
+            </group>
+          )}
 
           {/* Crankpins flanked by Twin Forged Teardrop Counterweight Cheeks */}
           {kin.cylinders.map((c) => {
@@ -766,7 +1342,9 @@ export function PistonEngineModel({
             return (
               <group key={c.index}>
                 <mesh position={[cx, py, pz]} rotation={[0, 0, Math.PI / 2]}>
-                  <cylinderGeometry args={[rCrankPin * 0.68, rCrankPin * 0.68, rBore * 0.42, 18]} />
+                  <cylinderGeometry
+                    args={[rCrankPin * 0.68, rCrankPin * 0.68, rBore * 0.42, 18]}
+                  />
                   <meshStandardMaterial color="#E2E8F0" metalness={0.92} roughness={0.16} />
                 </mesh>
                 {[-rBore * 0.25, rBore * 0.25].map((wx) => (
@@ -783,11 +1361,12 @@ export function PistonEngineModel({
             );
           })}
         </group>
-        {renderLabel('ice_crankshaft', [-engLen * 0.5, -rBore * 1.65, 0])}
+        {renderLabel('ice_crankshaft', [xFlywheel, -rBore * 1.65, 0])}
       </group>
 
       {/* 2. Forged 3-Ring Pistons, Wrist Pins & Tapered H-Beam Connecting Rods */}
       <group
+        visible={pPistons.visible}
         ref={(el) => {
           partRefs.current.ice_pistons_rods = el;
         }}
@@ -800,7 +1379,6 @@ export function PistonEngineModel({
                 pistonRefs.current[idx] = el;
               }}
             >
-              {/* Machined Compression Crown (y = 0..+pistonCompH from wrist pin) */}
               <mesh position={[0, pistonCompH * 0.5, 0]}>
                 <cylinderGeometry args={[rBore * 0.96, rBore * 0.96, pistonCompH, 28]} />
                 <meshStandardMaterial
@@ -810,7 +1388,6 @@ export function PistonEngineModel({
                   wireframe={pPistons.wireframe}
                 />
               </mesh>
-              {/* Tapered Forged Skirt (y = 0..-pistonSkirtH below wrist pin) */}
               <mesh position={[0, -pistonSkirtH * 0.5, 0]}>
                 <cylinderGeometry args={[rBore * 0.91, rBore * 0.87, pistonSkirtH, 24]} />
                 <meshStandardMaterial
@@ -820,7 +1397,6 @@ export function PistonEngineModel({
                   wireframe={pPistons.wireframe}
                 />
               </mesh>
-              {/* 3 Distinct Piston Rings (2 Compression + 1 Oil Control) */}
               {[0.86, 0.68, 0.5].map((ryFrac, ri) => (
                 <mesh
                   key={ri}
@@ -835,20 +1411,19 @@ export function PistonEngineModel({
                   />
                 </mesh>
               ))}
-              {/* Hardened Steel Wrist / Gudgeon Pin */}
               <mesh rotation={[0, 0, Math.PI / 2]}>
-                <cylinderGeometry args={[rWristPin * 0.72, rWristPin * 0.72, rBore * 1.48, 16]} />
+                <cylinderGeometry
+                  args={[rWristPin * 0.72, rWristPin * 0.72, rBore * 1.48, 16]}
+                />
                 <meshStandardMaterial color="#94A3B8" metalness={0.94} roughness={0.14} />
               </mesh>
             </group>
 
-            {/* Tapered H-Beam Connecting Rod with Big-End Journal & ARP Cap Bolts */}
             <group
               ref={(el) => {
                 rodRefs.current[idx] = el;
               }}
             >
-              {/* Tapered H-Beam Shank */}
               <mesh geometry={cadGeoms.rodBeamGeom}>
                 <meshStandardMaterial
                   color={pPistons.isSelected ? '#00D9FF' : '#94A3B8'}
@@ -857,17 +1432,14 @@ export function PistonEngineModel({
                   wireframe={pPistons.wireframe}
                 />
               </mesh>
-              {/* Small-End Wrist Eye */}
               <mesh position={[0, lRod * 0.5, 0]} rotation={[0, 0, Math.PI / 2]}>
                 <cylinderGeometry args={[rBore * 0.29, rBore * 0.29, rBore * 0.24, 16]} />
                 <meshStandardMaterial color="#CBD5E1" metalness={0.88} roughness={0.22} />
               </mesh>
-              {/* Big-End Bearing Journal + Split Cap */}
               <mesh position={[0, -lRod * 0.5, 0]} rotation={[0, 0, Math.PI / 2]}>
                 <cylinderGeometry args={[rCrank * 0.5, rCrank * 0.5, rBore * 0.26, 20]} />
                 <meshStandardMaterial color="#64748B" metalness={0.88} roughness={0.24} />
               </mesh>
-              {/* Twin Forged Cap Bolts */}
               {[-rBore * 0.24, rBore * 0.24].map((bz) => (
                 <mesh key={bz} position={[0, -lRod * 0.5, bz]}>
                   <cylinderGeometry args={[0.0045, 0.0045, rCrank * 0.68, 6]} />
@@ -877,10 +1449,10 @@ export function PistonEngineModel({
             </group>
           </React.Fragment>
         ))}
-        {renderLabel('ice_pistons_rods', [0, headDist + 0.14, 0])}
+        {renderLabel('ice_pistons_rods', [blockMidX, headDist + 0.14, 0])}
       </group>
 
-      {/* 3. Cast Aluminum Crankcase, Finned Sump Oil Pan & Honed Cooling-Rib Cylinder Sleeves */}
+      {/* 3. Sculpted Crankcase Saddle, Stepped Oil Sump Pan, Pickup Strainer & Honed Liners */}
       <group
         visible={pBlock.visible}
         ref={(el) => {
@@ -889,56 +1461,105 @@ export function PistonEngineModel({
         onClick={(e) => handleClick('ice_block', e)}
       >
         {isRadial ? (
-          <mesh rotation={[0, 0, Math.PI / 2]}>
-            <cylinderGeometry args={[cylBaseR * 0.92, cylBaseR * 0.92, rBore * 2.1, 28]} />
-            <meshStandardMaterial
-              color={pBlock.isSelected ? '#00D9FF' : '#475569'}
-              metalness={0.78}
-              roughness={0.34}
-              wireframe={pBlock.wireframe}
-              transparent={pBlock.transparent}
-              opacity={pBlock.opacity}
-              clippingPlanes={pBlock.clippingPlanes}
-            />
-          </mesh>
-        ) : (
           <group>
-            {/* Upper Ribbed Cast Crankcase Skirt */}
-            <mesh position={[0, -cylBaseR * 0.28, 0]}>
-              <boxGeometry args={[engLen + 0.03, cylBaseR * 0.42, rBore * 2.25]} />
+            {/* Central Cylindrical Radial Crankcase Barrel + Tapered Front Nose Reduction Case */}
+            <mesh position={[blockMidX, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
+              <cylinderGeometry args={[cylBaseR * 0.94, cylBaseR * 0.94, rBore * 2.1, 28]} />
+              <meshStandardMaterial
+                color={pBlock.isSelected ? '#00D9FF' : '#475569'}
+                metalness={0.78}
+                roughness={0.34}
+                wireframe={pBlock.wireframe}
+                transparent={pBlock.transparent}
+                opacity={pBlock.opacity}
+                depthWrite={pBlock.depthWrite}
+                clippingPlanes={pBlock.clippingPlanes}
+              />
+            </mesh>
+            <mesh position={[xTiming - 0.015, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
+              <cylinderGeometry args={[rMainJournal * 1.9, cylBaseR * 0.9, 0.085, 24]} />
+              <meshStandardMaterial
+                color={pBlock.isSelected ? '#00D9FF' : '#334155'}
+                metalness={0.76}
+                roughness={0.36}
+                transparent={pBlock.transparent}
+                opacity={pBlock.opacity}
+                depthWrite={pBlock.depthWrite}
+                clippingPlanes={pBlock.clippingPlanes}
+              />
+            </mesh>
+          </group>
+        ) : (
+          <group position={[blockMidX, 0, 0]}>
+            {/* Contoured Crankcase Saddle */}
+            <mesh geometry={cadGeoms.crankcaseGeom}>
               <meshStandardMaterial
                 color={pBlock.isSelected ? '#00D9FF' : '#475569'}
                 metalness={0.74}
-                roughness={0.38}
+                roughness={0.36}
                 wireframe={pBlock.wireframe}
                 transparent={pBlock.transparent}
                 opacity={pBlock.opacity}
+                depthWrite={pBlock.depthWrite}
                 clippingPlanes={pBlock.clippingPlanes}
               />
             </mesh>
-            {/* Stepped Deep Oil Sump Pan + Cooling Fins */}
-            <mesh position={[0, -cylBaseR * 0.52 - sumpDepth * 0.5, 0]}>
-              <boxGeometry args={[engLen * 0.94, sumpDepth, rBore * 1.88]} />
+            {/* Front Timing-Chest Backing Plate & Accessory Bracket Bridge (xBlockFront .. xTiming) */}
+            <mesh position={[blockLen * 0.5 + 0.012, deckDist * 0.28, 0]} rotation={[0, 0, Math.PI / 2]}>
+              <cylinderGeometry
+                args={[rBore * 0.95, rBore * 1.15, xTiming - xBlockFront + 0.02, 20]}
+              />
+              <meshStandardMaterial
+                color={pBlock.isSelected ? '#00D9FF' : '#64748B'}
+                metalness={0.76}
+                roughness={0.35}
+                wireframe={pBlock.wireframe}
+                transparent={pBlock.transparent}
+                opacity={pBlock.opacity}
+                depthWrite={pBlock.depthWrite}
+                clippingPlanes={pBlock.clippingPlanes}
+              />
+            </mesh>
+            {/* Stepped Chamfered Oil Sump Pan */}
+            <mesh geometry={cadGeoms.sumpPanGeom}>
               <meshStandardMaterial
                 color={pBlock.isSelected ? '#00D9FF' : '#1E293B'}
-                metalness={0.62}
-                roughness={0.44}
+                metalness={0.64}
+                roughness={0.42}
                 wireframe={pBlock.wireframe}
                 transparent={pBlock.transparent}
                 opacity={pBlock.opacity}
+                depthWrite={pBlock.depthWrite}
                 clippingPlanes={pBlock.clippingPlanes}
               />
             </mesh>
-            {[-0.6, -0.3, 0, 0.3, 0.6].map((fz) => (
-              <mesh key={fz} position={[0, -cylBaseR * 0.54 - sumpDepth, fz * rBore]}>
-                <boxGeometry args={[engLen * 0.88, 0.008, 0.006]} />
-                <meshStandardMaterial color="#334155" metalness={0.72} roughness={0.36} />
+            {/* Internal Oil Pickup Tube & Mesh Strainer */}
+            <mesh geometry={cadGeoms.pickupTubeGeom}>
+              <meshStandardMaterial color="#94A3B8" metalness={0.85} roughness={0.28} />
+            </mesh>
+            <mesh position={[-blockLen * 0.18, -cylBaseR * 0.52 - sumpDepth * 0.72, 0]}>
+              <cylinderGeometry args={[rBore * 0.24, rBore * 0.16, rBore * 0.12, 16]} />
+              <meshStandardMaterial color="#64748B" metalness={0.82} roughness={0.32} />
+            </mesh>
+            {/* Longitudinal Cylindrical Sump Cooling Ribs & Brass Drain Plug */}
+            {[-0.55, -0.2, 0.2, 0.55].map((fz) => (
+              <mesh
+                key={fz}
+                position={[-blockLen * 0.22, -cylBaseR * 0.53 - sumpDepth, fz * rBore]}
+                rotation={[0, 0, Math.PI / 2]}
+              >
+                <cylinderGeometry args={[0.0045, 0.0045, blockLen * 0.42, 8]} />
+                <meshStandardMaterial color="#334155" metalness={0.76} roughness={0.34} />
               </mesh>
             ))}
+            <mesh position={[-blockLen * 0.36, -cylBaseR * 0.53 - sumpDepth, 0]}>
+              <cylinderGeometry args={[0.011, 0.011, 0.012, 6]} />
+              <meshStandardMaterial color="#D97706" metalness={0.9} roughness={0.22} />
+            </mesh>
           </group>
         )}
 
-        {/* Honed Cylinder Liners + Water-Jacket Cooling Collars */}
+        {/* Honed Cylinder Liners, Water-Jacket Collars & Freeze Plugs */}
         {kin.cylinders.map((c) => {
           const uy = Math.cos(c.bankAngleRad);
           const uz = Math.sin(c.bankAngleRad);
@@ -958,6 +1579,7 @@ export function PistonEngineModel({
                   wireframe={pBlock.wireframe}
                   transparent={pBlock.transparent}
                   opacity={pBlock.opacity}
+                  depthWrite={pBlock.depthWrite}
                   clippingPlanes={pBlock.clippingPlanes}
                 />
               </mesh>
@@ -970,36 +1592,46 @@ export function PistonEngineModel({
                     roughness={0.36}
                     transparent={pBlock.transparent}
                     opacity={pBlock.opacity}
+                    depthWrite={pBlock.depthWrite}
                   />
                 </mesh>
               ))}
+              {/* Brass Coolant Freeze Plugs on cylinder outer side */}
+              <mesh position={[0, 0, cylOuterR * 1.01]} rotation={[Math.PI / 2, 0, 0]}>
+                <cylinderGeometry args={[rBore * 0.19, rBore * 0.19, 0.006, 16]} />
+                <meshStandardMaterial
+                  color="#B45309"
+                  metalness={0.88}
+                  roughness={0.26}
+                  transparent={pBlock.transparent}
+                  opacity={pBlock.opacity}
+                  depthWrite={pBlock.depthWrite}
+                />
+              </mesh>
             </group>
           );
         })}
-        {renderLabel('ice_block', [0, -rBore * 1.45, 0])}
+        {renderLabel('ice_block', [blockMidX, -rBore * 1.55, 0])}
       </group>
 
-      {/* 4. DOHC Pent-Roof Cylinder Heads, 0.5x Live Camshafts, Animated 4-Valve Springs & Crimson Cam Covers */}
+      {/* 4. Sculpted Pent-Roof Heads, MLS Gasket, 0.5x Cams, Valves, Spark Plugs & Pencil Coils */}
       <group
         ref={(el) => {
           partRefs.current.ice_heads = el;
         }}
         onClick={(e) => handleClick('ice_heads', e)}
       >
-        {/* Per-Cylinder Cast Head, 4 Animated Poppet Valves & 4 Helical Springs */}
-        {kin.cylinders.map((c, idx) => {
-          const uy = Math.cos(c.bankAngleRad);
-          const uz = Math.sin(c.bankAngleRad);
-          const vBaseY = headDist - 0.015;
+        {/* Per-Bank Continuous Sculpted Aluminum Head Casting */}
+        {banks.map((b, bi) => {
+          const uy = Math.cos(b.bankAngleRad);
+          const uz = Math.sin(b.bankAngleRad);
           return (
             <group
-              key={c.index}
-              position={[c.axialXMm * MM_TO_SCENE, headDist * uy, headDist * uz]}
-              rotation={[c.bankAngleRad, 0, 0]}
+              key={`head_${b.bankIndex}`}
+              position={[b.midX, headDist * uy, headDist * uz]}
+              rotation={[b.bankAngleRad, 0, 0]}
             >
-              {/* Machined Aluminum Pent-Roof Cylinder Head Block */}
-              <mesh visible={pHeads.visible}>
-                <boxGeometry args={[rBore * 2.12, headCastingH, rBore * 2.02]} />
+              <mesh visible={pHeads.visible} geometry={cadGeoms.headGeoms[bi]}>
                 <meshStandardMaterial
                   color={pHeads.isSelected ? '#00D9FF' : '#B4BECA'}
                   metalness={0.82}
@@ -1007,220 +1639,448 @@ export function PistonEngineModel({
                   wireframe={pHeads.wireframe}
                   transparent={pHeads.transparent}
                   opacity={pHeads.opacity}
+                  depthWrite={pHeads.depthWrite}
                   clippingPlanes={pHeads.clippingPlanes}
                 />
               </mesh>
-
-              {/* Pair of Animated Intake Valves + Springs (mirrored into V-valley for V/Boxer) */}
-              {(() => {
-                const zS = isVOrBoxer && c.bankIndex === 1 ? -1 : 1;
-                return (
-                  <>
-                    <group position={[0, 0.012, zS * rBore * 0.34]} rotation={[zS * 0.26, 0, 0]}>
-                      <group
-                        ref={(el) => {
-                          intakeValveRefs.current[idx] = el;
-                        }}
-                      >
-                        {[-rBore * 0.34, rBore * 0.34].map((vx) => (
-                          <group key={vx} position={[vx, 0, 0]}>
-                            <mesh position={[0, valveLen * 0.38, 0]}>
-                              <cylinderGeometry args={[rBore * 0.036, rBore * 0.036, valveLen, 8]} />
-                              <meshStandardMaterial color="#E2E8F0" metalness={0.94} roughness={0.14} />
-                            </mesh>
-                            <mesh position={[0, -valveLen * 0.14, 0]}>
-                              <cylinderGeometry args={[rValveIn * 0.45, rValveIn * 0.12, 0.007, 16]} />
-                              <meshStandardMaterial color="#CBD5E1" metalness={0.9} roughness={0.2} />
-                            </mesh>
-                          </group>
-                        ))}
-                      </group>
-                      <group
-                        ref={(el) => {
-                          intakeSpringRefs.current[idx] = el;
-                        }}
-                        position={[0, 0.008, 0]}
-                      >
-                        {[-rBore * 0.34, rBore * 0.34].map((vx) => (
-                          <mesh key={vx} position={[vx, 0, 0]} geometry={cadGeoms.springGeom}>
-                            <meshStandardMaterial color="#94A3B8" metalness={0.88} roughness={0.24} />
-                          </mesh>
-                        ))}
-                      </group>
-                    </group>
-
-                    <group position={[0, 0.012, -zS * rBore * 0.34]} rotation={[-zS * 0.26, 0, 0]}>
-                      <group
-                        ref={(el) => {
-                          exhaustValveRefs.current[idx] = el;
-                        }}
-                      >
-                        {[-rBore * 0.34, rBore * 0.34].map((vx) => (
-                          <group key={vx} position={[vx, 0, 0]}>
-                            <mesh position={[0, valveLen * 0.38, 0]}>
-                              <cylinderGeometry args={[rBore * 0.036, rBore * 0.036, valveLen, 8]} />
-                              <meshStandardMaterial color="#E2E8F0" metalness={0.94} roughness={0.14} />
-                            </mesh>
-                            <mesh position={[0, -valveLen * 0.14, 0]}>
-                              <cylinderGeometry args={[rValveEx * 0.45, rValveEx * 0.12, 0.007, 16]} />
-                              <meshStandardMaterial color="#94A3B8" metalness={0.9} roughness={0.22} />
-                            </mesh>
-                          </group>
-                        ))}
-                      </group>
-                      <group
-                        ref={(el) => {
-                          exhaustSpringRefs.current[idx] = el;
-                        }}
-                        position={[0, 0.008, 0]}
-                      >
-                        {[-rBore * 0.34, rBore * 0.34].map((vx) => (
-                          <mesh key={vx} position={[vx, 0, 0]} geometry={cadGeoms.springGeom}>
-                            <meshStandardMaterial color="#94A3B8" metalness={0.88} roughness={0.24} />
-                          </mesh>
-                        ))}
-                      </group>
-                    </group>
-                  </>
-                );
-              })()}
-              {/* Suppress unused vBaseY lint if needed */}
-              <group position={[0, vBaseY - vBaseY, 0]} />
             </group>
           );
         })}
 
-        {/* Per-Bank 0.5x Overhead Camshafts, Lobes, Sprockets, Belt Loops & Contoured DOHC Valve Covers */}
-        {banks.map((b, bi) => {
-          const uy = Math.cos(b.bankAngleRad);
-          const uz = Math.sin(b.bankAngleRad);
-          const camDist = camDeckDist;
-          const camBarLen = Math.max(rBore * 1.4, b.maxX - b.minX + rBore * 1.45);
-          const zS = isVOrBoxer && b.bankIndex === 1 ? -1 : 1;
-          const camZOff = zS * rBore * 0.44;
+        {/* Per-Cylinder Copper MLS Fire Rings, Spark Plugs & Live Animated Valves + Springs */}
+        {kin.cylinders.map((c, idx) => {
+          const uy = Math.cos(c.bankAngleRad);
+          const uz = Math.sin(c.bankAngleRad);
+          const zS = isVOrBoxer && c.bankIndex === 1 ? -1 : 1;
+          const vXOffsets = isTwoValve ? [0] : [-rBore * 0.34, rBore * 0.34];
           return (
-            <React.Fragment key={b.bankIndex}>
-              <group
-                position={[b.midX, camDist * uy, camDist * uz]}
-                rotation={[b.bankAngleRad, 0, 0]}
+            <group
+              key={c.index}
+              position={[c.axialXMm * MM_TO_SCENE, headDist * uy, headDist * uz]}
+              rotation={[c.bankAngleRad, 0, 0]}
+            >
+              {/* Copper Head Gasket Fire Ring at deck seam */}
+              <mesh
+                position={[0, -headCastingH * 0.5, 0]}
+                rotation={[Math.PI / 2, 0, 0]}
               >
-                {/* Intake Camshaft (0.5x rotation) */}
+                <torusGeometry args={[rBore * 1.01, 0.0032, 6, 28]} />
+                <meshStandardMaterial color="#D97706" metalness={0.9} roughness={0.24} />
+              </mesh>
+
+              {/* Ceramic Insulator Spark Plug down Cylinder Centerline */}
+              <group position={[0, headCastingH * 0.45, 0]}>
+                <mesh>
+                  <cylinderGeometry args={[rBore * 0.09, rBore * 0.09, 0.022, 6]} />
+                  <meshStandardMaterial color="#94A3B8" metalness={0.92} roughness={0.18} />
+                </mesh>
+                <mesh position={[0, 0.024, 0]}>
+                  <cylinderGeometry args={[rBore * 0.068, rBore * 0.075, 0.032, 12]} />
+                  <meshStandardMaterial color="#F8FAFC" metalness={0.1} roughness={0.35} />
+                </mesh>
+              </group>
+
+              {/* Intake Valves + Springs */}
+              <group position={[0, 0.012, zS * rBore * 0.34]} rotation={[zS * 0.26, 0, 0]}>
                 <group
                   ref={(el) => {
-                    bankCamInRefs.current[bi] = el;
+                    intakeValveRefs.current[idx] = el;
                   }}
-                  position={[0, 0, camZOff]}
                 >
-                  <mesh rotation={[0, 0, Math.PI / 2]}>
-                    <cylinderGeometry args={[rBore * 0.11, rBore * 0.11, camBarLen, 14]} />
-                    <meshStandardMaterial color="#CBD5E1" metalness={0.9} roughness={0.2} />
-                  </mesh>
-                  {b.cylinders.map((c) => {
-                    const lx = c.axialXMm * MM_TO_SCENE - b.midX;
-                    const peakDeg = (c.firingPhaseDeg + 465) * 0.5;
-                    const lobeAngle = Math.PI - (peakDeg * Math.PI) / 180;
-                    return [-rBore * 0.34, rBore * 0.34].map((dx) => (
-                      <mesh
-                        key={`${c.index}_${dx}`}
-                        position={[lx + dx, 0, 0]}
-                        rotation={[lobeAngle, 0, 0]}
-                        geometry={cadGeoms.camLobeGeom}
-                      >
-                        <meshStandardMaterial color="#E2E8F0" metalness={0.92} roughness={0.18} />
+                  {vXOffsets.map((vx) => (
+                    <group key={vx} position={[vx, 0, 0]}>
+                      <mesh position={[0, valveLen * 0.38, 0]}>
+                        <cylinderGeometry args={[rBore * 0.036, rBore * 0.036, valveLen, 8]} />
+                        <meshStandardMaterial color="#E2E8F0" metalness={0.94} roughness={0.14} />
                       </mesh>
-                    ));
-                  })}
-                  <mesh position={[camBarLen * 0.5, 0, 0]} geometry={cadGeoms.camSprocketGeom}>
-                    <meshStandardMaterial color="#64748B" metalness={0.86} roughness={0.26} />
-                  </mesh>
+                      <mesh position={[0, -valveLen * 0.14, 0]}>
+                        <cylinderGeometry args={[rValveIn * 0.48, rValveIn * 0.12, 0.007, 16]} />
+                        <meshStandardMaterial color="#CBD5E1" metalness={0.9} roughness={0.2} />
+                      </mesh>
+                    </group>
+                  ))}
                 </group>
-
-                {/* Exhaust Camshaft (0.5x rotation) */}
                 <group
                   ref={(el) => {
-                    bankCamExRefs.current[bi] = el;
+                    intakeSpringRefs.current[idx] = el;
                   }}
-                  position={[0, 0, -camZOff]}
+                  position={[0, 0.008, 0]}
                 >
-                  <mesh rotation={[0, 0, Math.PI / 2]}>
-                    <cylinderGeometry args={[rBore * 0.11, rBore * 0.11, camBarLen, 14]} />
-                    <meshStandardMaterial color="#CBD5E1" metalness={0.9} roughness={0.2} />
-                  </mesh>
-                  {b.cylinders.map((c) => {
-                    const lx = c.axialXMm * MM_TO_SCENE - b.midX;
-                    const peakDeg = (c.firingPhaseDeg + 255) * 0.5;
-                    const lobeAngle = Math.PI - (peakDeg * Math.PI) / 180;
-                    return [-rBore * 0.34, rBore * 0.34].map((dx) => (
-                      <mesh
-                        key={`${c.index}_${dx}`}
-                        position={[lx + dx, 0, 0]}
-                        rotation={[lobeAngle, 0, 0]}
-                        geometry={cadGeoms.camLobeGeom}
-                      >
-                        <meshStandardMaterial color="#E2E8F0" metalness={0.92} roughness={0.18} />
-                      </mesh>
-                    ));
-                  })}
-                  <mesh position={[camBarLen * 0.5, 0, 0]} geometry={cadGeoms.camSprocketGeom}>
-                    <meshStandardMaterial color="#64748B" metalness={0.86} roughness={0.26} />
-                  </mesh>
-                </group>
-
-                {/* Contoured Crimson DOHC Valve Cover + Coil-on-Plug Packs (Respects Cover Cutaway) */}
-                <group visible={pHeads.visible} position={[0, -0.008, 0]}>
-                  <mesh geometry={cadGeoms.coverGeoms[bi]}>
-                    <meshStandardMaterial
-                      color={pHeads.isSelected ? '#00D9FF' : '#B91C1C'}
-                      metalness={0.46}
-                      roughness={0.28}
-                      wireframe={pHeads.wireframe}
-                      transparent={pHeads.transparent}
-                      opacity={pHeads.opacity}
-                      clippingPlanes={pHeads.clippingPlanes}
-                    />
-                  </mesh>
-                  {b.cylinders.map((c) => (
-                    <mesh
-                      key={c.index}
-                      position={[c.axialXMm * MM_TO_SCENE - b.midX, 0.032, 0]}
-                    >
-                      <boxGeometry args={[rBore * 0.38, 0.018, rBore * 0.32]} />
-                      <meshStandardMaterial
-                        color="#111827"
-                        metalness={0.35}
-                        roughness={0.48}
-                        transparent={pHeads.transparent}
-                        opacity={pHeads.opacity}
-                      />
+                  {vXOffsets.map((vx) => (
+                    <mesh key={vx} position={[vx, 0, 0]} geometry={cadGeoms.springGeom}>
+                      <meshStandardMaterial color="#94A3B8" metalness={0.88} roughness={0.24} />
                     </mesh>
                   ))}
-                  {/* Machined Billet Oil Filler Cap on first bank */}
-                  {bi === 0 && !isRadial && (
-                    <mesh position={[-camBarLen * 0.34, 0.044, camZOff * 0.58]}>
-                      <cylinderGeometry args={[rBore * 0.22, rBore * 0.24, 0.014, 16]} />
-                      <meshStandardMaterial
-                        color="#CBD5E1"
-                        metalness={0.9}
-                        roughness={0.2}
-                        transparent={pHeads.transparent}
-                        opacity={pHeads.opacity}
-                      />
-                    </mesh>
-                  )}
                 </group>
               </group>
 
-              {/* Timing Belt / Chain Ribbon connecting Crank to Cam Sprockets */}
-              <mesh geometry={cadGeoms.beltGeoms[bi]}>
-                <meshStandardMaterial color="#1F2937" metalness={0.22} roughness={0.72} />
-              </mesh>
-            </React.Fragment>
+              {/* Exhaust Valves + Springs */}
+              <group position={[0, 0.012, -zS * rBore * 0.34]} rotation={[-zS * 0.26, 0, 0]}>
+                <group
+                  ref={(el) => {
+                    exhaustValveRefs.current[idx] = el;
+                  }}
+                >
+                  {vXOffsets.map((vx) => (
+                    <group key={vx} position={[vx, 0, 0]}>
+                      <mesh position={[0, valveLen * 0.38, 0]}>
+                        <cylinderGeometry args={[rBore * 0.036, rBore * 0.036, valveLen, 8]} />
+                        <meshStandardMaterial color="#E2E8F0" metalness={0.94} roughness={0.14} />
+                      </mesh>
+                      <mesh position={[0, -valveLen * 0.14, 0]}>
+                        <cylinderGeometry args={[rValveEx * 0.48, rValveEx * 0.12, 0.007, 16]} />
+                        <meshStandardMaterial color="#94A3B8" metalness={0.9} roughness={0.22} />
+                      </mesh>
+                    </group>
+                  ))}
+                </group>
+                <group
+                  ref={(el) => {
+                    exhaustSpringRefs.current[idx] = el;
+                  }}
+                  position={[0, 0.008, 0]}
+                >
+                  {vXOffsets.map((vx) => (
+                    <mesh key={vx} position={[vx, 0, 0]} geometry={cadGeoms.springGeom}>
+                      <meshStandardMaterial color="#94A3B8" metalness={0.88} roughness={0.24} />
+                    </mesh>
+                  ))}
+                </group>
+              </group>
+            </group>
           );
         })}
+
+        {/* Per-Bank 0.5x Overhead Camshafts (DOHC for non-radial) OR OHV Pushrods & Rocker Covers (Radial) */}
+        {isRadial
+          ? kin.cylinders.map((c) => {
+              const uy = Math.cos(c.bankAngleRad);
+              const uz = Math.sin(c.bankAngleRad);
+              const wy = -uz;
+              const wz = uy;
+              const tubeMidR = (cylBaseR * 0.72 + headDist) * 0.5;
+              const tubeLen = Math.max(0.05, headDist - cylBaseR * 0.72);
+              return (
+                <group key={`rad_ohv_${c.index}`}>
+                  {/* Cast Aluminum Hemispherical OHV Rocker Cover */}
+                  <group
+                    visible={pHeads.visible}
+                    position={[0, (headDist + headCastingH * 0.68) * uy, (headDist + headCastingH * 0.68) * uz]}
+                    rotation={[c.bankAngleRad, 0, 0]}
+                  >
+                    <mesh>
+                      <cylinderGeometry args={[rBore * 0.58, rBore * 0.74, coverHeight * 1.18, 16]} />
+                      <meshStandardMaterial
+                        color={pHeads.isSelected ? '#00D9FF' : '#B91C1C'}
+                        metalness={0.48}
+                        roughness={0.28}
+                        transparent={pHeads.transparent}
+                        opacity={pHeads.opacity}
+                        depthWrite={pHeads.depthWrite}
+                        clippingPlanes={pHeads.clippingPlanes}
+                      />
+                    </mesh>
+                  </group>
+                  {/* Pair of Chrome OHV Pushrod Tubes from Nose Cam Ring to Head */}
+                  {[-rBore * 0.28, rBore * 0.28].map((tz, ti) => (
+                    <mesh
+                      key={ti}
+                      position={[
+                        xTiming * 0.35,
+                        tubeMidR * uy + tz * wy,
+                        tubeMidR * uz + tz * wz,
+                      ]}
+                      rotation={[c.bankAngleRad, 0, 0]}
+                    >
+                      <cylinderGeometry args={[rBore * 0.052, rBore * 0.052, tubeLen, 10]} />
+                      <meshStandardMaterial color="#E2E8F0" metalness={0.92} roughness={0.18} />
+                    </mesh>
+                  ))}
+                </group>
+              );
+            })
+          : banks.map((b, bi) => {
+              const uy = Math.cos(b.bankAngleRad);
+              const uz = Math.sin(b.bankAngleRad);
+              const camDist = camDeckDist;
+              const bRearX = b.minX - rBore * 0.68;
+              const camLenX = Math.max(rBore * 1.2, xTiming - bRearX);
+              const camMidX = (bRearX + xTiming) * 0.5;
+              const coverLenX = b.maxX - b.minX + rBore * 1.48;
+              const zS = isVOrBoxer && b.bankIndex === 1 ? -1 : 1;
+              const camZOff = zS * rBore * 0.44;
+              const vXOffsets = isTwoValve ? [0] : [-rBore * 0.34, rBore * 0.34];
+              return (
+                <React.Fragment key={b.bankIndex}>
+                  <group
+                    position={[0, camDist * uy, camDist * uz]}
+                    rotation={[b.bankAngleRad, 0, 0]}
+                  >
+                    {/* Intake Camshaft (0.5x rotation, sprocket anchored strictly at xTiming) */}
+                    <group
+                      ref={(el) => {
+                        bankCamInRefs.current[bi] = el;
+                      }}
+                      position={[camMidX, 0, camZOff]}
+                    >
+                      <mesh rotation={[0, 0, Math.PI / 2]}>
+                        <cylinderGeometry args={[rBore * 0.11, rBore * 0.11, camLenX, 14]} />
+                        <meshStandardMaterial color="#CBD5E1" metalness={0.9} roughness={0.2} />
+                      </mesh>
+                      {b.cylinders.map((c) => {
+                        const lx = c.axialXMm * MM_TO_SCENE - camMidX;
+                        const peakDeg = (c.firingPhaseDeg + 465) * 0.5;
+                        const lobeAngle = Math.PI - (peakDeg * Math.PI) / 180;
+                        return vXOffsets.map((dx) => (
+                          <mesh
+                            key={`${c.index}_${dx}`}
+                            position={[lx + dx, 0, 0]}
+                            rotation={[lobeAngle, 0, 0]}
+                            geometry={cadGeoms.camLobeGeom}
+                          >
+                            <meshStandardMaterial color="#E2E8F0" metalness={0.92} roughness={0.18} />
+                          </mesh>
+                        ));
+                      })}
+                      <mesh position={[camLenX * 0.5, 0, 0]} geometry={cadGeoms.camSprocketGeom}>
+                        <meshStandardMaterial color="#64748B" metalness={0.86} roughness={0.26} />
+                      </mesh>
+                    </group>
+
+                    {/* Exhaust Camshaft (0.5x rotation, sprocket anchored strictly at xTiming) */}
+                    <group
+                      ref={(el) => {
+                        bankCamExRefs.current[bi] = el;
+                      }}
+                      position={[camMidX, 0, -camZOff]}
+                    >
+                      <mesh rotation={[0, 0, Math.PI / 2]}>
+                        <cylinderGeometry args={[rBore * 0.11, rBore * 0.11, camLenX, 14]} />
+                        <meshStandardMaterial color="#CBD5E1" metalness={0.9} roughness={0.2} />
+                      </mesh>
+                      {b.cylinders.map((c) => {
+                        const lx = c.axialXMm * MM_TO_SCENE - camMidX;
+                        const peakDeg = (c.firingPhaseDeg + 255) * 0.5;
+                        const lobeAngle = Math.PI - (peakDeg * Math.PI) / 180;
+                        return vXOffsets.map((dx) => (
+                          <mesh
+                            key={`${c.index}_${dx}`}
+                            position={[lx + dx, 0, 0]}
+                            rotation={[lobeAngle, 0, 0]}
+                            geometry={cadGeoms.camLobeGeom}
+                          >
+                            <meshStandardMaterial color="#E2E8F0" metalness={0.92} roughness={0.18} />
+                          </mesh>
+                        ));
+                      })}
+                      <mesh position={[camLenX * 0.5, 0, 0]} geometry={cadGeoms.camSprocketGeom}>
+                        <meshStandardMaterial color="#64748B" metalness={0.86} roughness={0.26} />
+                      </mesh>
+                    </group>
+
+                    {/* Contoured Crimson DOHC Valve Cover + Cylindrical Ignition Coils + Oil Cap */}
+                    <group visible={pHeads.visible} position={[b.midX, -0.008, 0]}>
+                      <mesh geometry={cadGeoms.coverGeoms[bi]}>
+                        <meshStandardMaterial
+                          color={pHeads.isSelected ? '#00D9FF' : '#B91C1C'}
+                          metalness={0.46}
+                          roughness={0.28}
+                          wireframe={pHeads.wireframe}
+                          transparent={pHeads.transparent}
+                          opacity={pHeads.opacity}
+                          depthWrite={pHeads.depthWrite}
+                          clippingPlanes={pHeads.clippingPlanes}
+                        />
+                      </mesh>
+                      {b.cylinders.map((c) => (
+                        <group
+                          key={c.index}
+                          position={[c.axialXMm * MM_TO_SCENE - b.midX, 0.032, 0]}
+                        >
+                          <mesh>
+                            <cylinderGeometry args={[rBore * 0.13, rBore * 0.16, 0.022, 16]} />
+                            <meshStandardMaterial
+                              color="#111827"
+                              metalness={0.35}
+                              roughness={0.48}
+                              transparent={pHeads.transparent}
+                              opacity={pHeads.opacity}
+                              depthWrite={pHeads.depthWrite}
+                            />
+                          </mesh>
+                          <mesh position={[0, 0.015, 0]}>
+                            <cylinderGeometry args={[rBore * 0.08, rBore * 0.12, 0.012, 6]} />
+                            <meshStandardMaterial
+                              color="#334155"
+                              metalness={0.68}
+                              roughness={0.32}
+                              transparent={pHeads.transparent}
+                              opacity={pHeads.opacity}
+                              depthWrite={pHeads.depthWrite}
+                            />
+                          </mesh>
+                        </group>
+                      ))}
+                      {bi === 0 && (
+                        <mesh position={[-coverLenX * 0.32, 0.044, camZOff * 0.58]}>
+                          <cylinderGeometry args={[rBore * 0.22, rBore * 0.24, 0.014, 16]} />
+                          <meshStandardMaterial
+                            color="#CBD5E1"
+                            metalness={0.9}
+                            roughness={0.2}
+                            transparent={pHeads.transparent}
+                            opacity={pHeads.opacity}
+                            depthWrite={pHeads.depthWrite}
+                          />
+                        </mesh>
+                      )}
+                    </group>
+                  </group>
+                </React.Fragment>
+              );
+            })}
+        {renderLabel('ice_heads', [blockMidX, camDeckDist + 0.1, 0])}
       </group>
 
-      {/* 5. Curved Intake Plenum, Swept Tubular Exhaust Headers & Spinning Billet Turbocharger */}
+      {/* 5. Collision-Free Front Timing Chain (xTiming) & Serpentine V-Belt FEAD Drive (xBelt) */}
+      {!isRadial && (
+        <group
+          visible={pTiming.visible}
+          ref={(el) => {
+            partRefs.current.ice_timing_fead = el;
+          }}
+          onClick={(e) => handleClick('ice_timing_fead', e)}
+        >
+          {/* Per-Bank Animated Timing Chain Ribbon + Nylon Chain Guides at x = xTiming */}
+          {banks.map((b, bi) => {
+            const uy = Math.cos(b.bankAngleRad);
+            const uz = Math.sin(b.bankAngleRad);
+            const wy = -uz;
+            const wz = uy;
+            return (
+              <React.Fragment key={`chain_${b.bankIndex}`}>
+                <mesh geometry={cadGeoms.timingChainGeoms[bi]}>
+                  <meshStandardMaterial
+                    map={chainTex}
+                    color={pTiming.isSelected ? '#00D9FF' : '#FFFFFF'}
+                    metalness={0.76}
+                    roughness={0.3}
+                    wireframe={pTiming.wireframe}
+                  />
+                </mesh>
+                {/* Dark Nylon Timing Chain Guide Shoe */}
+                <mesh
+                  position={[
+                    xTiming,
+                    camDeckDist * 0.52 * uy + rBore * 0.36 * wy,
+                    camDeckDist * 0.52 * uz + rBore * 0.36 * wz,
+                  ]}
+                  rotation={[b.bankAngleRad, 0, 0]}
+                >
+                  <cylinderGeometry args={[0.008, 0.008, camDeckDist * 0.55, 8]} />
+                  <meshStandardMaterial color="#334155" metalness={0.25} roughness={0.65} />
+                </mesh>
+              </React.Fragment>
+            );
+          })}
+
+          {/* Multi-Ribbed Scrolling Serpentine V-Belt strictly at x = xBelt */}
+          <mesh geometry={cadGeoms.feadBeltGeom}>
+            <meshStandardMaterial
+              map={beltTex}
+              color={pTiming.isSelected ? '#00D9FF' : '#FFFFFF'}
+              metalness={0.18}
+              roughness={0.78}
+              wireframe={pTiming.wireframe}
+            />
+          </mesh>
+
+          {/* Alternator (Finned Aluminum Housing + Copper Stator + Spinning Pulley) */}
+          <group position={[xBelt, feadLayout.altPos[0], feadLayout.altPos[1]]}>
+            <group ref={altPulleyRef}>
+              <mesh rotation={[0, 0, Math.PI / 2]}>
+                <cylinderGeometry args={[rAltPulley, rAltPulley, 0.02, 22]} />
+                <meshStandardMaterial color="#334155" metalness={0.84} roughness={0.28} />
+              </mesh>
+              {[0, Math.PI * 0.67, Math.PI * 1.33].map((ba) => (
+                <mesh
+                  key={ba}
+                  position={[0.011, Math.sin(ba) * rAltPulley * 0.55, Math.cos(ba) * rAltPulley * 0.55]}
+                  rotation={[0, 0, Math.PI / 2]}
+                >
+                  <cylinderGeometry args={[0.004, 0.004, 0.006, 6]} />
+                  <meshStandardMaterial color="#E2E8F0" metalness={0.92} roughness={0.18} />
+                </mesh>
+              ))}
+            </group>
+            {/* Finned Alternator Housing & Copper Stator Ring behind pulley */}
+            <mesh position={[-0.048, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
+              <cylinderGeometry args={[rAltPulley * 1.48, rAltPulley * 1.48, 0.056, 20]} />
+              <meshStandardMaterial
+                color={pTiming.isSelected ? '#00D9FF' : '#94A3B8'}
+                metalness={0.78}
+                roughness={0.34}
+              />
+            </mesh>
+            <mesh position={[-0.048, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
+              <cylinderGeometry args={[rAltPulley * 1.5, rAltPulley * 1.5, 0.016, 20]} />
+              <meshStandardMaterial color="#B45309" metalness={0.86} roughness={0.28} />
+            </mesh>
+          </group>
+
+          {/* Water Pump (Scroll Volute + Coolant Outlet Neck + Spinning Pulley) */}
+          <group position={[xBelt, feadLayout.wpPos[0], feadLayout.wpPos[1]]}>
+            <group ref={wpPulleyRef}>
+              <mesh rotation={[0, 0, Math.PI / 2]}>
+                <cylinderGeometry args={[rWpPulley, rWpPulley, 0.018, 22]} />
+                <meshStandardMaterial color="#1E293B" metalness={0.75} roughness={0.32} />
+              </mesh>
+              {[0, Math.PI * 0.5, Math.PI, Math.PI * 1.5].map((ba) => (
+                <mesh
+                  key={ba}
+                  position={[0.01, Math.sin(ba) * rWpPulley * 0.58, Math.cos(ba) * rWpPulley * 0.58]}
+                  rotation={[0, 0, Math.PI / 2]}
+                >
+                  <cylinderGeometry args={[0.004, 0.004, 0.006, 6]} />
+                  <meshStandardMaterial color="#CBD5E1" metalness={0.9} roughness={0.2} />
+                </mesh>
+              ))}
+            </group>
+            <mesh position={[-0.032, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
+              <cylinderGeometry args={[rWpPulley * 1.18, rWpPulley * 1.32, 0.028, 20]} />
+              <meshStandardMaterial color="#64748B" metalness={0.8} roughness={0.34} />
+            </mesh>
+            {/* Thermostat / Upper Radiator Hose Neck */}
+            <mesh position={[-0.03, rWpPulley * 0.85, -rWpPulley * 0.72]} rotation={[0.55, 0, 0]}>
+              <cylinderGeometry args={[rWpPulley * 0.28, rWpPulley * 0.34, rWpPulley * 0.9, 14]} />
+              <meshStandardMaterial color="#94A3B8" metalness={0.8} roughness={0.3} />
+            </mesh>
+          </group>
+
+          {/* Spring-Loaded Belt Tensioner & Pivoting Arm */}
+          <group position={[xBelt, feadLayout.tensPos[0], feadLayout.tensPos[1]]}>
+            <group ref={tensPulleyRef}>
+              <mesh rotation={[0, 0, Math.PI / 2]}>
+                <cylinderGeometry args={[rTensPulley, rTensPulley, 0.018, 20]} />
+                <meshStandardMaterial color="#94A3B8" metalness={0.86} roughness={0.24} />
+              </mesh>
+              <mesh position={[0.009, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
+                <cylinderGeometry args={[rTensPulley * 0.28, rTensPulley * 0.28, 0.008, 6]} />
+                <meshStandardMaterial color="#D97706" metalness={0.9} roughness={0.22} />
+              </mesh>
+            </group>
+            <mesh position={[-0.025, -rTensPulley * 0.75, 0]} rotation={[0, 0, Math.PI / 2]}>
+              <cylinderGeometry args={[rTensPulley * 0.72, rTensPulley * 0.72, 0.022, 16]} />
+              <meshStandardMaterial color="#475569" metalness={0.78} roughness={0.36} />
+            </mesh>
+          </group>
+          {renderLabel('ice_timing_fead', [xBelt, feadLayout.wpPos[0] + rWpPulley * 1.4, 0])}
+        </group>
+      )}
+
+      {/* 6. Swept Headers, Curved Runners, Plenum, Live Throttle Butterfly & Billet Fuel Rail */}
       <group
+        visible={pManifolds.visible}
         ref={(el) => {
           partRefs.current.ice_manifolds = el;
         }}
@@ -1234,7 +2094,6 @@ export function PistonEngineModel({
               position={[c.axialXMm * MM_TO_SCENE, 0, 0]}
               rotation={[c.bankAngleRad, 0, 0]}
             >
-              {/* Swept Tubular Bronze/Titanium Exhaust Header with Load Thermal Glow */}
               <mesh geometry={mirrorZ ? cadGeoms.exRunnerMirrorGeom : cadGeoms.exRunnerGeom}>
                 <meshStandardMaterial
                   ref={(el) => {
@@ -1248,7 +2107,6 @@ export function PistonEngineModel({
                   wireframe={pManifolds.wireframe}
                 />
               </mesh>
-              {/* Curved Intake Runner */}
               <mesh geometry={mirrorZ ? cadGeoms.inRunnerMirrorGeom : cadGeoms.inRunnerGeom}>
                 <meshStandardMaterial
                   color={pManifolds.isSelected ? '#00D9FF' : '#94A3B8'}
@@ -1261,9 +2119,8 @@ export function PistonEngineModel({
           );
         })}
 
-        {/* Contoured Intake Surge Tank / Plenum & Exhaust Collector Pipes per Bank */}
         {!isRadial &&
-          banks.map((b) => {
+          banks.map((b, bi) => {
             const uy = Math.cos(b.bankAngleRad);
             const uz = Math.sin(b.bankAngleRad);
             const wy = -uz;
@@ -1274,9 +2131,11 @@ export function PistonEngineModel({
             const inZ = zS * rBore * 0.96;
             const exY = headDist - rBore * 0.74;
             const exZ = -zS * rBore * 2.08;
+            const railY = headDist + rBore * 0.36;
+            const railZ = zS * rBore * 1.15;
             return (
               <React.Fragment key={b.bankIndex}>
-                {/* Cast Aluminum Intake Plenum Log */}
+                {/* Contoured Aluminum Intake Plenum */}
                 <mesh
                   position={[b.midX, inY * uy + inZ * wy, inY * uz + inZ * wz]}
                   rotation={[b.bankAngleRad, 0, Math.PI / 2]}
@@ -1289,6 +2148,54 @@ export function PistonEngineModel({
                     wireframe={pManifolds.wireframe}
                   />
                 </mesh>
+
+                {/* Anodized Billet Fuel Rail + Per-Cylinder Fuel Injectors */}
+                <group position={[b.midX, railY * uy + railZ * wy, railY * uz + railZ * wz]}>
+                  <mesh rotation={[0, 0, Math.PI / 2]}>
+                    <cylinderGeometry args={[rBore * 0.085, rBore * 0.085, pLen * 0.92, 12]} />
+                    <meshStandardMaterial color="#0284C7" metalness={0.86} roughness={0.22} />
+                  </mesh>
+                  {b.cylinders.map((c) => (
+                    <mesh
+                      key={`inj_${c.index}`}
+                      position={[c.axialXMm * MM_TO_SCENE - b.midX, -rBore * 0.14, -zS * rBore * 0.12]}
+                      rotation={[zS * 0.55, 0, 0]}
+                    >
+                      <cylinderGeometry args={[rBore * 0.06, rBore * 0.04, rBore * 0.32, 10]} />
+                      <meshStandardMaterial color="#1E293B" metalness={0.5} roughness={0.4} />
+                    </mesh>
+                  ))}
+                </group>
+
+                {/* Live Throttle Body + Rotating Brass Butterfly Valve on Primary Bank */}
+                {bi === 0 && (
+                  <group
+                    position={[b.midX + pLen * 0.54, inY * uy + inZ * wy, inY * uz + inZ * wz]}
+                  >
+                    <mesh rotation={[0, 0, Math.PI / 2]}>
+                      <cylinderGeometry args={[rThrottle, rThrottle * 1.06, rThrottle * 1.15, 20, 1, true]} />
+                      <meshStandardMaterial
+                        color="#94A3B8"
+                        metalness={0.85}
+                        roughness={0.24}
+                        side={THREE.DoubleSide}
+                      />
+                    </mesh>
+                    {/* Live Throttle Butterfly Plate rotating 7 -> 85 deg */}
+                    <group ref={throttleButterflyRef}>
+                      <mesh rotation={[0, 0, Math.PI / 2]}>
+                        <cylinderGeometry args={[rThrottle * 0.9, rThrottle * 0.9, 0.004, 18]} />
+                        <meshStandardMaterial color="#D97706" metalness={0.9} roughness={0.2} />
+                      </mesh>
+                    </group>
+                    {/* Electronic TPS Actuator Motor */}
+                    <mesh position={[0, rThrottle * 1.05, rThrottle * 0.5]}>
+                      <cylinderGeometry args={[rThrottle * 0.45, rThrottle * 0.45, rThrottle * 0.85, 14]} />
+                      <meshStandardMaterial color="#1E293B" metalness={0.45} roughness={0.5} />
+                    </mesh>
+                  </group>
+                )}
+
                 {/* Longitudinal Exhaust Collector Pipe */}
                 <mesh
                   position={[b.midX, exY * uy + exZ * wy, exY * uz + exZ * wz]}
@@ -1305,30 +2212,119 @@ export function PistonEngineModel({
               </React.Fragment>
             );
           })}
+        {b0 &&
+          renderLabel('ice_manifolds', [
+            b0.midX,
+            camDeckDist + rBore * 1.15,
+            rBore * 1.15,
+          ])}
+      </group>
 
-        {/* Boosted Turbocharger Assembly with Live Spinning 8-Blade Billet Compressor Wheel */}
-        {pistonParams.boostBar > 0.05 && (
-          <group position={[-engLen * 0.5 - 0.14, headDist * 0.48, -rBore * 1.55]}>
-            {/* Snail Compressor Housing */}
+      {/* 7. Starter Motor & Solenoid, Spin-On Oil Filter & Engine Oil Dipstick */}
+      {!isRadial && (
+        <group
+          visible={pAccessories.visible}
+          ref={(el) => {
+            partRefs.current.ice_accessories = el;
+          }}
+          onClick={(e) => handleClick('ice_accessories', e)}
+        >
+          {/* High-Torque Starter Motor + Solenoid meshing at Rear Flywheel Ring Gear */}
+          <group
+            position={[
+              xFlywheel + rStarter * 1.65,
+              -rFlywheel * 0.42,
+              isBoxer ? -rBore * 1.45 : rBore * 1.25,
+            ]}
+          >
+            <mesh rotation={[0, 0, Math.PI / 2]}>
+              <cylinderGeometry args={[rStarter, rStarter, rStarter * 2.35, 18]} />
+              <meshStandardMaterial
+                color={pAccessories.isSelected ? '#00D9FF' : '#1E293B'}
+                metalness={0.65}
+                roughness={0.38}
+              />
+            </mesh>
+            {/* Top Piggyback Solenoid */}
+            <mesh position={[0.01, rStarter * 1.15, 0]} rotation={[0, 0, Math.PI / 2]}>
+              <cylinderGeometry args={[rStarter * 0.56, rStarter * 0.56, rStarter * 1.6, 14]} />
+              <meshStandardMaterial color="#475569" metalness={0.78} roughness={0.3} />
+            </mesh>
+            {/* Bendix Pinion Nose extending toward Flywheel Ring Gear */}
+            <mesh position={[-rStarter * 1.45, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
+              <cylinderGeometry args={[rStarter * 0.36, rStarter * 0.42, rStarter * 0.65, 12]} />
+              <meshStandardMaterial color="#CBD5E1" metalness={0.9} roughness={0.22} />
+            </mesh>
+          </group>
+
+          {/* Spin-On Oil Filter Canister + Filter Adapter Boss */}
+          <group
+            position={[
+              blockMidX - blockLen * 0.08,
+              -cylBaseR * 0.32,
+              rBore * (isBoxer ? 1.55 : 1.18),
+            ]}
+            rotation={[0.72, 0, 0]}
+          >
+            <mesh>
+              <cylinderGeometry args={[rOilFilter * 0.92, rOilFilter * 0.95, rOilFilter * 1.95, 20]} />
+              <meshStandardMaterial
+                color={pAccessories.isSelected ? '#00D9FF' : '#0284C7'}
+                metalness={0.55}
+                roughness={0.32}
+              />
+            </mesh>
+            <mesh position={[0, -rOilFilter * 1.0, 0]}>
+              <cylinderGeometry args={[rOilFilter * 0.98, rOilFilter * 0.98, 0.012, 20]} />
+              <meshStandardMaterial color="#94A3B8" metalness={0.85} roughness={0.26} />
+            </mesh>
+          </group>
+
+          {/* Dipstick Tube + Bright Yellow Pull Loop Handle */}
+          <mesh geometry={cadGeoms.dipstickGeom}>
+            <meshStandardMaterial color="#64748B" metalness={0.84} roughness={0.28} />
+          </mesh>
+          <mesh
+            position={[blockMidX + blockLen * 0.24, deckDist * 0.99, rBore * 1.24]}
+            rotation={[0, Math.PI / 4, 0]}
+          >
+            <torusGeometry args={[0.014, 0.004, 8, 16]} />
+            <meshStandardMaterial color="#FACC15" metalness={0.2} roughness={0.4} />
+          </mesh>
+          {renderLabel('ice_accessories', [
+            xFlywheel + rStarter * 1.65,
+            -rFlywheel * 0.85,
+            rBore * 1.25,
+          ])}
+        </group>
+      )}
+
+      {/* 8. Boosted Turbocharger Assembly with Swept Airfoil Billet Compressor Inducer */}
+      {pistonParams.boostBar > 0.05 && (
+        <group
+          visible={pTurbo.visible}
+          ref={(el) => {
+            partRefs.current.ice_turbo = el;
+          }}
+          onClick={(e) => handleClick('ice_turbo', e)}
+        >
+          <group position={[xBlockRear - 0.11, headDist * 0.48, -rBore * 1.55]}>
             <mesh rotation={[0, Math.PI / 2, 0]}>
               <torusGeometry args={[rBore * 0.58, rBore * 0.28, 16, 28]} />
               <meshStandardMaterial
-                color={pManifolds.isSelected ? '#00D9FF' : '#CBD5E1'}
+                color={pTurbo.isSelected ? '#00D9FF' : '#CBD5E1'}
                 metalness={0.86}
                 roughness={0.22}
               />
             </mesh>
-            {/* Turbine Hot-Side Volute */}
             <mesh position={[rBore * 0.52, 0, 0]} rotation={[0, Math.PI / 2, 0]}>
               <torusGeometry args={[rBore * 0.52, rBore * 0.24, 14, 24]} />
               <meshStandardMaterial color="#78350F" metalness={0.8} roughness={0.36} />
             </mesh>
-            {/* Center Cartridge Bearing Housing */}
             <mesh position={[rBore * 0.26, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
               <cylinderGeometry args={[rBore * 0.28, rBore * 0.28, rBore * 0.52, 16]} />
               <meshStandardMaterial color="#475569" metalness={0.85} roughness={0.28} />
             </mesh>
-            {/* Spinning 8-Blade Billet Compressor Inducer */}
             <group ref={turboWheelRef} position={[-rBore * 0.14, 0, 0]}>
               <mesh rotation={[0, 0, Math.PI / 2]}>
                 <coneGeometry args={[rBore * 0.16, rBore * 0.24, 12]} />
@@ -1339,20 +2335,20 @@ export function PistonEngineModel({
                 return (
                   <mesh
                     key={bi}
-                    position={[0, Math.sin(ang) * rBore * 0.24, Math.cos(ang) * rBore * 0.24]}
-                    rotation={[-ang, 0.35, 0]}
+                    geometry={cadGeoms.turboBladeGeom}
+                    rotation={[ang, 0.32, 0]}
                   >
-                    <boxGeometry args={[rBore * 0.12, rBore * 0.32, 0.004]} />
                     <meshStandardMaterial color="#E2E8F0" metalness={0.92} roughness={0.16} />
                   </mesh>
                 );
               })}
             </group>
           </group>
-        )}
-      </group>
+          {renderLabel('ice_turbo', [xBlockRear - 0.11, headDist * 0.85, -rBore * 1.55])}
+        </group>
+      )}
 
-      {/* 6. 4-Stroke Combustion Flame, Spark Ignition, Intake Air Swirl & Exhaust Plume FX */}
+      {/* 9. 4-Stroke Combustion Flame, Spark Ignition, Intake Air Swirl & Exhaust Plume FX */}
       <CylinderFourStrokeFx
         chambers={fxChambers}
         crankDegRef={crankDegRef}

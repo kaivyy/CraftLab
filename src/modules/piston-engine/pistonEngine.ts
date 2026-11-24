@@ -1,5 +1,6 @@
 import {
   attachSuggestionsToFields,
+  type CoupledParameterSuggestion,
   type ParameterHealthCheck,
   type SystemDesignHealth,
 } from '@/core/engineering/validation/designHealth';
@@ -41,6 +42,33 @@ export interface PistonKinematicsResult {
   engineLengthMm: number;
 }
 
+export interface PistonAxialLayoutMm {
+  xMinCylMm: number;
+  xMaxCylMm: number;
+  xBlockRearMm: number;
+  xBlockFrontMm: number;
+  xFlywheelMm: number;
+  xTimingPlaneMm: number;
+  xAccessoryBeltPlaneMm: number;
+  beltClearanceFromPistonMm: number;
+  overallLengthMm: number;
+  overallWidthMm: number;
+  overallHeightMm: number;
+  crankPulleyDiaMm: number;
+  camSprocketDiaMm: number;
+  waterPumpPulleyDiaMm: number;
+  alternatorPulleyDiaMm: number;
+  idlerPulleyDiaMm: number;
+  tensionerPulleyDiaMm: number;
+  oilFilterDiaMm: number;
+  starterMotorDiaMm: number;
+  throttleBoreDiaMm: number;
+  isoMainBearingClearanceUm: number;
+  isoPistonWallClearanceUm: number;
+  isoMainJournalFitCode: string;
+  isoValveGuideFitCode: string;
+}
+
 export interface PistonPartDimensions {
   borePitchMm: number;
   linerWallThicknessMm: number;
@@ -67,6 +95,7 @@ export interface PistonPartDimensions {
   conRodBeamWidthMm: number;
   intakeRunnerDiaMm: number;
   exhaustRunnerDiaMm: number;
+  layout: PistonAxialLayoutMm;
 }
 
 export interface PistonEngineSummary {
@@ -636,7 +665,8 @@ export function computePistonKinematics(params: PistonEngineParams): PistonKinem
 }
 
 /**
- * Derive physical ICE component dimensions (mm & cc) using Heywood / Taylor / Bosch empirical sizing.
+ * Derive physical ICE component dimensions (mm & cc) & collision-free axial layout
+ * using Heywood / Taylor / Bosch empirical sizing and ISO 286 clearance fits.
  */
 export function computePistonPartDimensions(params: PistonEngineParams): PistonPartDimensions {
   const kin = computePistonKinematics(params);
@@ -654,8 +684,17 @@ export function computePistonPartDimensions(params: PistonEngineParams): PistonP
   const crankR = stroke * 0.5;
   const deckHeightMm = crankR + rod + pistonCompressionHeightMm + 1.0;
 
-  const maxSpanX = kin.cylinders.reduce((acc, c) => Math.max(acc, Math.abs(c.axialXMm)), 0);
-  const blockLengthMm = Math.max(bore * 1.65, maxSpanX * 2 + bore * 1.45);
+  const xMinCylMm = kin.cylinders.reduce((acc, c) => Math.min(acc, c.axialXMm), 0);
+  const xMaxCylMm = kin.cylinders.reduce((acc, c) => Math.max(acc, c.axialXMm), 0);
+  const blockEndPadMm = bore * 0.5 + linerWallThicknessMm + 16;
+  const xBlockRearMm = xMinCylMm - blockEndPadMm;
+  const xBlockFrontMm = xMaxCylMm + blockEndPadMm;
+  const xFlywheelMm = xBlockRearMm - 28;
+  const xTimingPlaneMm = xBlockFrontMm + 22;
+  const xAccessoryBeltPlaneMm = xTimingPlaneMm + 28;
+  const beltClearanceFromPistonMm = xTimingPlaneMm - (xMaxCylMm + bore * 0.5);
+
+  const blockLengthMm = xBlockFrontMm - xBlockRearMm;
 
   let blockWidthMm = bore * 2.25;
   if (params.layout === 'v_angle') {
@@ -675,20 +714,46 @@ export function computePistonPartDimensions(params: PistonEngineParams): PistonP
 
   const headHeightMm = Math.max(72, bore * 1.18);
   const valveCoverHeightMm = Math.max(38, bore * 0.54);
-  const intakeValveDiaMm = bore * (params.valvesPerCyl >= 4 ? 0.375 : 0.45);
-  const exhaustValveDiaMm = bore * (params.valvesPerCyl >= 4 ? 0.315 : 0.38);
+  const intakeValveDiaMm = bore * (params.valvesPerCyl >= 4 ? 0.405 : 0.46);
+  const exhaustValveDiaMm = bore * (params.valvesPerCyl >= 4 ? 0.345 : 0.39);
   const maxValveLiftMm = Math.min(intakeValveDiaMm * 0.31, Math.max(7.5, stroke * 0.135));
   const camshaftJournalDiaMm = Math.max(22, bore * 0.31);
 
-  const crankMainJournalDiaMm = Math.max(38, bore * 0.64);
-  const crankPinDiaMm = Math.max(32, bore * 0.55);
+  const crankMainJournalDiaMm = Math.max(
+    38,
+    bore * (params.boostBar > 0.3 || n >= 8 ? 0.7 : 0.64)
+  );
+  const crankPinDiaMm = Math.max(32, bore * (params.boostBar > 0.3 ? 0.6 : 0.56));
   const wristPinDiaMm = Math.max(16, bore * 0.24);
-  const crankshaftLengthMm = blockLengthMm + 65;
+  const crankshaftLengthMm = xAccessoryBeltPlaneMm - xFlywheelMm;
   const flywheelDiaMm =
     n === 1 ? Math.max(145, bore * 2.35) : Math.max(180, Math.min(340, bore * 3.15));
   const conRodBeamWidthMm = Math.max(11, bore * 0.17);
   const intakeRunnerDiaMm = Math.max(28, bore * 0.5);
   const exhaustRunnerDiaMm = Math.max(26, bore * 0.44);
+
+  const crankPulleyDiaMm = Math.round(Math.max(92, bore * 1.38));
+  const camSprocketDiaMm = Math.round(Math.max(76, bore * 1.15));
+  const waterPumpPulleyDiaMm = Math.round(Math.max(64, crankPulleyDiaMm * 0.72));
+  const alternatorPulleyDiaMm = Math.round(Math.max(46, crankPulleyDiaMm * 0.44));
+  const idlerPulleyDiaMm = Math.round(Math.max(52, crankPulleyDiaMm * 0.52));
+  const tensionerPulleyDiaMm = Math.round(Math.max(56, crankPulleyDiaMm * 0.56));
+  const oilFilterDiaMm = Math.round(Math.max(66, bore * 0.85));
+  const starterMotorDiaMm = Math.round(Math.max(68, bore * 0.82));
+  const throttleBoreDiaMm = Math.round(Math.max(40, bore * 0.68));
+
+  const overallLengthMm = xAccessoryBeltPlaneMm + 18 - (xFlywheelMm - 16);
+  const overallWidthMm =
+    params.layout === 'boxer' || params.layout === 'radial'
+      ? Math.max(blockWidthMm + 90, flywheelDiaMm + 40)
+      : Math.max(blockWidthMm + 150, flywheelDiaMm + 45);
+  const overallHeightMm =
+    params.layout === 'radial'
+      ? overallWidthMm
+      : deckHeightMm + headHeightMm * 0.55 + valveCoverHeightMm + oilSumpDepthMm;
+
+  const isoMainBearingClearanceUm = Math.round(crankMainJournalDiaMm * 0.82);
+  const isoPistonWallClearanceUm = Math.round(bore * 0.55);
 
   return {
     borePitchMm,
@@ -716,6 +781,32 @@ export function computePistonPartDimensions(params: PistonEngineParams): PistonP
     conRodBeamWidthMm,
     intakeRunnerDiaMm,
     exhaustRunnerDiaMm,
+    layout: {
+      xMinCylMm,
+      xMaxCylMm,
+      xBlockRearMm,
+      xBlockFrontMm,
+      xFlywheelMm,
+      xTimingPlaneMm,
+      xAccessoryBeltPlaneMm,
+      beltClearanceFromPistonMm,
+      overallLengthMm,
+      overallWidthMm,
+      overallHeightMm,
+      crankPulleyDiaMm,
+      camSprocketDiaMm,
+      waterPumpPulleyDiaMm,
+      alternatorPulleyDiaMm,
+      idlerPulleyDiaMm,
+      tensionerPulleyDiaMm,
+      oilFilterDiaMm,
+      starterMotorDiaMm,
+      throttleBoreDiaMm,
+      isoMainBearingClearanceUm,
+      isoPistonWallClearanceUm,
+      isoMainJournalFitCode: 'ISO 286-2 g6 / H6',
+      isoValveGuideFitCode: 'ISO 286-2 f7 / H7',
+    },
   };
 }
 
@@ -1204,7 +1295,79 @@ export function evaluatePistonEngineHealth(params: PistonEngineParams): SystemDe
     }),
   ];
 
-  const coupledRecommendations = attachSuggestionsToFields(fields, []);
+  const rawRecommendations: CoupledParameterSuggestion[] = [];
+
+  if (params.cycleType !== 'diesel_4s' && params.boostBar > 0.5 && params.compressionRatio > 11.0) {
+    const recCr = 9.5;
+    rawRecommendations.push({
+      id: 'ice-boost-cr',
+      sourceKey: 'compressionRatio',
+      sourceLabel: 'Compression Ratio',
+      targetKey: 'compressionRatio',
+      targetLabel: 'Compression Ratio',
+      currentValue: params.compressionRatio,
+      suggestedValue: recCr,
+      unit: ':1',
+      actionText: `Turunkan Compression Ratio dari ${params.compressionRatio.toFixed(1)}:1 ke ${recCr.toFixed(1)}:1 untuk Boost ${params.boostBar.toFixed(1)} bar`,
+      rationale:
+        'Kombinasi rasio kompresi tinggi dengan boost turbo memperbesar risiko knocking/detonasi saat beban penuh.',
+      journalReference: 'Heywood Ch. 9 Knock-Limited SI Turbo Compression Envelope',
+    });
+  }
+
+  if (full.meanPistonSpeedMs > 25.5) {
+    const safeRedline =
+      Math.floor(((24.5 * 60) / (2 * (params.strokeMm / 1000))) / 100) * 100;
+    rawRecommendations.push({
+      id: 'ice-sp-redline',
+      sourceKey: 'compressionRatio',
+      sourceLabel: 'Mean Piston Speed (Sp)',
+      targetKey: 'redlineRpm',
+      targetLabel: 'Redline Speed',
+      currentValue: params.redlineRpm,
+      suggestedValue: Math.max(2000, safeRedline),
+      unit: 'RPM',
+      actionText: `Turunkan Redline Speed dari ${params.redlineRpm} RPM ke ${Math.max(2000, safeRedline)} RPM`,
+      rationale: `Mean piston speed ${full.meanPistonSpeedMs.toFixed(1)} m/s melampaui batas aman cincin piston/choke intake 25.5 m/s.`,
+      journalReference: 'Heywood / Bosch Mean Piston Speed Limit (<= 25 m/s)',
+    });
+  }
+
+  if (full.rodStrokeRatio < 1.45) {
+    const recRod = Math.round(params.strokeMm * 1.65);
+    rawRecommendations.push({
+      id: 'ice-rod-stroke',
+      sourceKey: 'compressionRatio',
+      sourceLabel: 'Con-Rod / Stroke Ratio',
+      targetKey: 'conRodLengthMm',
+      targetLabel: 'Connecting Rod Length',
+      currentValue: params.conRodLengthMm,
+      suggestedValue: recRod,
+      unit: 'mm',
+      actionText: `Panjangkan Connecting Rod dari ${params.conRodLengthMm} mm ke ${recRod} mm`,
+      rationale: `Rasio L/S ${full.rodStrokeRatio.toFixed(2)} terlalu pendek (< 1.45) sehingga menimbulkan gaya dorong samping piston tinggi.`,
+      journalReference: 'Taylor Internal Combustion Engine (L/S = 1.5 - 2.1)',
+    });
+  }
+
+  if (full.bmepBar > 28) {
+    const recBoost = 1.4;
+    rawRecommendations.push({
+      id: 'ice-bmep-boost',
+      sourceKey: 'compressionRatio',
+      sourceLabel: 'Peak BMEP',
+      targetKey: 'boostBar',
+      targetLabel: 'Turbo / Supercharger Boost',
+      currentValue: params.boostBar,
+      suggestedValue: recBoost,
+      unit: 'bar',
+      actionText: `Kurangi Boost dari ${params.boostBar.toFixed(1)} bar ke ${recBoost.toFixed(1)} bar`,
+      rationale: `Peak BMEP ${full.bmepBar.toFixed(1)} bar melewati batas blok produksi standar (28 bar).`,
+      journalReference: 'Heywood Ch. 2 Production BMEP Limit',
+    });
+  }
+
+  const coupledRecommendations = attachSuggestionsToFields(fields, rawRecommendations);
   const allChecks = [...Object.values(fields), ...systemChecks];
   const criticalCount = allChecks.filter((c) => c.status === 'critical').length;
   const warningCount = allChecks.filter((c) => c.status === 'low' || c.status === 'over').length;

@@ -14,6 +14,7 @@ import { animationRuntime } from '@/three/animationRuntime';
 import { PistonEngineViewport } from '@/three/viewport/PistonEngineViewport';
 import {
   CadDropdown,
+  FitStatusBadge,
   MetricCell,
   NumberInputRow,
   Panel,
@@ -154,6 +155,69 @@ export function PistonEngineStudioView() {
             {health.criticalCount} Critical
           </div>
         </div>
+        {(health.criticalCount > 0 || health.warningCount > 0) && (
+          <ul className="space-y-1 pt-1 border-t border-[#292929]/70 text-[11px]">
+            {health.systemChecks
+              .filter((c) => c.status !== 'optimal')
+              .map((chk) => (
+                <li key={chk.key} className="flex items-start justify-between gap-1.5">
+                  <span className="text-[#F5F5F5]">
+                    {chk.label}: {chk.reason}
+                  </span>
+                  <FitStatusBadge status={chk.status} text={chk.badgeText} />
+                </li>
+              ))}
+          </ul>
+        )}
+        {health.coupledRecommendations.length > 0 && (
+          <div className="pt-1.5 border-t border-[#292929]/70 space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold text-[#00D9FF]">
+                Saran Penyesuaian Parameter Terkait (Jurnal Ilmiah)
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  for (const rec of health.coupledRecommendations) {
+                    updatePistonEngineParam(
+                      rec.targetKey as keyof typeof pistonEngineParams,
+                      rec.suggestedValue as never
+                    );
+                  }
+                }}
+                className="px-2 py-0.5 text-[10px] font-semibold rounded-[2px] border border-[#00D9FF]/60 bg-[#00D9FF]/15 text-[#00D9FF] hover:bg-[#00D9FF]/25 shrink-0"
+              >
+                Terapkan Semua
+              </button>
+            </div>
+            <ul className="space-y-1">
+              {health.coupledRecommendations.map((rec) => (
+                <li
+                  key={rec.id}
+                  className="bg-[#0A1116] border border-[#00D9FF]/30 rounded-[2px] p-1.5 space-y-0.5 text-[11px]"
+                >
+                  <div className="flex items-start justify-between gap-1.5">
+                    <span className="font-medium text-[#F5F5F5]">{rec.actionText}</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updatePistonEngineParam(
+                          rec.targetKey as keyof typeof pistonEngineParams,
+                          rec.suggestedValue as never
+                        )
+                      }
+                      className="shrink-0 px-1.5 py-0.5 text-[10px] font-semibold rounded-[2px] border border-[#00D9FF]/60 bg-[#00D9FF]/15 text-[#00D9FF] hover:bg-[#00D9FF]/25"
+                    >
+                      Terapkan
+                    </button>
+                  </div>
+                  <div className="text-[10px] text-[#D4D4D4]">{rec.rationale}</div>
+                  <div className="text-[10px] text-[#8A8A8A]">Jurnal: {rec.journalReference}</div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </div>
 
       <Panel
@@ -340,22 +404,52 @@ export function PistonEngineStudioView() {
             step={0.1}
             onChange={(v) => updatePistonEngineParam('boostBar', v)}
           />
+          <div>
+            <span className="block text-[10px] text-[#8A8A8A] mb-1">Valvetrain Configuration</span>
+            <CadDropdown
+              ariaLabel="Valves Per Cylinder"
+              value={pistonEngineParams.valvesPerCyl}
+              options={[
+                { value: 4, label: '4-Valve DOHC (Pent-Roof)' },
+                { value: 2, label: '2-Valve (SOHC / Pushrod)' },
+              ]}
+              onChange={(val) => updatePistonEngineParam('valvesPerCyl', val)}
+            />
+          </div>
         </div>
       </Panel>
 
       <Panel
-        title="Blueprint Part Dimensions (mm)"
-        subtitle="Heywood & Bosch Scaled Block, Head, Shaft & Valves"
+        title="Blueprint Part Dimensions & Axial Layout (mm)"
+        subtitle="Heywood, Bosch & ISO 286 Scaled CAD Envelope"
         action={<ProvenanceTag provenance="theoretical" compact />}
       >
         <div className="grid grid-cols-2 gap-1.5 font-mono-num text-[11px]">
           <div className="bg-[#141414] border border-[#292929] p-1.5 rounded-[2px]">
-            <span className="block text-[10px] text-[#8A8A8A] font-sans">Deck Height / Block</span>
+            <span className="block text-[10px] text-[#8A8A8A] font-sans">Overall Envelope (L x W x H)</span>
+            <span className="text-[#00D9FF]">
+              {activeCycle.partDimensions.layout.overallLengthMm.toFixed(0)} x {activeCycle.partDimensions.layout.overallWidthMm.toFixed(0)} x {activeCycle.partDimensions.layout.overallHeightMm.toFixed(0)} mm
+            </span>
+            <span className="block text-[10px] text-[#B8B8B8]">
+              Block {activeCycle.partDimensions.blockLengthMm.toFixed(0)} x {activeCycle.partDimensions.blockWidthMm.toFixed(0)} mm
+            </span>
+          </div>
+          <div className="bg-[#141414] border border-[#292929] p-1.5 rounded-[2px]">
+            <span className="block text-[10px] text-[#8A8A8A] font-sans">Deck Height / Bore Pitch</span>
             <span className="text-[#00D9FF]">
               {activeCycle.partDimensions.deckHeightMm.toFixed(1)} mm
             </span>
             <span className="block text-[10px] text-[#B8B8B8]">
-              {activeCycle.partDimensions.blockLengthMm.toFixed(0)} x {activeCycle.partDimensions.blockWidthMm.toFixed(0)} mm
+              Pitch {activeCycle.partDimensions.borePitchMm.toFixed(1)} | Liner {activeCycle.partDimensions.linerWallThicknessMm.toFixed(1)}
+            </span>
+          </div>
+          <div className="bg-[#141414] border border-[#292929] p-1.5 rounded-[2px]">
+            <span className="block text-[10px] text-[#8A8A8A] font-sans">Timing / V-Belt Plane (mm)</span>
+            <span className="text-[#28C78A]">
+              Gap +{activeCycle.partDimensions.layout.beltClearanceFromPistonMm.toFixed(1)} mm
+            </span>
+            <span className="block text-[10px] text-[#B8B8B8]">
+              X {activeCycle.partDimensions.layout.xTimingPlaneMm.toFixed(0)} / {activeCycle.partDimensions.layout.xAccessoryBeltPlaneMm.toFixed(0)} mm
             </span>
           </div>
           <div className="bg-[#141414] border border-[#292929] p-1.5 rounded-[2px]">
@@ -368,12 +462,12 @@ export function PistonEngineStudioView() {
             </span>
           </div>
           <div className="bg-[#141414] border border-[#292929] p-1.5 rounded-[2px]">
-            <span className="block text-[10px] text-[#8A8A8A] font-sans">Crank Main / Pin / FW</span>
+            <span className="block text-[10px] text-[#8A8A8A] font-sans">Crank Main / Pin / Damper</span>
             <span className="text-[#F5F5F5]">
-              {activeCycle.partDimensions.crankMainJournalDiaMm.toFixed(0)} / {activeCycle.partDimensions.crankPinDiaMm.toFixed(0)} mm
+              {activeCycle.partDimensions.crankMainJournalDiaMm.toFixed(1)} / {activeCycle.partDimensions.crankPinDiaMm.toFixed(1)} mm
             </span>
             <span className="block text-[10px] text-[#B8B8B8]">
-              FW dia {activeCycle.partDimensions.flywheelDiaMm.toFixed(0)} mm
+              FW {activeCycle.partDimensions.flywheelDiaMm.toFixed(0)} | Pulley {activeCycle.partDimensions.layout.crankPulleyDiaMm} mm
             </span>
           </div>
           <div className="bg-[#141414] border border-[#292929] p-1.5 rounded-[2px]">
@@ -382,16 +476,16 @@ export function PistonEngineStudioView() {
               {activeCycle.partDimensions.intakeValveDiaMm.toFixed(1)} / {activeCycle.partDimensions.exhaustValveDiaMm.toFixed(1)} mm
             </span>
             <span className="block text-[10px] text-[#B8B8B8]">
-              Lift {activeCycle.partDimensions.maxValveLiftMm.toFixed(1)} mm
+              Lift {activeCycle.partDimensions.maxValveLiftMm.toFixed(1)} | TB {activeCycle.partDimensions.layout.throttleBoreDiaMm} mm
             </span>
           </div>
           <div className="bg-[#141414] border border-[#292929] p-1.5 rounded-[2px]">
-            <span className="block text-[10px] text-[#8A8A8A] font-sans">Piston Comp / Clear Vol</span>
+            <span className="block text-[10px] text-[#8A8A8A] font-sans">ISO Fits & Clearances</span>
             <span className="text-[#F5F5F5]">
-              {activeCycle.partDimensions.pistonCompressionHeightMm.toFixed(1)} mm
+              {activeCycle.partDimensions.layout.isoMainJournalFitCode}
             </span>
             <span className="block text-[10px] text-[#B8B8B8]">
-              Vc {activeCycle.partDimensions.clearanceVolumeCc.toFixed(1)} cc
+              Brg {activeCycle.partDimensions.layout.isoMainBearingClearanceUm} um | Wall {activeCycle.partDimensions.layout.isoPistonWallClearanceUm} um
             </span>
           </div>
           <div className="bg-[#141414] border border-[#292929] p-1.5 rounded-[2px]">

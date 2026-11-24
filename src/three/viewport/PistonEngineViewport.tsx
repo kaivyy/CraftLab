@@ -313,6 +313,23 @@ export function PistonEngineViewport() {
               onChange={(val) => setViewport({ engineCoverMode: val })}
               className="w-[130px]"
             />
+            {!showingRealCad && (
+              <CadDropdown
+                ariaLabel="Pilih Komponen Mesin"
+                prefix="Komponen"
+                value={viewport.selectedPartId ?? ''}
+                options={[
+                  { value: '', label: 'Semua Komponen (Full)', shortLabel: 'Semua' },
+                  ...Object.values(PISTON_ENGINE_PARTS).map((pt) => ({
+                    value: pt.id,
+                    label: pt.label,
+                    shortLabel: pt.label.split(',')[0].split('&')[0].trim(),
+                  })),
+                ]}
+                onChange={(val) => setViewport({ selectedPartId: val || null })}
+                className="w-[175px]"
+              />
+            )}
           </div>
 
           <div className="flex items-center gap-1">
@@ -454,6 +471,7 @@ export function PistonEngineViewport() {
                 engineCoverMode={viewport.engineCoverMode}
                 showCombustionFx={showCombustionFx}
                 ignitionAdvanceDeg={liveSummary.ignitionAdvanceDegBTDC}
+                exhaustGasTempC={liveSummary.exhaustGasTempC}
               />
             )}
 
