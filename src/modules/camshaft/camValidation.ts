@@ -1,0 +1,341 @@
+import {
+  attachSuggestionsToFields,
+  type CoupledParameterSuggestion,
+  type ParameterHealthCheck,
+  type SystemDesignHealth,
+} from '@/core/engineering/validation/designHealth';
+import { CAM_FUEL_CHEMISTRY, CAM_MATERIALS } from './camMath';
+import type {
+  CamshaftAnalysisResult,
+  CamshaftAssemblySpec,
+  CamshaftDesignParams,
+} from './types';
+
+function camRangeCheck(opts: {
+  key: string;
+  label: string;
+  value: number;
+  unit: string;
+  optMin: number;
+  optMax: number;
+  critMin?: number;
+  critMax?: number;
+  lowMsg: string;
+  overMsg: string;
+  reference: string;
+}): ParameterHealthCheck {
+  const rec = `${opts.optMin} to ${opts.optMax} ${opts.unit}`.trim();
+  if (opts.critMin !== undefined && opts.value < opts.critMin) {
+    return {
+      key: opts.key,
+      label: opts.label,
+      status: 'critical',
+      badgeText: 'CRITICAL LOW',
+      reason: opts.lowMsg,
+      recommendedRange: rec,
+      reference: opts.reference,
+    };
+  }
+  if (opts.critMax !== undefined && opts.value > opts.critMax) {
+    return {
+      key: opts.key,
+      label: opts.label,
+      status: 'critical',
+      badgeText: 'CRITICAL OVER',
+      reason: opts.overMsg,
+      recommendedRange: rec,
+      reference: opts.reference,
+    };
+  }
+  if (opts.value < opts.optMin) {
+    return {
+      key: opts.key,
+      label: opts.label,
+      status: 'low',
+      badgeText: 'UNDER',
+      reason: opts.lowMsg,
+      recommendedRange: rec,
+      reference: opts.reference,
+    };
+  }
+  if (opts.value > opts.optMax) {
+    return {
+      key: opts.key,
+      label: opts.label,
+      status: 'over',
+      badgeText: 'OVER',
+      reason: opts.overMsg,
+      recommendedRange: rec,
+      reference: opts.reference,
+    };
+  }
+  return {
+    key: opts.key,
+    label: opts.label,
+    status: 'optimal',
+    badgeText: 'OPTIMAL',
+    reason: `Within engineering target (${rec}).`,
+    recommendedRange: rec,
+    reference: opts.reference,
+  };
+}
+
+/**
+ * Evaluate camshaft kinematic, tribological, dynamic, and clearance health
+ * against Norton (Cam Design), Blair (4-Stroke Engines), and Shigley limits.
+ */
+export function evaluateCamshaftHealth(
+  params: CamshaftDesignParams,
+  analysis: CamshaftAnalysisResult,
+  _assembly: CamshaftAssemblySpec
+): SystemDesignHealth {
+  const d = analysis.dynamics;
+  const tc = analysis.timingCard;
+  const isFlat =
+    params.followerType === 'flat_tappet' || params.followerType === 'mushroom_tappet';
+  const mat = CAM_MATERIALS[params.camMaterialId];
+  const fuel = CAM_FUEL_CHEMISTRY[params.fuelType];
+
+  const fields: Record<string, ParameterHealthCheck> = {};
+
+  fields.baseCircleDiameterMm = camRangeCheck({
+    key: 'baseCircleDiameterMm',
+    label: 'Base Circle Diameter',
+    value: params.baseCircleDiameterMm,
+    unit: 'mm',
+    optMin: Math.ceil(params.shaftDiameterMm + 4.5),
+    optMax: Math.round(params.boreMm * 0.65),
+    critMin: params.shaftDiameterMm + 2.0,
+    lowMsg: 'Base circle encroaches on camshaft core shaft wall or causes concave flank undercut.',
+    overMsg: 'Oversized base circle increases surface rubbing speed and rocker geometry height.',
+    reference: 'Norton Ch. 8 Prime/Base Circle Wall & Undercut Envelope',
+  });
+
+  fields.lobeSpacingMm = camRangeCheck({
+    key: 'lobeSpacingMm',
+    label: 'Axial Lobe Pitch',
+    value: params.lobeSpacingMm,
+    unit: 'mm',
+    optMin: Math.ceil(params.lobeWidthMm + 4.0),
+    optMax: Math.round(params.boreMm * 0.55),
+    critMin: params.lobeWidthMm + 1.0,
+    lowMsg: 'Adjacent cam lobes leave insufficient axial clearance against tappets/rockers.',
+    overMsg: 'Excessive axial spacing stretches cylinder bore pitch.',
+    reference: 'OEM Multi-Cylinder Axial Clearance Standard (>= +4 mm)',
+  });
+
+  if (isFlat) {
+    fields.tappetFaceDiameterMm = camRangeCheck({
+      key: 'tappetFaceDiameterMm',
+      label: 'Tappet Face Diameter',
+      value: params.tappetFaceDiameterMm,
+      unit: 'mm',
+      optMin: Math.ceil(d.requiredTappetFaceDiaMm),
+      optMax: 34,
+      critMin: d.requiredTappetFaceDiaMm - 2.0,
+      lowMsg: `Cam maximum velocity requires >= ${d.requiredTappetFaceDiaMm.toFixed(1)} mm tappet diameter to prevent edge riding and galling.`,
+      overMsg: 'Very wide tappet raises reciprocating mass.',
+      reference: 'Norton Eq. 8.34 Flat-Faced Follower Minimum Width',
+    });
+  }
+
+  fields.zddpPpm = camRangeCheck({
+    key: 'zddpPpm',
+    label: 'Oil ZDDP Anti-Wear',
+    value: params.zddpPpm,
+    unit: 'ppm',
+    optMin: d.zddpRequiredPpm,
+    optMax: 2400,
+    critMin: isFlat ? 900 : 500,
+    lowMsg: `Low Zinc/Phosphorus (${params.zddpPpm} ppm) risks boundary scuffing on ${isFlat ? 'flat tappet' : 'roller'} sliding/rolling contact.`,
+    overMsg: 'Excessive ZDDP (> 2400 ppm) degrades catalytic emission substrates on street engines.',
+    reference: 'SAE Tribology & Flat-Tappet Boundary ZDDP Guideline',
+  });
+
+  const systemChecks: ParameterHealthCheck[] = [
+    {
+      key: 'cam_continuity',
+      label: 'Motion Continuity (C1/C2/C3)',
+      status: d.hasAccelerationDiscontinuity ? 'over' : 'optimal',
+      badgeText: d.hasAccelerationDiscontinuity ? 'C2 DISCONTINUOUS' : 'C2+ SMOOTH',
+      reason: d.hasAccelerationDiscontinuity
+        ? 'Simple Harmonic Motion creates infinite jerk spikes at seat opening/closing boundaries (use Cycloidal, Modified Sine, or 4-5-6-7 Polynomial above 4000 RPM).'
+        : `Continuous C2 acceleration and bounded jerk across rise/fall; numerical vs analytical velocity error ${d.maxDiffVelErrorPct.toFixed(2)}%.`,
+      recommendedRange: 'C2 continuous acceleration',
+      reference: 'Fundamental Law of Cam Design (Norton Ch. 3)',
+    },
+    camRangeCheck({
+      key: 'cam_pressure_angle',
+      label: 'Peak Pressure Angle (phi)',
+      value: d.maxPressureAngleDeg,
+      unit: 'deg',
+      optMin: 0,
+      optMax: 30.0,
+      critMax: 36.0,
+      lowMsg: 'Pressure angle within bounds.',
+      overMsg: isFlat
+        ? 'Flat tappet theoretical phi = 0 deg.'
+        : 'High pressure angle (> 30 deg) induces excessive side-thrust and follower guide wear.',
+      reference: 'Norton Cam Design Side-Thrust Limit (phi <= 30 deg)',
+    }),
+    {
+      key: 'cam_undercut',
+      label: 'Curvature & Undercut Risk',
+      status: d.undercutDetected
+        ? 'critical'
+        : d.minCamCurvatureRadiusMm < (isFlat ? 3.0 : 1.8)
+          ? 'over'
+          : 'optimal',
+      badgeText: d.undercutDetected
+        ? 'UNDERCUT'
+        : d.minCamCurvatureRadiusMm < (isFlat ? 3.0 : 1.8)
+          ? 'SHARP NOSE'
+          : 'OPTIMAL',
+      reason: d.undercutDetected
+        ? `Curvature radius dropped to ${d.minCamCurvatureRadiusMm.toFixed(2)} mm (concave undercut / cusp)! Increase base circle diameter or reduce nose acceleration.`
+        : `Minimum cam surface radius ${d.minCamCurvatureRadiusMm.toFixed(2)} mm (${isFlat ? 'flat' : 'pitch ' + d.minPitchCurvatureRadiusMm.toFixed(2) + ' mm > roller ' + params.rollerRadiusMm + ' mm'}) avoids undercutting.`,
+      recommendedRange: isFlat ? 'rho_cam >= 3.0 mm' : `rho_pitch > ${params.rollerRadiusMm} mm`,
+      reference: 'Norton Eq. 8.27/8.35 Radius of Curvature & Undercut Limit',
+    },
+    camRangeCheck({
+      key: 'cam_hertz_stress',
+      label: 'Hertz Contact Stress',
+      value: d.peakHertzStressMPa,
+      unit: 'MPa',
+      optMin: 100,
+      optMax: mat.allowableHertzMPa,
+      critMax: Math.round(mat.allowableHertzMPa * 1.18),
+      lowMsg: 'Light contact stress.',
+      overMsg: `Peak Hertz stress ${d.peakHertzStressMPa} MPa approaches/exceeds ${mat.label} surface fatigue limit (${mat.allowableHertzMPa} MPa).`,
+      reference: 'Shigley Hertzian Line Contact & SAE Cam Pitting Fatigue',
+    }),
+    {
+      key: 'cam_valve_float',
+      label: 'Valve Float Margin',
+      status:
+        d.predictedValveFloatRpm < params.designRpm
+          ? 'critical'
+          : d.predictedValveFloatRpm < params.designRpm * 1.1
+            ? 'low'
+            : 'optimal',
+      badgeText:
+        d.predictedValveFloatRpm < params.designRpm
+          ? 'VALVE FLOAT'
+          : d.predictedValveFloatRpm < params.designRpm * 1.1
+            ? 'TIGHT MARGIN'
+            : 'SAFE',
+      reason:
+        d.predictedValveFloatRpm < params.designRpm
+          ? `Theoretical valve float predicted at ${d.predictedValveFloatRpm} RPM (< target ${params.designRpm} RPM)! Spring force cannot control nose deceleration (${d.maxIntakeNegAccelG.toFixed(0)} g).`
+          : `Predicted valve float ${d.predictedValveFloatRpm} RPM gives ${d.predictedValveFloatRpm - params.designRpm} RPM safety margin (surge order ${d.springSurgeHarmonicOrder}th harmonic).`,
+      recommendedRange: `>= ${Math.round(params.designRpm * 1.1)} RPM`,
+      reference: 'Blair Ch. 8 Dynamic Valve Separation & Spring Surge',
+    },
+    camRangeCheck({
+      key: 'cam_dcr_knock',
+      label: 'Dynamic CR & Fuel Knock',
+      value: Number(tc.dynamicCompressionRatio.toFixed(2)),
+      unit: ':1',
+      optMin: 6.2,
+      optMax: fuel.maxSafeDcr,
+      critMax: Number((fuel.maxSafeDcr + 1.0).toFixed(1)),
+      lowMsg: 'Very late IVC reduces low-RPM cylinder trapping pressure.',
+      overMsg: `Dynamic CR ${tc.dynamicCompressionRatio.toFixed(2)}:1 exceeds ${fuel.label} knock ceiling (${fuel.maxSafeDcr}:1).`,
+      reference: 'Heywood Ch. 9 Effective Trapped Compression vs RON/E85',
+    }),
+  ];
+
+  const rawSuggestions: CoupledParameterSuggestion[] = [];
+
+  if (d.undercutDetected || d.maxPressureAngleDeg > 32) {
+    const recBase = Math.ceil(params.baseCircleDiameterMm + 4);
+    rawSuggestions.push({
+      id: 'cam_fix_undercut_base',
+      sourceKey: 'baseCircleDiameterMm',
+      sourceLabel: 'Base Circle Diameter',
+      targetKey: 'baseCircleDiameterMm',
+      targetLabel: 'Base Circle Diameter',
+      currentValue: params.baseCircleDiameterMm,
+      suggestedValue: recBase,
+      unit: 'mm',
+      actionText: `Naikkan Base Circle Diameter dari ${params.baseCircleDiameterMm} ke ${recBase} mm`,
+      rationale:
+        'Memperbesar lingkaran dasar meningkatkan radius kelengkungan minimum dan menurunkan pressure angle sisi flank untuk menghilangkan risiko undercut.',
+      journalReference: 'Norton Cam Design Handbook Ch. 8 Undercut & Pressure Angle',
+    });
+  }
+
+  if (d.predictedValveFloatRpm < params.designRpm * 1.1) {
+    const recSeatForce = Math.ceil(params.springSeatForceN * 1.25 / 20) * 20;
+    rawSuggestions.push({
+      id: 'cam_fix_float_spring',
+      sourceKey: 'zddpPpm',
+      sourceLabel: 'Valve Float Margin',
+      targetKey: 'springSeatForceN',
+      targetLabel: 'Spring Seat Force',
+      currentValue: params.springSeatForceN,
+      suggestedValue: recSeatForce,
+      unit: 'N',
+      actionText: `Tingkatkan Spring Seat Force dari ${params.springSeatForceN} N ke ${recSeatForce} N`,
+      rationale: `Margin float (${d.predictedValveFloatRpm} RPM) terlalu dekat terhadap target ${params.designRpm} RPM.`,
+      journalReference: 'Blair Four-Stroke Engine Simulation Ch. 8 Spring Control',
+    });
+  }
+
+  if (isFlat && params.tappetFaceDiameterMm < d.requiredTappetFaceDiaMm) {
+    const recDia = Math.ceil(d.requiredTappetFaceDiaMm + 1);
+    rawSuggestions.push({
+      id: 'cam_fix_tappet_dia',
+      sourceKey: 'tappetFaceDiameterMm',
+      sourceLabel: 'Tappet Face Diameter',
+      targetKey: 'tappetFaceDiameterMm',
+      targetLabel: 'Tappet Face Diameter',
+      currentValue: params.tappetFaceDiameterMm,
+      suggestedValue: recDia,
+      unit: 'mm',
+      actionText: `Perlebar Tappet Face Diameter dari ${params.tappetFaceDiameterMm} mm ke ${recDia} mm`,
+      rationale: 'Mencegah sisi tepi lobe menggerus tepi luar tappet datar (edge-riding).',
+      journalReference: 'Norton Eq. 8.34 Flat-Faced Follower Contact Width',
+    });
+  }
+
+  if (params.zddpPpm < d.zddpRequiredPpm) {
+    rawSuggestions.push({
+      id: 'cam_fix_zddp',
+      sourceKey: 'zddpPpm',
+      sourceLabel: 'Oil ZDDP Anti-Wear',
+      targetKey: 'zddpPpm',
+      targetLabel: 'Oil ZDDP Anti-Wear',
+      currentValue: params.zddpPpm,
+      suggestedValue: d.zddpRequiredPpm,
+      unit: 'ppm',
+      actionText: `Tingkatkan Oli ZDDP ke ${d.zddpRequiredPpm} ppm`,
+      rationale: 'Membentuk lapisan tribokimia anti-aus ZDP selama fase break-in dan kontak beban tinggi.',
+      journalReference: 'SAE Tribology Flat/Roller Boundary Film Study',
+    });
+  }
+
+  const coupledRecommendations = attachSuggestionsToFields(fields, rawSuggestions);
+  const allChecks = [...Object.values(fields), ...systemChecks];
+  const criticalCount = allChecks.filter((c) => c.status === 'critical').length;
+  const warningCount = allChecks.filter((c) => c.status === 'low' || c.status === 'over').length;
+  const optimalCount = allChecks.filter((c) => c.status === 'optimal').length;
+  const overallStatus = criticalCount > 0 ? 'critical' : warningCount > 0 ? 'warning' : 'optimal';
+  const headline =
+    criticalCount > 0
+      ? `${criticalCount} critical valvetrain violation(s) detected`
+      : warningCount > 0
+        ? `${warningCount} tribology / dynamic margin advisory`
+        : 'All camshaft kinematic & dynamic checks optimal (theoretical)';
+
+  return {
+    overallStatus,
+    headline,
+    optimalCount,
+    warningCount,
+    criticalCount,
+    fields,
+    systemChecks,
+    coupledRecommendations,
+  };
+}

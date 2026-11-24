@@ -57,16 +57,31 @@ export const ENGINEERING_MODULES: EngineeringModuleManifest[] = [
     id: 'automotive',
     name: 'Automotive Engine & Drivetrain Module',
     category: 'automotive_engine',
-    status: 'extensible_stub',
-    version: '0.2.0',
+    status: 'active',
+    version: '1.0.0',
     description:
-      'Modular engineering core extension interface for automotive engine displacement, torque-speed power curves, gear ratio calculations, and cooling balance.',
+      'Parametric ICE piston/crankshaft CAD, Chen-Flynn friction, and FEAD/timing architecture solver across 1-Cyl through V12, Boxer, and Radial engines.',
     capabilities: [
       'Uses shared Formula Engine (Torque, Power, Thermodynamics)',
       'Uses shared Material Database & Component Library',
-      'Custom project parameter sheet support',
+      'Multi-bank FEAD & Timing CAD geometry',
     ],
     coreInterfacesUsed: ['FormulaEngine', 'UnitSystem', 'MaterialDatabase', 'ProjectRepository'],
+  },
+  {
+    id: 'camshaft_valvetrain',
+    name: 'Camshaft Designer & Valvetrain Engineering Module',
+    category: 'automotive_engine',
+    status: 'active',
+    version: '1.0.0',
+    description:
+      'Conjugate cam lobe profile synthesis (Cycloidal, SHM, Modified Sine, 3-4-5, 4-5-6-7 Polynomial, Monotone Hermite Spline), timing cards, Hertzian stress, EHL film, spring float RPM, and STL/OBJ/GLB/DXF/CSV export.',
+    capabilities: [
+      'Flat tappet, roller, mushroom, finger follower & rocker arm conjugate synthesis',
+      'Analytical & numerical central-difference kinematics + undercut checks',
+      'Synchronized 3D multi-cam assembly & 720-degCA valvetrain charts',
+    ],
+    coreInterfacesUsed: ['FormulaEngine', 'UnitSystem', 'DesignHealth', 'ThreeJSCAD'],
   },
   {
     id: 'motorcycle',

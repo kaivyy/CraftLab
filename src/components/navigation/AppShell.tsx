@@ -36,6 +36,7 @@ export const NAV_ITEMS: NavItem[] = [
   { id: 'projects', label: 'Projects', shortLabel: 'Projects', icon: FolderKanban, group: 'workspace' },
   { id: 'design', label: 'Design Studio', shortLabel: 'Design', icon: Compass, group: 'workspace' },
   { id: 'piston_studio', label: 'Piston Engines', shortLabel: 'Piston', icon: Cog, group: 'workspace' },
+  { id: 'camshaft_studio', label: 'Camshaft Designer', shortLabel: 'Camshaft', icon: Wrench, group: 'workspace' },
   { id: 'motor_studio', label: 'Electric Motors', shortLabel: 'Motors', icon: Zap, group: 'workspace' },
   { id: 'calculator', label: 'Engineering Calculator', shortLabel: 'Calculator', icon: Calculator, group: 'engineering' },
   { id: 'scientific_library', label: 'Scientific Library', shortLabel: 'Formulas', icon: BookOpen, group: 'engineering' },
@@ -46,7 +47,7 @@ export const NAV_ITEMS: NavItem[] = [
   { id: 'settings', label: 'Settings', shortLabel: 'Settings', icon: Settings, group: 'system' },
 ];
 
-const STUDIO_ROUTES: AppRoute[] = ['design', 'piston_studio', 'motor_studio'];
+const STUDIO_ROUTES: AppRoute[] = ['design', 'piston_studio', 'camshaft_studio', 'motor_studio'];
 
 const MOBILE_TOOLS_ROUTES: AppRoute[] = [
   'calculator',
@@ -245,17 +246,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           id="main-workspace"
           className="flex-1 min-w-0 flex flex-col pb-[72px] md:pb-0 overflow-x-hidden"
         >
-          {/* Mobile 3D Studio Switcher Strip (keeps Aircraft/Jet, Piston ICE & Electric Motors under Design tab) */}
+          {/* Mobile 3D Studio Switcher Strip (keeps Aircraft/Jet, Piston ICE, Camshaft & Electric Motors under Design tab) */}
           {isStudioRoute && (
             <div
               role="navigation"
               aria-label="Mobile 3D Studio Switcher"
-              className="md:hidden shrink-0 bg-[#101010] border-b border-[#292929] px-2 py-1.5 grid grid-cols-3 gap-1.5"
+              className="md:hidden shrink-0 bg-[#101010] border-b border-[#292929] px-1.5 py-1.5 grid grid-cols-4 gap-1"
             >
               {(
                 [
                   { id: 'design', label: 'Aircraft & Jet', icon: Compass },
                   { id: 'piston_studio', label: 'Piston ICE', icon: Cog },
+                  { id: 'camshaft_studio', label: 'Camshaft', icon: Wrench },
                   { id: 'motor_studio', label: 'Motors', icon: Zap },
                 ] as const
               ).map((st) => {
@@ -267,13 +269,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     type="button"
                     onClick={() => setRoute(st.id)}
                     aria-current={active ? 'page' : undefined}
-                    className={`min-h-[36px] flex items-center justify-center gap-1.5 px-2 py-1 rounded-[2px] border text-[11px] font-medium transition-colors ${
+                    className={`min-h-[36px] min-w-0 flex items-center justify-center gap-1 px-1.5 py-1 rounded-[2px] border text-[10px] font-medium transition-colors ${
                       active
                         ? 'bg-[#171717] border-[#00D9FF] text-[#00D9FF]'
                         : 'bg-[#141414] border-[#292929] text-[#B8B8B8]'
                     }`}
                   >
-                    <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <Icon className="w-3 h-3 shrink-0" aria-hidden="true" />
                     <span className="truncate">{st.label}</span>
                   </button>
                 );

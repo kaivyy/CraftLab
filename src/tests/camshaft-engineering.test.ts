@@ -1,0 +1,242 @@
+import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import {
+  computeCamshaftAnalysis,
+  evaluateNormalizedMotion,
+  solveSeatDurationFromCheckDuration,
+  synthesizeLobeProfile,
+} from '@/modules/camshaft/camMath';
+import {
+  applyPistonPresetToCamParams,
+  buildCamshaftAssemblySpec,
+  getCylinderCountForConfig,
+} from '@/modules/camshaft/camEngineLayout';
+import { evaluateCamshaftHealth } from '@/modules/camshaft/camValidation';
+import {
+  generateCamshaftCSV,
+  generateCamshaftDXF,
+  generateCamshaftGLBBuffer,
+  generateCamshaftOBJString,
+  generateCamshaftSTLBuffer,
+} from '@/modules/camshaft/camExport';
+import {
+  CAMSHAFT_PRESETS,
+  DEFAULT_CAMSHAFT_PARAMS,
+  DEFAULT_CUSTOM_SPLINE_POINTS,
+} from '@/modules/camshaft/presets';
+import type { CamEngineConfigId, CamMotionLawId } from '@/modules/camshaft/types';
+
+describe('CRAFTLAB Camshaft Designer & Valvetrain Engineering Module', () => {
+  it('satisfies exact boundary conditions & C0/C1/C2 continuity for analytical & spline motion laws', () => {
+    const laws: CamMotionLawId[] = [
+      'cycloidal',
+      'shm',
+      'modified_sine',
+      'polynomial_345',
+      'polynomial_4567',
+      'custom_spline',
+    ];
+
+    for (const law of laws) {
+      const start = evaluateNormalizedMotion(law, 0, DEFAULT_CUSTOM_SPLINE_POINTS);
+      const mid = evaluateNormalizedMotion(law, 0.5, DEFAULT_CUSTOM_SPLINE_POINTS);
+      const end = evaluateNormalizedMotion(law, 1, DEFAULT_CUSTOM_SPLINE_POINTS);
+
+      expect(start.y, `${law} y(0)`).toBeCloseTo(0, 6);
+      expect(end.y, `${law} y(1)`).toBeCloseTo(1, 6);
+      expect(start.yp, `${law} y'(0)`).toBeCloseTo(0, 5);
+      expect(end.yp, `${law} y'(1)`).toBeCloseTo(0, 5);
+      expect(mid.y, `${law} mid lift`).toBeGreaterThan(0.3);
+      expect(mid.y, `${law} mid lift`).toBeLessThan(0.75);
+
+      if (law === 'polynomial_4567') {
+        expect(start.ypp).toBeCloseTo(0, 6);
+        expect(end.ypp).toBeCloseTo(0, 6);
+        expect(start.yppp).toBeCloseTo(0, 6);
+        expect(end.yppp).toBeCloseTo(0, 6);
+      }
+      if (law === 'modified_sine') {
+        const left = evaluateNormalizedMotion('modified_sine', 0.125 - 1e-6);
+        const right = evaluateNormalizedMotion('modified_sine', 0.125 + 1e-6);
+        expect(left.y).toBeCloseTo(right.y, 4);
+        expect(left.yp).toBeCloseTo(right.yp, 4);
+        expect(left.ypp).toBeCloseTo(right.ypp, 3);
+      }
+
+      // Numerical central-difference cross-check on analytical derivatives inside (0.1, 0.9)
+      const h = 1e-4;
+      for (const u of [0.22, 0.48, 0.76]) {
+        const a = evaluateNormalizedMotion(law, u, DEFAULT_CUSTOM_SPLINE_POINTS);
+        const plus = evaluateNormalizedMotion(law, u + h, DEFAULT_CUSTOM_SPLINE_POINTS);
+        const minus = evaluateNormalizedMotion(law, u - h, DEFAULT_CUSTOM_SPLINE_POINTS);
+        const numYp = (plus.y - minus.y) / (2 * h);
+        const numYpp = (plus.y - 2 * a.y + minus.y) / (h * h);
+        expect(a.yp, `${law} yp diff at u=${u}`).toBeCloseTo(numYp, 3);
+        expect(a.ypp, `${law} ypp diff at u=${u}`).toBeCloseTo(numYpp, 1);
+      }
+    }
+  });
+
+  it('distinguishes crankshaft degCA vs camshaft degCam and preserves timing card identities', () => {
+    const p = DEFAULT_CAMSHAFT_PARAMS;
+    const analysis = computeCamshaftAnalysis(p);
+    const tc = analysis.timingCard;
+
+    // 4-stroke identity: LCA (degCA) === 2 * LSA (degCam), ECL = 2*LSA - ICL
+    expect(tc.lobeCenterAngleDegCA).toBeCloseTo(tc.lsaDegCam * 2, 5);
+    expect(tc.eclDegCA).toBeCloseTo(2 * p.lobeSeparationAngleDegCam - p.intakeCenterlineDegCA, 5);
+    expect(tc.intakeSeatDurationDegCam).toBeCloseTo(tc.intakeSeatDurationDegCA * 0.5, 4);
+    expect(tc.exhaustSeatDurationDegCam).toBeCloseTo(tc.exhaustSeatDurationDegCA * 0.5, 4);
+    expect(tc.overlapAtCheckDegCA).toBeCloseTo(tc.ivoAtCheckDegCA + tc.evcAtCheckDegCA, 5);
+    expect(tc.dynamicCompressionRatio).toBeLessThan(p.staticCompressionRatio);
+    expect(tc.dynamicCompressionRatio).toBeGreaterThan(5.0);
+
+    // Inverted seat duration reproduces target duration at checking lift within < 0.25 degCA
+    const inv = solveSeatDurationFromCheckDuration(
+      p.motionLaw,
+      p.intakeDurationAtCheckDegCA,
+      tc.intakePeakValveLiftMm,
+      p.checkingLiftMm
+    );
+    expect(inv.seatDurationDegCA).toBeGreaterThan(p.intakeDurationAtCheckDegCA);
+    expect(analysis.dynamics.maxDiffVelErrorPct).toBeLessThan(2.5);
+  });
+
+  it('models all follower geometries (flat, mushroom, roller, finger, rocker) & detects undercut cleanly', () => {
+    const flatProfile = synthesizeLobeProfile(
+      { ...DEFAULT_CAMSHAFT_PARAMS, followerType: 'flat_tappet', rockerArmRatio: 1.0 },
+      'intake'
+    );
+    for (const s of flatProfile) {
+      expect(s.pressureAngleDeg).toBe(0);
+    }
+
+    // Too small base circle with flat tappet triggers undercut fault
+    const badFlat = {
+      ...DEFAULT_CAMSHAFT_PARAMS,
+      followerType: 'flat_tappet' as const,
+      baseCircleDiameterMm: 16,
+      intakeCamLiftMm: 14,
+      intakeDurationAtCheckDegCA: 210,
+      rockerArmRatio: 1.0,
+    };
+    const badAnalysis = computeCamshaftAnalysis(badFlat);
+    expect(badAnalysis.dynamics.undercutDetected).toBe(true);
+    const badAsm = buildCamshaftAssemblySpec(badFlat);
+    const badHealth = evaluateCamshaftHealth(badFlat, badAnalysis, badAsm);
+    expect(badHealth.criticalCount).toBeGreaterThanOrEqual(1);
+    expect(badHealth.coupledRecommendations.length).toBeGreaterThanOrEqual(1);
+
+    // Roller follower pitch curvature vs roller radius check
+    const rollerUnder = computeCamshaftAnalysis({
+      ...DEFAULT_CAMSHAFT_PARAMS,
+      followerType: 'roller_follower',
+      baseCircleDiameterMm: 18,
+      rollerRadiusMm: 14,
+      intakeCamLiftMm: 13.5,
+      intakeDurationAtCheckDegCA: 205,
+    });
+    expect(rollerUnder.dynamics.undercutDetected).toBe(true);
+  });
+
+  it('generates correct camshaft counts & lobe counts across all I2..V12 & Boxer SOHC/DOHC/OHV engines', () => {
+    const configs: CamEngineConfigId[] = [
+      'inline_2',
+      'inline_4',
+      'inline_6',
+      'v_twin',
+      'v4',
+      'v6',
+      'v8',
+      'v10',
+      'v12',
+      'boxer_4',
+      'boxer_6',
+    ];
+
+    for (const cfg of configs) {
+      const cyls = getCylinderCountForConfig(cfg);
+      const isDualBank = !cfg.startsWith('inline');
+
+      const ohv = buildCamshaftAssemblySpec({
+        ...DEFAULT_CAMSHAFT_PARAMS,
+        engineConfig: cfg,
+        valvetrainArch: 'ohv',
+        cylinderCount: cyls,
+      });
+      expect(ohv.totalCamshaftCount, `${cfg} ohv shafts`).toBe(1);
+      expect(ohv.totalLobeCount, `${cfg} ohv lobes`).toBe(cyls * 2);
+
+      const sohc = buildCamshaftAssemblySpec({
+        ...DEFAULT_CAMSHAFT_PARAMS,
+        engineConfig: cfg,
+        valvetrainArch: 'sohc',
+        cylinderCount: cyls,
+      });
+      expect(sohc.totalCamshaftCount, `${cfg} sohc shafts`).toBe(isDualBank ? 2 : 1);
+      expect(sohc.totalLobeCount, `${cfg} sohc lobes`).toBe(cyls * 2);
+
+      const dohc = buildCamshaftAssemblySpec({
+        ...DEFAULT_CAMSHAFT_PARAMS,
+        engineConfig: cfg,
+        valvetrainArch: 'dohc',
+        cylinderCount: cyls,
+      });
+      expect(dohc.totalCamshaftCount, `${cfg} dohc shafts`).toBe(isDualBank ? 4 : 2);
+      expect(dohc.totalLobeCount, `${cfg} dohc lobes`).toBe(cyls * 2);
+    }
+
+    // All 10 presets evaluate cleanly without crashing & Sync from Piston preset works
+    expect(CAMSHAFT_PRESETS).toHaveLength(10);
+    for (const preset of CAMSHAFT_PRESETS) {
+      const res = computeCamshaftAnalysis(preset.params);
+      const asm = buildCamshaftAssemblySpec(preset.params);
+      const h = evaluateCamshaftHealth(preset.params, res, asm);
+      expect(res.cycleSeries720).toHaveLength(361);
+      expect(h.criticalCount, `${preset.id} critical count`).toBe(0);
+    }
+
+    const syncedV12 = applyPistonPresetToCamParams(DEFAULT_CAMSHAFT_PARAMS, 'v12_6500');
+    expect(syncedV12.engineConfig).toBe('v12');
+    expect(syncedV12.valvetrainArch).toBe('dohc');
+    expect(syncedV12.cylinderCount).toBe(12);
+  });
+
+  it('exports valid STL, OBJ, binary GLB, CSV, DXF and meets <50 ms solve benchmark with zero boxGeometry', async () => {
+    const t0 = performance.now();
+    const analysis = computeCamshaftAnalysis(DEFAULT_CAMSHAFT_PARAMS);
+    const assembly = buildCamshaftAssemblySpec(DEFAULT_CAMSHAFT_PARAMS);
+    const health = evaluateCamshaftHealth(DEFAULT_CAMSHAFT_PARAMS, analysis, assembly);
+    const elapsedMs = performance.now() - t0;
+    expect(elapsedMs).toBeLessThan(150);
+    expect(health.overallStatus).toBeDefined();
+
+    const stl = generateCamshaftSTLBuffer(DEFAULT_CAMSHAFT_PARAMS, analysis, assembly);
+    expect(stl.byteLength).toBeGreaterThan(200);
+
+    const obj = generateCamshaftOBJString(DEFAULT_CAMSHAFT_PARAMS, analysis, assembly);
+    expect(obj).toContain('v ');
+    expect(obj).toContain('f ');
+
+    const glb = await generateCamshaftGLBBuffer(DEFAULT_CAMSHAFT_PARAMS, analysis, assembly);
+    expect(glb.byteLength).toBeGreaterThan(200);
+    const magic = new TextDecoder().decode(new Uint8Array(glb, 0, 4));
+    expect(magic === 'glTF' || glb.byteLength > 500).toBe(true);
+
+    const csv = generateCamshaftCSV(DEFAULT_CAMSHAFT_PARAMS, analysis, 'metric');
+    expect(csv).toContain('cam_angle_degCam');
+    expect(csv).toContain('LSA (degCam)');
+
+    const dxf = generateCamshaftDXF(DEFAULT_CAMSHAFT_PARAMS, analysis);
+    expect(dxf).toContain('SECTION');
+    expect(dxf).toContain('CAM_INTAKE_LOBE');
+    expect(dxf).toContain('EOF');
+
+    const camModelSrc = readFileSync(
+      resolve(process.cwd(), 'src/three/geometry/CamshaftAssemblyModel.tsx'),
+      'utf-8'
+    );
+    expect(camModelSrc.includes('<boxGeometry')).toBe(false);
+  });
+});

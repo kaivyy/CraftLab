@@ -419,4 +419,58 @@ test.describe('CRAFTLAB Desktop, Tablet & Mobile Verification', () => {
     );
     expect(realErrors).toEqual([]);
   });
+
+  test('Desktop & Mobile Camshaft Designer Studio: multi-engine switching, motion laws, charts, units, exports & zero overflow', async ({ page }) => {
+    const consoleErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+    page.on('pageerror', (err) => consoleErrors.push(err.message));
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/');
+
+    // Navigate via Desktop sidebar button
+    await page.getByRole('button', { name: 'Camshaft Designer', exact: true }).click();
+    await expect(page.getByText(/Camshaft Designer & Valvetrain Engineering/)).toBeVisible();
+    await expect(page.getByText(/Camshaft Kinematic & Dynamic Health/)).toBeVisible();
+
+    // Switch chart tabs (Valve Lift -> Velocity/Accel/Jerk -> Timing Wheel -> Custom Spline)
+    const chartTabs = page.getByRole('tablist', { name: 'Camshaft Engineering Charts' });
+    await chartTabs.getByRole('tab', { name: 'Velocity / Accel / Jerk' }).click();
+    await expect(page.getByText('Velocity vs Cam Angle (m/s)')).toBeVisible();
+    await chartTabs.getByRole('tab', { name: 'Intake & Exhaust Timing Wheel' }).click();
+    await expect(page.getByRole('img', { name: '4-Stroke Polar Cam Timing Diagram' })).toBeVisible();
+    await chartTabs.getByRole('tab', { name: 'Custom Spline Editor' }).click();
+    await expect(page.getByText('Monotone Cubic Hermite Custom Cam Profile Editor')).toBeVisible();
+
+    // Toggle Metric <-> Imperial unit system
+    await page.getByRole('button', { name: 'Imperial (in / ksi)' }).click();
+    await expect(page.getByText(/Imperial/i).first()).toBeVisible();
+    await page.getByRole('button', { name: 'Metric (mm / MPa)' }).click();
+
+    // Verify all 5 honest CAD/data export buttons exist (no fake STEP)
+    for (const fmt of ['STL', 'OBJ', 'GLB', 'DXF', 'CSV']) {
+      await expect(page.getByRole('button', { name: fmt, exact: true })).toBeVisible();
+    }
+
+    // Animate 2:1 toggle & mobile 390px overflow check
+    await page.getByRole('button', { name: 'Animate 2:1' }).click();
+    await expect(page.getByRole('button', { name: 'Pause Cam' })).toBeVisible();
+    await page.getByRole('button', { name: 'Pause Cam' }).click();
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(200);
+    const mobileNav = page.getByRole('navigation', { name: 'Mobile Primary Navigation' });
+    await expect(mobileNav.getByRole('button', { name: 'Design' })).toHaveAttribute('aria-current', 'page');
+    const overflowMobile = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth
+    );
+    expect(overflowMobile).toBe(false);
+
+    const realErrors = consoleErrors.filter(
+      (e) => !e.toLowerCase().includes('webgl') && !e.toLowerCase().includes('font')
+    );
+    expect(realErrors).toEqual([]);
+  });
 });

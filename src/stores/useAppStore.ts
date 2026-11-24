@@ -25,6 +25,9 @@ import {
   ELECTRIC_MOTOR_PRESETS,
   type ElectricMotorParams,
 } from '@/modules/electric-motor/electricMotor';
+import { applyPistonPresetToCamParams } from '@/modules/camshaft/camEngineLayout';
+import { DEFAULT_CAMSHAFT_PARAMS } from '@/modules/camshaft/presets';
+import type { CamshaftDesignParams } from '@/modules/camshaft/types';
 import { MICROJET_PRESETS } from '@/data/microJetKnowledgeBase';
 import type { EngineeringMaterial } from '@/types/material';
 import type { LibraryComponent } from '@/types/component';
@@ -51,6 +54,7 @@ import { applyParametricUpdate } from '@/modules/aircraft/geometry/parametricAir
 const SESSION_ENGINE_KEY = 'craftlab.jetEngineParams.v1';
 const SESSION_TURBOFAN_KEY = 'craftlab.turbofanParams.v1';
 const SESSION_PISTON_KEY = 'craftlab.pistonEngineParams.v1';
+const SESSION_CAMSHAFT_KEY = 'craftlab.camshaftParams.v1';
 const SESSION_MOTOR_KEY = 'craftlab.electricMotorParams.v1';
 const SESSION_UI_KEY = 'craftlab.sessionUi.v1';
 
@@ -146,6 +150,27 @@ function saveMotorParams(params: ElectricMotorParams): void {
   }
 }
 
+function loadSavedCamshaftParams(): CamshaftDesignParams {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return { ...DEFAULT_CAMSHAFT_PARAMS };
+    const raw = window.localStorage.getItem(SESSION_CAMSHAFT_KEY);
+    if (!raw) return { ...DEFAULT_CAMSHAFT_PARAMS };
+    return { ...DEFAULT_CAMSHAFT_PARAMS, ...(JSON.parse(raw) as Partial<CamshaftDesignParams>) };
+  } catch {
+    return { ...DEFAULT_CAMSHAFT_PARAMS };
+  }
+}
+
+function saveCamshaftParams(params: CamshaftDesignParams): void {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.setItem(SESSION_CAMSHAFT_KEY, JSON.stringify(params));
+    }
+  } catch {
+    // ignore
+  }
+}
+
 function loadSavedSessionUi(): SavedSessionUi {
   try {
     if (typeof window === 'undefined' || !window.localStorage) return {};
@@ -172,6 +197,7 @@ export type AppRoute =
   | 'projects'
   | 'design'
   | 'piston_studio'
+  | 'camshaft_studio'
   | 'motor_studio'
   | 'calculator'
   | 'scientific_library'
@@ -283,6 +309,7 @@ interface AppStoreState {
   jetEngineParams: JetEngineDesignParams;
   turbofanParams: TurbofanDesignParams;
   pistonEngineParams: PistonEngineParams;
+  camshaftParams: CamshaftDesignParams;
   electricMotorParams: ElectricMotorParams;
 
   initialize: () => Promise<void>;
@@ -331,6 +358,15 @@ interface AppStoreState {
   ) => void;
   applyPistonPreset: (params: PistonEngineParams) => void;
   resetPistonEngineParams: () => void;
+
+  // Camshaft Designer & Valvetrain Engineering actions
+  updateCamshaftParam: <K extends keyof CamshaftDesignParams>(
+    key: K,
+    value: CamshaftDesignParams[K]
+  ) => void;
+  applyCamshaftPreset: (params: CamshaftDesignParams) => void;
+  resetCamshaftParams: () => void;
+  syncCamshaftFromPistonEngine: () => void;
 
   // Electric Motor (BLDC / PMSM / Axial-Flux) actions
   updateElectricMotorParam: <K extends keyof ElectricMotorParams>(
@@ -415,6 +451,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   jetEngineParams: loadSavedJetEngineParams(),
   turbofanParams: loadSavedTurbofanParams(),
   pistonEngineParams: loadSavedPistonParams(),
+  camshaftParams: loadSavedCamshaftParams(),
   electricMotorParams: loadSavedMotorParams(),
 
   initialize: async () => {
@@ -1019,6 +1056,37 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       return { pistonEngineParams: next };
     }),
 
+  updateCamshaftParam: (key, value) =>
+    set((s) => {
+      const next = { ...s.camshaftParams, [key]: value };
+      saveCamshaftParams(next);
+      return { camshaftParams: next };
+    }),
+
+  applyCamshaftPreset: (params) =>
+    set(() => {
+      const next = { ...params };
+      saveCamshaftParams(next);
+      return { camshaftParams: next };
+    }),
+
+  resetCamshaftParams: () =>
+    set(() => {
+      const next = { ...DEFAULT_CAMSHAFT_PARAMS };
+      saveCamshaftParams(next);
+      return { camshaftParams: next };
+    }),
+
+  syncCamshaftFromPistonEngine: () =>
+    set((s) => {
+      const synced = applyPistonPresetToCamParams(
+        s.camshaftParams,
+        s.pistonEngineParams.presetId
+      );
+      saveCamshaftParams(synced);
+      return { camshaftParams: synced };
+    }),
+
   updateElectricMotorParam: (key, value) =>
     set((s) => {
       const next = { ...s.electricMotorParams, [key]: value };
@@ -1151,6 +1219,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
         window.localStorage.removeItem(SESSION_ENGINE_KEY);
         window.localStorage.removeItem(SESSION_TURBOFAN_KEY);
         window.localStorage.removeItem(SESSION_PISTON_KEY);
+        window.localStorage.removeItem(SESSION_CAMSHAFT_KEY);
         window.localStorage.removeItem(SESSION_MOTOR_KEY);
         window.localStorage.removeItem(SESSION_UI_KEY);
       }
@@ -1170,6 +1239,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       jetEngineParams: { ...DEFAULT_JET_ENGINE_PARAMS },
       turbofanParams: { ...DEFAULT_TURBOFAN_PARAMS },
       pistonEngineParams: { ...DEFAULT_PISTON_ENGINE_PARAMS },
+      camshaftParams: { ...DEFAULT_CAMSHAFT_PARAMS },
       electricMotorParams: { ...DEFAULT_ELECTRIC_MOTOR_PARAMS },
     });
   },

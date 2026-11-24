@@ -32,6 +32,8 @@ export function PistonEngineStudioView() {
     applyPistonPreset,
     resetPistonEngineParams,
     setViewport,
+    syncCamshaftFromPistonEngine,
+    setRoute,
   } = useAppStore();
 
   const [mobileSheetExpanded, setMobileSheetExpanded] = useState(false);
@@ -581,6 +583,16 @@ export function PistonEngineStudioView() {
           <span className="border border-[#292929] bg-[#141414] px-2 py-0.5 rounded-[2px] text-[#28C78A]">
             Published: {activePreset.publishedPowerHp} hp / {activePreset.publishedTorqueNm} Nm
           </span>
+          <button
+            type="button"
+            onClick={() => {
+              syncCamshaftFromPistonEngine();
+              setRoute('camshaft_studio');
+            }}
+            className="min-h-[26px] px-2 py-0.5 text-[11px] font-sans rounded-[2px] border border-[#00D9FF]/60 bg-[#00D9FF]/12 text-[#00D9FF] hover:bg-[#00D9FF]/22"
+          >
+            Camshaft Designer
+          </button>
         </div>
       </div>
 

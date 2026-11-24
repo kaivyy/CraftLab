@@ -7,6 +7,7 @@ import { DashboardView } from '@/app/views/DashboardView';
 import { ProjectsView } from '@/app/views/ProjectsView';
 import { DesignStudioView } from '@/app/views/DesignStudioView';
 import { PistonEngineStudioView } from '@/app/views/PistonEngineStudioView';
+import { CamshaftStudioView } from '@/app/views/CamshaftStudioView';
 import { ElectricMotorStudioView } from '@/app/views/ElectricMotorStudioView';
 import { CalculatorView } from '@/app/views/CalculatorView';
 import { ScientificLibraryView } from '@/app/views/ScientificLibraryView';
@@ -45,6 +46,7 @@ export function App() {
           {activeRoute === 'projects' && <ProjectsView />}
           {activeRoute === 'design' && <DesignStudioView />}
           {activeRoute === 'piston_studio' && <PistonEngineStudioView />}
+          {activeRoute === 'camshaft_studio' && <CamshaftStudioView />}
           {activeRoute === 'motor_studio' && <ElectricMotorStudioView />}
           {activeRoute === 'calculator' && <CalculatorView />}
           {activeRoute === 'scientific_library' && <ScientificLibraryView />}
