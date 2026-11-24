@@ -46,9 +46,9 @@ export const NAV_ITEMS: NavItem[] = [
   { id: 'settings', label: 'Settings', shortLabel: 'Settings', icon: Settings, group: 'system' },
 ];
 
+const STUDIO_ROUTES: AppRoute[] = ['design', 'piston_studio', 'motor_studio'];
+
 const MOBILE_TOOLS_ROUTES: AppRoute[] = [
-  'piston_studio',
-  'motor_studio',
   'calculator',
   'scientific_library',
   'components',
@@ -72,6 +72,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const collapsed = preferences.sidebarCollapsed;
   const activeProject = projects.find((p) => p.id === activeProjectId);
+  const isStudioRoute = STUDIO_ROUTES.includes(activeRoute);
   const isToolsRoute = MOBILE_TOOLS_ROUTES.includes(activeRoute);
 
   useEffect(() => {
@@ -155,9 +156,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
           <button
             type="button"
-            onClick={() => setRoute('design')}
+            onClick={() => setRoute(isStudioRoute ? activeRoute : 'design')}
             className={`min-h-[34px] px-2.5 text-xs font-medium rounded-[2px] border transition-colors ${
-              activeRoute === 'design'
+              isStudioRoute
                 ? 'bg-[#00D9FF] text-[#080808] border-[#00D9FF] font-semibold'
                 : 'bg-[#171717] text-[#F5F5F5] border-[#292929] hover:border-[#00D9FF]/60'
             }`}
@@ -244,6 +245,41 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           id="main-workspace"
           className="flex-1 min-w-0 flex flex-col pb-[72px] md:pb-0 overflow-x-hidden"
         >
+          {/* Mobile 3D Studio Switcher Strip (keeps Aircraft/Jet, Piston ICE & Electric Motors under Design tab) */}
+          {isStudioRoute && (
+            <div
+              role="navigation"
+              aria-label="Mobile 3D Studio Switcher"
+              className="md:hidden shrink-0 bg-[#101010] border-b border-[#292929] px-2 py-1.5 grid grid-cols-3 gap-1.5"
+            >
+              {(
+                [
+                  { id: 'design', label: 'Aircraft & Jet', icon: Compass },
+                  { id: 'piston_studio', label: 'Piston ICE', icon: Cog },
+                  { id: 'motor_studio', label: 'Motors', icon: Zap },
+                ] as const
+              ).map((st) => {
+                const Icon = st.icon;
+                const active = activeRoute === st.id;
+                return (
+                  <button
+                    key={st.id}
+                    type="button"
+                    onClick={() => setRoute(st.id)}
+                    aria-current={active ? 'page' : undefined}
+                    className={`min-h-[36px] flex items-center justify-center gap-1.5 px-2 py-1 rounded-[2px] border text-[11px] font-medium transition-colors ${
+                      active
+                        ? 'bg-[#171717] border-[#00D9FF] text-[#00D9FF]'
+                        : 'bg-[#141414] border-[#292929] text-[#B8B8B8]'
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span className="truncate">{st.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
           {children}
         </main>
       </div>
@@ -305,7 +341,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             [
               { id: 'dashboard', label: 'Home', icon: Home, active: activeRoute === 'dashboard' && !mobileToolsOpen, onClick: () => setRoute('dashboard') },
               { id: 'projects', label: 'Projects', icon: FolderKanban, active: activeRoute === 'projects' && !mobileToolsOpen, onClick: () => setRoute('projects') },
-              { id: 'design', label: 'Design', icon: Compass, active: activeRoute === 'design' && !mobileToolsOpen, onClick: () => setRoute('design') },
+              { id: 'design', label: 'Design', icon: Compass, active: isStudioRoute && !mobileToolsOpen, onClick: () => setRoute('design') },
               { id: 'tools', label: 'Tools', icon: Wrench, active: mobileToolsOpen || isToolsRoute, onClick: () => setMobileToolsOpen(!mobileToolsOpen) },
               { id: 'settings', label: 'Settings', icon: Settings, active: activeRoute === 'settings' && !mobileToolsOpen, onClick: () => setRoute('settings') },
             ] as const

@@ -352,20 +352,66 @@ function createCamLobeGeometry(baseR: number, liftR: number, width: number): THR
   return geom;
 }
 
+/**
+ * Build a Class-3 forged Roller Finger Follower rocker arm centered at HLA pivot (0, 0, 0).
+ * After rotateY(+PI/2), +x_shape maps to -Z_scene: extending through roller pin (z = -lCam)
+ * to the valve contact shoe (z = -lValve, bottom face strictly at y = 0).
+ */
+function createRockerArmGeometry(
+  lValve: number,
+  lCam: number,
+  rRoller: number,
+  widthX: number
+): THREE.ExtrudeGeometry {
+  const pivotR = Math.max(rRoller * 0.65, widthX * 0.42);
+  const padH = Math.max(rRoller * 0.42, 0.005);
+  const padHalf = Math.max(rRoller * 0.42, (lValve - lCam) * 0.32);
+
+  const s = new THREE.Shape();
+  s.moveTo(-pivotR, 0);
+  s.quadraticCurveTo(-pivotR, pivotR * 1.05, 0, pivotR * 0.92);
+  s.lineTo(lCam - rRoller * 0.88, rRoller * 0.34);
+  s.lineTo(lCam + rRoller * 0.88, rRoller * 0.34);
+  s.lineTo(lValve - padHalf, padH);
+  s.lineTo(lValve + padHalf * 0.65, padH * 0.85);
+  s.quadraticCurveTo(lValve + padHalf * 0.85, 0, lValve, 0);
+  s.quadraticCurveTo((lCam + lValve) * 0.5, -rRoller * 0.55, lCam, -rRoller * 0.88);
+  s.quadraticCurveTo(lCam * 0.5, -rRoller * 0.86, -pivotR * 0.35, -pivotR * 0.72);
+  s.quadraticCurveTo(-pivotR, -pivotR * 0.48, -pivotR, 0);
+  s.closePath();
+
+  const pinHole = new THREE.Path();
+  pinHole.absarc(lCam, 0, rRoller * 0.32, 0, Math.PI * 2, true);
+  s.holes.push(pinHole);
+
+  const geom = new THREE.ExtrudeGeometry(s, {
+    depth: widthX,
+    bevelEnabled: true,
+    bevelThickness: widthX * 0.1,
+    bevelSize: widthX * 0.06,
+    bevelSegments: 2,
+    curveSegments: 14,
+  });
+  geom.translate(0, 0, -widthX * 0.5);
+  geom.rotateY(Math.PI / 2);
+  geom.computeVertexNormals();
+  return geom;
+}
+
 /** Build contoured twin-cam DOHC valve cover ExtrudeGeometry spanning one bank along X. */
 function createDohcCoverGeometry(
   bankLenX: number,
   rBore: number,
   coverHeight: number,
   isRadial: boolean,
-  camZAbs: number
+  headHalfW: number
 ): THREE.ExtrudeGeometry {
   const s = new THREE.Shape();
-  const hw = isRadial ? rBore * 0.62 : Math.max(rBore * 1.05, camZAbs + rBore * 0.34);
+  const hw = isRadial ? rBore * 0.62 : Math.max(rBore * 1.12, headHalfW * 0.96);
   const hRidge = isRadial ? coverHeight * 0.75 : coverHeight;
   const hBase = hRidge * 0.58;
-  const valleyHalf = isRadial ? hw * 0.18 : Math.max(rBore * 0.28, camZAbs * 0.42);
-  const innerShoulder = isRadial ? hw * 0.34 : Math.max(rBore * 0.46, camZAbs * 0.62);
+  const valleyHalf = isRadial ? hw * 0.18 : Math.max(rBore * 0.28, hw * 0.24);
+  const innerShoulder = isRadial ? hw * 0.34 : Math.max(rBore * 0.46, hw * 0.36);
   s.moveTo(-hw, 0);
   s.lineTo(-hw * 0.94, hRidge);
   s.lineTo(-innerShoulder, hRidge);
@@ -467,9 +513,9 @@ function createCylinderHeadGeometry(
   bankLenX: number,
   rBore: number,
   headH: number,
-  camZAbs: number
+  headHalfW: number
 ): THREE.ExtrudeGeometry {
-  const hw = Math.max(rBore * 1.15, camZAbs + rBore * 0.36);
+  const hw = Math.max(rBore * 1.15, headHalfW);
   const hh = headH * 0.5;
   const bevel = Math.min(0.014, rBore * 0.14);
 
@@ -745,6 +791,8 @@ export function PistonEngineModel({
   const exhaustValveRefs = useRef<Array<THREE.Group | null>>([]);
   const intakeSpringRefs = useRef<Array<THREE.Group | null>>([]);
   const exhaustSpringRefs = useRef<Array<THREE.Group | null>>([]);
+  const intakeRockerRefs = useRef<Array<THREE.Group | null>>([]);
+  const exhaustRockerRefs = useRef<Array<THREE.Group | null>>([]);
   const bankCamInRefs = useRef<Array<THREE.Group | null>>([]);
   const bankCamExRefs = useRef<Array<THREE.Group | null>>([]);
   const altPulleyRef = useRef<THREE.Group>(null);
@@ -794,7 +842,6 @@ export function PistonEngineModel({
   const oilFilterBossZ = ax.oilFilterBossZMm * MM_TO_SCENE;
   const rStarter = ax.starterMotorDiaMm * 0.5 * MM_TO_SCENE;
   const rThrottle = ax.throttleBoreDiaMm * 0.5 * MM_TO_SCENE;
-  const headHalfW = Math.max(rBore * 1.15, camZAbs + rBore * 0.36);
 
   const pistonCompH = dims.pistonCompressionHeightMm * MM_TO_SCENE;
   const pistonSkirtH = dims.pistonSkirtHeightMm * MM_TO_SCENE;
@@ -806,23 +853,44 @@ export function PistonEngineModel({
   const cylActualLen = Math.max(0.03, cylTop - cylBottom);
   const cylMidR = (cylTop + cylBottom) * 0.5;
   const cylBaseR = cylBottom;
-  const headCastingH = Math.max(0.044, dims.headHeightMm * MM_TO_SCENE * 0.28);
+  const headCastingH = Math.max(0.05, dims.headHeightMm * MM_TO_SCENE * 0.44);
   const headDist = deckDist + headCastingH * 0.5 + 0.002;
   const isRadial = pistonParams.layout === 'radial';
   const isVOrBoxer = pistonParams.layout === 'v_angle' || pistonParams.layout === 'boxer';
   const isBoxer = pistonParams.layout === 'boxer';
   const isTwoValve = pistonParams.valvesPerCyl < 4;
-  const valveLen = Math.max(rBore * 0.48, dims.headHeightMm * MM_TO_SCENE * 0.42);
-  const springH = valveLen * 0.6;
-  const camDeckDist = Math.max(
-    headDist + 0.034 + springH * 0.72,
-    deckDist + dims.headHeightMm * MM_TO_SCENE * 0.85
-  );
+
+  // Exact zero-gap valvetrain kinematic chain (Valve Seat -> Inclined Stem Tip -> Roller Finger Follower -> Cam Lobe)
+  const valveHalfRad = ((dims.valveIncludedAngleDeg * 0.5) * Math.PI) / 180;
+  const valveLen = dims.valveLengthMm * MM_TO_SCENE;
+  const springH = valveLen * 0.56;
+  const springSeatOffsetY = valveLen - 0.005 - springH;
+  const ySeatLocal = -headCastingH * 0.42;
+  const zSeatAbs = rBore * 0.34;
+  const yTipLocal = ySeatLocal + valveLen * Math.cos(valveHalfRad);
+  const zTipAbs = zSeatAbs + valveLen * Math.sin(valveHalfRad);
+
+  const rCamBase = dims.camBaseCircleDiaMm * 0.5 * MM_TO_SCENE;
+  const camLobeLift = dims.camLobeLiftMm * MM_TO_SCENE;
+  const rRoller = dims.rollerFollowerDiaMm * 0.5 * MM_TO_SCENE;
+  const rCamJournal = Math.min(rCamBase * 0.84, dims.camshaftJournalDiaMm * 0.5 * MM_TO_SCENE * 0.82);
+
+  const zGap = Math.max(rBore * 0.14, camZAbs - zTipAbs);
+  const rockerLCam = Math.min(rBore * 0.78, zGap / Math.max(0.35, dims.rockerArmRatio - 1));
+  const zPivotAbs = camZAbs + rockerLCam;
+  const rockerLValve = zPivotAbs - zTipAbs;
+  const yPivotLocal = yTipLocal;
+  const yCamLocal = yPivotLocal + rRoller + rCamBase;
+  const camDeckDist = headDist + yCamLocal;
+  const headHalfW = Math.max(rBore * 1.18, camZAbs + rBore * 0.42, isRadial ? 0 : zPivotAbs + rBore * 0.22);
+
   const maxLift = dims.maxValveLiftMm * MM_TO_SCENE;
   const rValveIn = dims.intakeValveDiaMm * 0.5 * MM_TO_SCENE;
   const rValveEx = dims.exhaustValveDiaMm * 0.5 * MM_TO_SCENE;
-  const rCamJournal = dims.camshaftJournalDiaMm * 0.5 * MM_TO_SCENE * 0.45;
-  const coverHeight = Math.max(0.032, dims.valveCoverHeightMm * MM_TO_SCENE * 0.45);
+  const coverBaseHeadY = headCastingH * 0.46;
+  const coverHeight = isRadial
+    ? Math.max(0.032, dims.valveCoverHeightMm * MM_TO_SCENE * 0.45)
+    : Math.max(0.044, yCamLocal - coverBaseHeadY + rCamBase + camLobeLift + 0.018);
   const rInRunner = Math.max(0.018, dims.intakeRunnerDiaMm * 0.5 * MM_TO_SCENE * 0.55);
   const rExRunner = Math.max(0.016, dims.exhaustRunnerDiaMm * 0.5 * MM_TO_SCENE * 0.55);
   const sumpDepth = dims.oilSumpDepthMm * MM_TO_SCENE * 0.7;
@@ -982,7 +1050,13 @@ export function PistonEngineModel({
       serpBeltT
     );
     const rodBeamGeom = createHBeamRodGeometry(lRod, rBore);
-    const camLobeGeom = createCamLobeGeometry(rCamJournal * 1.25, maxLift * 1.25, rBore * 0.18);
+    const camLobeGeom = createCamLobeGeometry(rCamBase, camLobeLift, rBore * 0.16);
+    const rockerArmGeom = createRockerArmGeometry(
+      rockerLValve,
+      rockerLCam,
+      rRoller,
+      rBore * 0.16
+    );
     const springGeom = createHelicalSpringGeometry(rBore * 0.125, springH, rBore * 0.024);
     const turboBladeGeom = createTurboAirfoilBladeGeometry(rBore);
 
@@ -1024,11 +1098,11 @@ export function PistonEngineModel({
 
     const headGeoms = banks.map((b) => {
       const bankLen = b.maxX - b.minX + rBore * 1.65;
-      return createCylinderHeadGeometry(bankLen, rBore, headCastingH, camZAbs);
+      return createCylinderHeadGeometry(bankLen, rBore, headCastingH, headHalfW);
     });
     const coverGeoms = banks.map((b) => {
       const coverLen = b.maxX - b.minX + rBore * 1.48;
-      return createDohcCoverGeometry(coverLen, rBore, coverHeight, isRadial, camZAbs);
+      return createDohcCoverGeometry(coverLen, rBore, coverHeight, isRadial, headHalfW);
     });
 
     // Exact tangent timing chain per bank at exact xTiming plane wrapping separated In/Ex cam gears
@@ -1093,6 +1167,7 @@ export function PistonEngineModel({
       tensPulleyGeom,
       rodBeamGeom,
       camLobeGeom,
+      rockerArmGeom,
       springGeom,
       turboBladeGeom,
       crankcaseGeom,
@@ -1129,6 +1204,11 @@ export function PistonEngineModel({
     rWpPulley,
     rTensPulley,
     rCamJournal,
+    rCamBase,
+    camLobeLift,
+    rRoller,
+    rockerLValve,
+    rockerLCam,
     maxLift,
     rInRunner,
     rExRunner,
@@ -1228,6 +1308,7 @@ export function PistonEngineModel({
       cadGeoms.tensPulleyGeom.dispose();
       cadGeoms.rodBeamGeom.dispose();
       cadGeoms.camLobeGeom.dispose();
+      cadGeoms.rockerArmGeom.dispose();
       cadGeoms.springGeom.dispose();
       cadGeoms.turboBladeGeom.dispose();
       cadGeoms.crankcaseGeom.dispose();
@@ -1357,16 +1438,27 @@ export function PistonEngineModel({
       const fEx = computeValveLiftFactor(thetaDeg, c.firingPhaseDeg, 'ex');
       const liftIn = fIn * maxLift;
       const liftEx = fEx * maxLift;
+      const cosValve = Math.max(0.5, Math.cos(valveHalfRad));
 
       const vIn = intakeValveRefs.current[i];
-      if (vIn) vIn.position.y = -liftIn;
+      if (vIn) vIn.position.y = -liftIn / cosValve;
       const sIn = intakeSpringRefs.current[i];
-      if (sIn) sIn.scale.y = Math.max(0.32, (springH - liftIn) / springH);
+      if (sIn) sIn.scale.y = Math.max(0.32, (springH - liftIn / cosValve) / springH);
+      const rIn = intakeRockerRefs.current[i];
+      if (rIn) {
+        if (isRadial) rIn.rotation.z = Math.atan2(liftIn, Math.max(0.01, Math.abs(xTiming * 0.14)));
+        else rIn.rotation.x = -Math.atan2(liftIn, Math.max(0.01, rockerLValve));
+      }
 
       const vEx = exhaustValveRefs.current[i];
-      if (vEx) vEx.position.y = -liftEx;
+      if (vEx) vEx.position.y = -liftEx / cosValve;
       const sEx = exhaustSpringRefs.current[i];
-      if (sEx) sEx.scale.y = Math.max(0.32, (springH - liftEx) / springH);
+      if (sEx) sEx.scale.y = Math.max(0.32, (springH - liftEx / cosValve) / springH);
+      const rEx = exhaustRockerRefs.current[i];
+      if (rEx) {
+        if (isRadial) rEx.rotation.z = Math.atan2(liftEx, Math.max(0.01, Math.abs(xTiming * 0.14)));
+        else rEx.rotation.x = -Math.atan2(liftEx, Math.max(0.01, rockerLValve));
+      }
     }
   });
 
@@ -1850,12 +1942,14 @@ export function PistonEngineModel({
           );
         })}
 
-        {/* Per-Cylinder Copper MLS Fire Rings, Spark Plugs & Live Animated Valves + Springs */}
+        {/* Per-Cylinder Copper MLS Fire Rings, Spark Plugs, Inclined Valves, HLA Pivots & Roller Rocker Arms */}
         {kin.cylinders.map((c, idx) => {
           const uy = Math.cos(c.bankAngleRad);
           const uz = Math.sin(c.bankAngleRad);
           const zS = isVOrBoxer && c.bankIndex === 1 ? -1 : 1;
           const vXOffsets = isTwoValve ? [0] : [-rBore * 0.34, rBore * 0.34];
+          const hlaHeight = Math.max(0.018, yPivotLocal - headCastingH * 0.2);
+          const hlaBaseY = yPivotLocal - hlaHeight;
           return (
             <group
               key={c.index}
@@ -1883,8 +1977,8 @@ export function PistonEngineModel({
                 </mesh>
               </group>
 
-              {/* Intake Valves + Springs (Pent-Roof Inclined toward Intake Cam) */}
-              <group position={[0, 0.012, zS * rBore * 0.4]} rotation={[zS * 0.34, 0, 0]}>
+              {/* Intake Valves + Helical Springs + Titanium Retainers */}
+              <group position={[0, ySeatLocal, zS * zSeatAbs]} rotation={[zS * valveHalfRad, 0, 0]}>
                 <group
                   ref={(el) => {
                     intakeValveRefs.current[idx] = el;
@@ -1892,12 +1986,16 @@ export function PistonEngineModel({
                 >
                   {vXOffsets.map((vx) => (
                     <group key={vx} position={[vx, 0, 0]}>
-                      <mesh position={[0, valveLen * 0.38, 0]}>
+                      <mesh position={[0, valveLen * 0.5, 0]}>
                         <cylinderGeometry args={[rBore * 0.036, rBore * 0.036, valveLen, 8]} />
                         <meshStandardMaterial color="#E2E8F0" metalness={0.94} roughness={0.14} />
                       </mesh>
-                      <mesh position={[0, -valveLen * 0.14, 0]}>
-                        <cylinderGeometry args={[rValveIn * 0.48, rValveIn * 0.12, 0.007, 16]} />
+                      <mesh position={[0, valveLen - 0.006, 0]}>
+                        <cylinderGeometry args={[rBore * 0.125, rBore * 0.095, 0.008, 14]} />
+                        <meshStandardMaterial color="#64748B" metalness={0.9} roughness={0.22} />
+                      </mesh>
+                      <mesh position={[0, 0.004, 0]}>
+                        <cylinderGeometry args={[rValveIn * 0.14, rValveIn * 0.48, 0.007, 16]} />
                         <meshStandardMaterial color="#CBD5E1" metalness={0.9} roughness={0.2} />
                       </mesh>
                     </group>
@@ -1907,7 +2005,7 @@ export function PistonEngineModel({
                   ref={(el) => {
                     intakeSpringRefs.current[idx] = el;
                   }}
-                  position={[0, 0.008, 0]}
+                  position={[0, springSeatOffsetY, 0]}
                 >
                   {vXOffsets.map((vx) => (
                     <mesh key={vx} position={[vx, 0, 0]} geometry={cadGeoms.springGeom}>
@@ -1917,8 +2015,8 @@ export function PistonEngineModel({
                 </group>
               </group>
 
-              {/* Exhaust Valves + Springs (Pent-Roof Inclined toward Exhaust Cam) */}
-              <group position={[0, 0.012, -zS * rBore * 0.4]} rotation={[-zS * 0.34, 0, 0]}>
+              {/* Exhaust Valves + Helical Springs + Titanium Retainers */}
+              <group position={[0, ySeatLocal, -zS * zSeatAbs]} rotation={[-zS * valveHalfRad, 0, 0]}>
                 <group
                   ref={(el) => {
                     exhaustValveRefs.current[idx] = el;
@@ -1926,12 +2024,16 @@ export function PistonEngineModel({
                 >
                   {vXOffsets.map((vx) => (
                     <group key={vx} position={[vx, 0, 0]}>
-                      <mesh position={[0, valveLen * 0.38, 0]}>
+                      <mesh position={[0, valveLen * 0.5, 0]}>
                         <cylinderGeometry args={[rBore * 0.036, rBore * 0.036, valveLen, 8]} />
                         <meshStandardMaterial color="#E2E8F0" metalness={0.94} roughness={0.14} />
                       </mesh>
-                      <mesh position={[0, -valveLen * 0.14, 0]}>
-                        <cylinderGeometry args={[rValveEx * 0.48, rValveEx * 0.12, 0.007, 16]} />
+                      <mesh position={[0, valveLen - 0.006, 0]}>
+                        <cylinderGeometry args={[rBore * 0.125, rBore * 0.095, 0.008, 14]} />
+                        <meshStandardMaterial color="#64748B" metalness={0.9} roughness={0.22} />
+                      </mesh>
+                      <mesh position={[0, 0.004, 0]}>
+                        <cylinderGeometry args={[rValveEx * 0.14, rValveEx * 0.48, 0.007, 16]} />
                         <meshStandardMaterial color="#94A3B8" metalness={0.9} roughness={0.22} />
                       </mesh>
                     </group>
@@ -1941,7 +2043,7 @@ export function PistonEngineModel({
                   ref={(el) => {
                     exhaustSpringRefs.current[idx] = el;
                   }}
-                  position={[0, 0.008, 0]}
+                  position={[0, springSeatOffsetY, 0]}
                 >
                   {vXOffsets.map((vx) => (
                     <mesh key={vx} position={[vx, 0, 0]} geometry={cadGeoms.springGeom}>
@@ -1950,29 +2052,95 @@ export function PistonEngineModel({
                   ))}
                 </group>
               </group>
+
+              {/* Intake & Exhaust HLA Hydraulic Lash Adjuster Pivots + Roller Finger Follower Rocker Arms (0.000mm contact!) */}
+              {!isRadial && (
+                <>
+                  {[
+                    { dirSign: zS, rockerRef: intakeRockerRefs, tag: 'in' },
+                    { dirSign: -zS, rockerRef: exhaustRockerRefs, tag: 'ex' },
+                  ].map(({ dirSign, rockerRef, tag }) => (
+                    <React.Fragment key={tag}>
+                      {/* Stationary HLA Pedestals anchored into Cylinder Head */}
+                      {vXOffsets.map((vx) => (
+                        <group
+                          key={`hla_${tag}_${vx}`}
+                          position={[vx, hlaBaseY + hlaHeight * 0.5, dirSign * zPivotAbs]}
+                        >
+                          <mesh>
+                            <cylinderGeometry args={[rRoller * 0.46, rRoller * 0.58, hlaHeight, 12]} />
+                            <meshStandardMaterial color="#64748B" metalness={0.86} roughness={0.28} />
+                          </mesh>
+                          <mesh position={[0, hlaHeight * 0.5, 0]}>
+                            <sphereGeometry args={[rRoller * 0.42, 12, 10]} />
+                            <meshStandardMaterial color="#E2E8F0" metalness={0.92} roughness={0.18} />
+                          </mesh>
+                        </group>
+                      ))}
+
+                      {/* Pivoting Roller Finger Follower contacting both Cam Lobe & Valve Tip */}
+                      <group
+                        position={[0, yPivotLocal, dirSign * zPivotAbs]}
+                        rotation={[0, dirSign > 0 ? 0 : Math.PI, 0]}
+                      >
+                        <group
+                          ref={(el) => {
+                            rockerRef.current[idx] = el;
+                          }}
+                        >
+                          {vXOffsets.map((vx) => (
+                            <group key={`rkr_${tag}_${vx}`} position={[vx, 0, 0]}>
+                              <mesh geometry={cadGeoms.rockerArmGeom}>
+                                <meshStandardMaterial color="#94A3B8" metalness={0.88} roughness={0.24} />
+                              </mesh>
+                              {/* Needle-Bearing Steel Cam Follower Roller strictly tangent to Cam Base/Nose at y = +rRoller */}
+                              <mesh
+                                position={[0, 0, -rockerLCam]}
+                                rotation={[0, 0, Math.PI / 2]}
+                              >
+                                <cylinderGeometry args={[rRoller, rRoller, rBore * 0.14, 18]} />
+                                <meshStandardMaterial color="#E2E8F0" metalness={0.94} roughness={0.14} />
+                              </mesh>
+                              <mesh
+                                position={[0, 0, -rockerLCam]}
+                                rotation={[0, 0, Math.PI / 2]}
+                              >
+                                <cylinderGeometry args={[rRoller * 0.4, rRoller * 0.4, rBore * 0.19, 10]} />
+                                <meshStandardMaterial color="#D97706" metalness={0.88} roughness={0.22} />
+                              </mesh>
+                            </group>
+                          ))}
+                        </group>
+                      </group>
+                    </React.Fragment>
+                  ))}
+                </>
+              )}
             </group>
           );
         })}
 
-        {/* Per-Bank 0.5x Overhead Camshafts (DOHC for non-radial) OR OHV Pushrods & Rocker Covers (Radial) */}
+        {/* Per-Bank 0.5x Overhead Camshafts (DOHC for non-radial) OR OHV Pushrods, Rockers & Covers (Radial) */}
         {isRadial
-          ? kin.cylinders.map((c) => {
+          ? kin.cylinders.map((c, rIdx) => {
               const uy = Math.cos(c.bankAngleRad);
               const uz = Math.sin(c.bankAngleRad);
               const wy = -uz;
               const wz = uy;
-              const tubeMidR = (cylBaseR * 0.72 + headDist) * 0.5;
-              const tubeLen = Math.max(0.05, headDist - cylBaseR * 0.72);
+              const tubeTopR = headDist + yPivotLocal;
+              const tubeBotR = cylBaseR * 0.72;
+              const tubeMidR = (tubeBotR + tubeTopR) * 0.5;
+              const tubeLen = Math.max(0.05, tubeTopR - tubeBotR);
               return (
                 <group key={`rad_ohv_${c.index}`}>
                   {/* Cast Aluminum Hemispherical OHV Rocker Cover */}
                   <group
                     visible={pHeads.visible}
-                    position={[0, (headDist + headCastingH * 0.68) * uy, (headDist + headCastingH * 0.68) * uz]}
+                    position={[0, (headDist + yPivotLocal + coverHeight * 0.45) * uy, (headDist + yPivotLocal + coverHeight * 0.45) * uz]}
                     rotation={[c.bankAngleRad, 0, 0]}
                   >
                     <mesh>
-                      <cylinderGeometry args={[rBore * 0.58, rBore * 0.74, coverHeight * 1.18, 16]} />
+                      <cylinderGeometry args={[rBore * 0.62, rBore * 0.78, coverHeight * 1.18, 16]} />
                       <meshStandardMaterial
                         color={pHeads.isSelected ? '#00D9FF' : '#B91C1C'}
                         metalness={0.48}
@@ -1984,21 +2152,50 @@ export function PistonEngineModel({
                       />
                     </mesh>
                   </group>
-                  {/* Pair of Chrome OHV Pushrod Tubes from Nose Cam Ring to Head */}
-                  {[-rBore * 0.28, rBore * 0.28].map((tz, ti) => (
-                    <mesh
-                      key={ti}
-                      position={[
-                        xTiming * 0.35,
-                        tubeMidR * uy + tz * wy,
-                        tubeMidR * uz + tz * wz,
-                      ]}
-                      rotation={[c.bankAngleRad, 0, 0]}
-                    >
-                      <cylinderGeometry args={[rBore * 0.052, rBore * 0.052, tubeLen, 10]} />
-                      <meshStandardMaterial color="#E2E8F0" metalness={0.92} roughness={0.18} />
-                    </mesh>
+                  {/* Pair of Chrome OHV Pushrod Tubes from Nose Cam Ring to OHV Rocker Arms */}
+                  {[-zTipAbs, zTipAbs].map((tz, ti) => (
+                    <group key={ti}>
+                      <mesh
+                        position={[
+                          xTiming * 0.25,
+                          tubeMidR * uy + tz * wy,
+                          tubeMidR * uz + tz * wz,
+                        ]}
+                        rotation={[c.bankAngleRad, 0, 0]}
+                      >
+                        <cylinderGeometry args={[rBore * 0.05, rBore * 0.05, tubeLen, 10]} />
+                        <meshStandardMaterial color="#E2E8F0" metalness={0.92} roughness={0.18} />
+                      </mesh>
+                    </group>
                   ))}
+                  {/* OHV Rocker Shaft Pedestals & Pivoting Rocker Arms bridging pushrod -> valve tips inside each Radial Head */}
+                  <group
+                    position={[0, (headDist + yPivotLocal) * uy, (headDist + yPivotLocal) * uz]}
+                    rotation={[c.bankAngleRad, 0, 0]}
+                  >
+                    <group
+                      position={[xTiming * 0.125, rRoller * 0.35, zTipAbs]}
+                      ref={(el) => {
+                        intakeRockerRefs.current[rIdx] = el;
+                      }}
+                    >
+                      <mesh rotation={[0, 0, Math.PI / 2]}>
+                        <cylinderGeometry args={[rBore * 0.065, rBore * 0.065, Math.abs(xTiming * 0.3) + rBore * 0.1, 10]} />
+                        <meshStandardMaterial color="#94A3B8" metalness={0.88} roughness={0.24} />
+                      </mesh>
+                    </group>
+                    <group
+                      position={[xTiming * 0.125, rRoller * 0.35, -zTipAbs]}
+                      ref={(el) => {
+                        exhaustRockerRefs.current[rIdx] = el;
+                      }}
+                    >
+                      <mesh rotation={[0, 0, Math.PI / 2]}>
+                        <cylinderGeometry args={[rBore * 0.065, rBore * 0.065, Math.abs(xTiming * 0.3) + rBore * 0.1, 10]} />
+                        <meshStandardMaterial color="#94A3B8" metalness={0.88} roughness={0.24} />
+                      </mesh>
+                    </group>
+                  </group>
                 </group>
               );
             })
@@ -2103,8 +2300,23 @@ export function PistonEngineModel({
                       </group>
                     </group>
 
+                    {/* Cam Bearing Towers Anchoring Intake & Exhaust Camshafts to Cylinder Head */}
+                    {b.cylinders.map((c) => {
+                      const cx = c.axialXMm * MM_TO_SCENE;
+                      const capH = Math.max(0.025, yCamLocal - headCastingH * 0.32);
+                      return [camZOff, -camZOff].map((cz, ci) => (
+                        <mesh
+                          key={`camcap_${c.index}_${ci}`}
+                          position={[cx, -capH * 0.5, cz]}
+                        >
+                          <cylinderGeometry args={[rCamJournal * 1.15, rCamJournal * 1.35, capH, 12]} />
+                          <meshStandardMaterial color="#64748B" metalness={0.78} roughness={0.34} />
+                        </mesh>
+                      ));
+                    })}
+
                     {/* Contoured Crimson DOHC Valve Cover + Cylindrical Ignition Coils + Oil Cap */}
-                    <group visible={pHeads.visible} position={[b.midX, -0.008, 0]}>
+                    <group visible={pHeads.visible} position={[b.midX, headDist + coverBaseHeadY - camDeckDist, 0]}>
                       <mesh geometry={cadGeoms.coverGeoms[bi]}>
                         <meshStandardMaterial
                           color={pHeads.isSelected ? '#00D9FF' : '#B91C1C'}
@@ -2120,7 +2332,7 @@ export function PistonEngineModel({
                       {b.cylinders.map((c) => (
                         <group
                           key={c.index}
-                          position={[c.axialXMm * MM_TO_SCENE - b.midX, 0.032, 0]}
+                          position={[c.axialXMm * MM_TO_SCENE - b.midX, coverHeight * 0.58 + 0.011, 0]}
                         >
                           <mesh>
                             <cylinderGeometry args={[rBore * 0.13, rBore * 0.16, 0.022, 16]} />
@@ -2147,7 +2359,7 @@ export function PistonEngineModel({
                         </group>
                       ))}
                       {bi === 0 && (
-                        <mesh position={[-coverLenX * 0.32, 0.044, camZOff * 0.58]}>
+                        <mesh position={[-coverLenX * 0.32, coverHeight + 0.007, camZOff * 0.68]}>
                           <cylinderGeometry args={[rBore * 0.22, rBore * 0.24, 0.014, 16]} />
                           <meshStandardMaterial
                             color="#CBD5E1"

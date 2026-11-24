@@ -316,6 +316,22 @@ test.describe('CRAFTLAB Desktop, Tablet & Mobile Verification', () => {
     await sheetBtn.click();
     await expect(page.getByLabel('Wingspan', { exact: true })).toBeVisible();
 
+    // Verify selecting non-jet engines keeps 'Design' active in Mobile Bottom Nav (NOT 'Tools')
+    const studioSwitcher = page.getByRole('navigation', { name: 'Mobile 3D Studio Switcher' });
+    await expect(studioSwitcher).toBeVisible();
+    await studioSwitcher.getByRole('button', { name: 'Piston ICE' }).click();
+    await expect(page.getByText(/Piston Engine CAD & Thermodynamics Studio/)).toBeVisible();
+    await expect(mobileNav.getByRole('button', { name: 'Design' })).toHaveAttribute('aria-current', 'page');
+    await expect(mobileNav.getByRole('button', { name: 'Tools' })).not.toHaveAttribute('aria-current', 'page');
+
+    await studioSwitcher.getByRole('button', { name: 'Motors' }).click();
+    await expect(page.getByText(/Electric Motor CAD & Electromagnetics Studio/)).toBeVisible();
+    await expect(mobileNav.getByRole('button', { name: 'Design' })).toHaveAttribute('aria-current', 'page');
+    await expect(mobileNav.getByRole('button', { name: 'Tools' })).not.toHaveAttribute('aria-current', 'page');
+
+    // Return to tablet width check on Design studio
+    await studioSwitcher.getByRole('button', { name: 'Aircraft & Jet' }).click();
+
     // Verify zero horizontal overflow on mobile
     const overflowMobile = await page.evaluate(
       () => document.documentElement.scrollWidth > window.innerWidth

@@ -685,8 +685,32 @@ describe('Aircraft Engineering Modules', () => {
         dims.layout.oilFilterClearanceFromCrankMm,
         `${preset.id} oilFilterClearanceFromCrankMm`
       ).toBeGreaterThanOrEqual(15);
+      // Zero-gap valvetrain kinematic ratio: camLobeLiftMm * rockerArmRatio === maxValveLiftMm
+      expect(dims.camLobeLiftMm * dims.rockerArmRatio).toBeCloseTo(dims.maxValveLiftMm, 1);
+      expect(dims.valveLengthMm).toBeGreaterThan(75);
+      expect(dims.camBaseCircleDiaMm).toBeGreaterThanOrEqual(26);
+      expect(dims.rollerFollowerDiaMm).toBeGreaterThanOrEqual(14);
       expect(dims.layout.isoMainBearingClearanceUm).toBeGreaterThan(25);
     }
+
+    // Different engine sizes & classes produce distinctly scaled dimensions across all subsystems
+    const single = computePistonPartDimensions(
+      PISTON_ENGINE_PRESETS.find((p) => p.id === 'single_250')!.params
+    );
+    const boxer = computePistonPartDimensions(
+      PISTON_ENGINE_PRESETS.find((p) => p.id === 'boxer_6_4000')!.params
+    );
+    const radial = computePistonPartDimensions(
+      PISTON_ENGINE_PRESETS.find((p) => p.id === 'radial_7_air')!.params
+    );
+    expect(single.deckHeightMm).toBeLessThan(k20Dims.deckHeightMm);
+    expect(k20Dims.blockLengthMm).toBeLessThan(jzDims.blockLengthMm);
+    expect(k20Dims.layout.camSprocketDiaMm).toBeLessThan(boxer.layout.camSprocketDiaMm);
+    expect(boxer.layout.camSprocketDiaMm).toBeLessThan(radial.layout.camSprocketDiaMm);
+    expect(single.valveLengthMm).toBeLessThan(k20Dims.valveLengthMm);
+    expect(k20Dims.valveLengthMm).toBeLessThan(boxer.valveLengthMm);
+    expect(boxer.valveLengthMm).toBeLessThan(radial.valveLengthMm);
+    expect(single.layout.serpentineBeltWidthMm).toBeLessThan(radial.layout.serpentineBeltWidthMm);
 
     // Live Kinematics 3D model contains zero boxy cube/box primitives
     const pistonModelSrc = readFileSync(

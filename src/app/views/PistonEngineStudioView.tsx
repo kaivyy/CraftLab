@@ -480,12 +480,21 @@ export function PistonEngineStudioView() {
             </span>
           </div>
           <div className="bg-[#141414] border border-[#292929] p-1.5 rounded-[2px]">
-            <span className="block text-[10px] text-[#8A8A8A] font-sans">Valves In / Ex & Lift</span>
+            <span className="block text-[10px] text-[#8A8A8A] font-sans">Valves In / Ex &amp; Stem</span>
             <span className="text-[#F5F5F5]">
               {activeCycle.partDimensions.intakeValveDiaMm.toFixed(1)} / {activeCycle.partDimensions.exhaustValveDiaMm.toFixed(1)} mm
             </span>
             <span className="block text-[10px] text-[#B8B8B8]">
-              Lift {activeCycle.partDimensions.maxValveLiftMm.toFixed(1)} | TB {activeCycle.partDimensions.layout.throttleBoreDiaMm} mm
+              Len {activeCycle.partDimensions.valveLengthMm.toFixed(1)} | Ang {activeCycle.partDimensions.valveIncludedAngleDeg} deg
+            </span>
+          </div>
+          <div className="bg-[#141414] border border-[#292929] p-1.5 rounded-[2px]">
+            <span className="block text-[10px] text-[#8A8A8A] font-sans">Rocker / Cam Lobe (Zero-Gap)</span>
+            <span className="text-[#28C78A]">
+              {activeCycle.partDimensions.rockerArmRatio.toFixed(2)}:1 | Lift {activeCycle.partDimensions.maxValveLiftMm.toFixed(1)} mm
+            </span>
+            <span className="block text-[10px] text-[#B8B8B8]">
+              Lobe {activeCycle.partDimensions.camLobeLiftMm.toFixed(1)} | Base {activeCycle.partDimensions.camBaseCircleDiaMm.toFixed(1)} | Rlr {activeCycle.partDimensions.rollerFollowerDiaMm.toFixed(0)}
             </span>
           </div>
           <div className="bg-[#141414] border border-[#292929] p-1.5 rounded-[2px]">

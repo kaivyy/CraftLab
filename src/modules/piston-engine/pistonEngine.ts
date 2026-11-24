@@ -98,7 +98,14 @@ export interface PistonPartDimensions {
   valveCoverHeightMm: number;
   intakeValveDiaMm: number;
   exhaustValveDiaMm: number;
+  valveLengthMm: number;
+  valveIncludedAngleDeg: number;
   maxValveLiftMm: number;
+  camBaseCircleDiaMm: number;
+  camLobeLiftMm: number;
+  rockerArmRatio: number;
+  rollerFollowerDiaMm: number;
+  valvetrainType: string;
   camshaftJournalDiaMm: number;
   crankMainJournalDiaMm: number;
   crankPinDiaMm: number;
@@ -755,6 +762,31 @@ export function computePistonPartDimensions(params: PistonEngineParams): PistonP
   const intakeValveDiaMm = bore * (params.valvesPerCyl >= 4 ? 0.405 : 0.46);
   const exhaustValveDiaMm = bore * (params.valvesPerCyl >= 4 ? 0.345 : 0.39);
   const maxValveLiftMm = Math.min(intakeValveDiaMm * 0.31, Math.max(7.5, stroke * 0.135));
+  const isRadial = params.layout === 'radial';
+  const isHighRpmNa = params.boostBar <= 0.05 && params.redlineRpm >= 8500;
+  const valvetrainType = isRadial
+    ? 'OHV Pushrod Rocker (2V)'
+    : params.valvesPerCyl >= 4
+      ? 'DOHC 4V Roller Finger Follower'
+      : 'SOHC / 2V Rocker Arm';
+  const rockerArmRatio = isRadial
+    ? 1.5
+    : params.valvesPerCyl >= 4
+      ? isHighRpmNa
+        ? 1.58
+        : 1.52
+      : 1.55;
+  const valveIncludedAngleDeg = isRadial
+    ? 46
+    : params.valvesPerCyl >= 4
+      ? isHighRpmNa
+        ? 44
+        : 40
+      : 36;
+  const valveLengthMm = Math.round(bore * (params.valvesPerCyl >= 4 ? 1.12 : 1.18) * 10) / 10;
+  const camBaseCircleDiaMm = Math.round(Math.max(26, bore * 0.38) * 10) / 10;
+  const camLobeLiftMm = Math.round((maxValveLiftMm / rockerArmRatio) * 100) / 100;
+  const rollerFollowerDiaMm = Math.round(Math.max(14, bore * 0.21) * 10) / 10;
   const camshaftJournalDiaMm = Math.max(22, bore * 0.31);
 
   const crankMainJournalDiaMm = Math.max(
@@ -811,7 +843,14 @@ export function computePistonPartDimensions(params: PistonEngineParams): PistonP
     valveCoverHeightMm,
     intakeValveDiaMm,
     exhaustValveDiaMm,
+    valveLengthMm,
+    valveIncludedAngleDeg,
     maxValveLiftMm,
+    camBaseCircleDiaMm,
+    camLobeLiftMm,
+    rockerArmRatio,
+    rollerFollowerDiaMm,
+    valvetrainType,
     camshaftJournalDiaMm,
     crankMainJournalDiaMm,
     crankPinDiaMm,
