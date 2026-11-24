@@ -3,6 +3,7 @@ import { ChevronDown, ChevronUp, Sliders } from 'lucide-react';
 import { useAppStore } from '@/stores/useAppStore';
 import {
   computeElectricMotorOperatingPoint,
+  computeElectricMotorTargetSpool,
   ELECTRIC_MOTOR_PRESETS,
   evaluateElectricMotorHealth,
   MOTOR_REAL_CAD_ASSETS,
@@ -42,28 +43,30 @@ export function ElectricMotorStudioView() {
   }, []);
 
   useEffect(() => {
-    if (!viewport.engineRunning && animationRuntime.spool <= 0.004 && liveSpool <= 0.004) {
-      return;
+    if (!viewport.engineRunning) {
+      animationRuntime.spool = 0;
+      setLiveSpool(0);
     }
+    return () => {
+      animationRuntime.spool = 0;
+    };
+  }, [electricMotorParams.presetId]);
+
+  useEffect(() => {
     const timer = window.setInterval(() => {
+      const target = viewport.engineRunning
+        ? computeElectricMotorTargetSpool(electricMotorParams, viewport.engineThrottlePct)
+        : 0;
       const rt = animationRuntime.spool;
-      if (rt > 0.004) {
-        setLiveSpool(rt);
-      } else if (viewport.engineRunning) {
-        const target = 0.08 + 0.92 * (viewport.engineThrottlePct / 100);
-        setLiveSpool((prev) => {
-          const next = prev + (target - prev) * 0.25;
-          return Math.abs(target - next) < 0.004 ? target : next;
-        });
-      } else {
-        setLiveSpool((prev) => {
-          const next = prev * 0.78;
-          return next < 0.004 ? 0 : next;
-        });
+      if (rt > 0.004 || target <= 0.004) {
+        setLiveSpool((prev) => (Math.abs(prev - rt) < 0.002 ? prev : rt));
+      } else if (viewport.engineRunning && target > 0.004) {
+        animationRuntime.spool = target * 0.35;
+        setLiveSpool(animationRuntime.spool);
       }
     }, 100);
     return () => window.clearInterval(timer);
-  }, [viewport.engineRunning, viewport.engineThrottlePct, liveSpool]);
+  }, [viewport.engineRunning, viewport.engineThrottlePct, electricMotorParams]);
 
   const activePreset = useMemo(
     () =>
@@ -89,10 +92,7 @@ export function ElectricMotorStudioView() {
         ? computeElectricMotorOperatingPoint(
             electricMotorParams,
             viewport.engineThrottlePct,
-            Math.max(
-              0.04,
-              liveSpool > 0.004 ? liveSpool : 0.08 + 0.92 * (viewport.engineThrottlePct / 100)
-            )
+            liveSpool
           )
         : designFull,
     [isLiveOperating, electricMotorParams, viewport.engineThrottlePct, liveSpool, designFull]

@@ -3,6 +3,7 @@ import { ChevronDown, ChevronUp, Sliders } from 'lucide-react';
 import { useAppStore } from '@/stores/useAppStore';
 import {
   computePistonEngineOperatingPoint,
+  computePistonTargetSpool,
   evaluatePistonEngineHealth,
   PISTON_ENGINE_PRESETS,
   PISTON_REAL_CAD_ASSETS,
@@ -43,28 +44,30 @@ export function PistonEngineStudioView() {
   }, []);
 
   useEffect(() => {
-    if (!viewport.engineRunning && animationRuntime.spool <= 0.004 && liveSpool <= 0.004) {
-      return;
+    if (!viewport.engineRunning) {
+      animationRuntime.spool = 0;
+      setLiveSpool(0);
     }
+    return () => {
+      animationRuntime.spool = 0;
+    };
+  }, [pistonEngineParams.presetId]);
+
+  useEffect(() => {
     const timer = window.setInterval(() => {
+      const target = viewport.engineRunning
+        ? computePistonTargetSpool(pistonEngineParams, viewport.engineThrottlePct)
+        : 0;
       const rt = animationRuntime.spool;
-      if (rt > 0.004) {
-        setLiveSpool(rt);
-      } else if (viewport.engineRunning) {
-        const target = 0.15 + 0.85 * (viewport.engineThrottlePct / 100);
-        setLiveSpool((prev) => {
-          const next = prev + (target - prev) * 0.25;
-          return Math.abs(target - next) < 0.004 ? target : next;
-        });
-      } else {
-        setLiveSpool((prev) => {
-          const next = prev * 0.78;
-          return next < 0.004 ? 0 : next;
-        });
+      if (rt > 0.004 || (!viewport.engineRunning && rt <= 0.004)) {
+        setLiveSpool((prev) => (Math.abs(prev - rt) < 0.002 ? prev : rt));
+      } else if (viewport.engineRunning && target > 0.004) {
+        animationRuntime.spool = target * 0.35;
+        setLiveSpool(animationRuntime.spool);
       }
     }, 100);
     return () => window.clearInterval(timer);
-  }, [viewport.engineRunning, viewport.engineThrottlePct, liveSpool]);
+  }, [viewport.engineRunning, viewport.engineThrottlePct, pistonEngineParams]);
 
   const activePreset = useMemo(
     () =>
@@ -91,8 +94,10 @@ export function PistonEngineStudioView() {
             pistonEngineParams,
             viewport.engineThrottlePct,
             Math.max(
-              0.05,
-              liveSpool > 0.004 ? liveSpool : 0.15 + 0.85 * (viewport.engineThrottlePct / 100)
+              0.02,
+              liveSpool > 0.004
+                ? liveSpool
+                : computePistonTargetSpool(pistonEngineParams, viewport.engineThrottlePct)
             )
           )
         : designFull,
@@ -214,12 +219,20 @@ export function PistonEngineStudioView() {
               <span className="text-[#00D9FF]">{activeCycle.displacementL.toFixed(2)} L</span>
             </div>
             <div className="bg-[#171717] border border-[#292929] p-1.5 rounded-[2px]">
-              <span className="block text-[10px] text-[#8A8A8A] font-sans">Brake Power</span>
-              <span className="text-[#28C78A]">{activeCycle.brakePowerHp.toFixed(0)} hp</span>
+              <span className="block text-[10px] text-[#8A8A8A] font-sans">
+                {isLiveOperating ? 'Live Power' : 'Peak Power'}
+              </span>
+              <span className="text-[#28C78A]">
+                {(isLiveOperating ? activeCycle.brakePowerHp : designFull.peakPowerHp).toFixed(0)} hp
+              </span>
             </div>
             <div className="bg-[#171717] border border-[#292929] p-1.5 rounded-[2px]">
-              <span className="block text-[10px] text-[#8A8A8A] font-sans">Torque</span>
-              <span className="text-[#FF9B45]">{activeCycle.brakeTorqueNm.toFixed(0)} Nm</span>
+              <span className="block text-[10px] text-[#8A8A8A] font-sans">
+                {isLiveOperating ? 'Live Torque' : 'Peak Torque'}
+              </span>
+              <span className="text-[#FF9B45]">
+                {(isLiveOperating ? activeCycle.brakeTorqueNm : designFull.peakTorqueNm).toFixed(0)} Nm
+              </span>
             </div>
           </div>
 
@@ -329,6 +342,69 @@ export function PistonEngineStudioView() {
           />
         </div>
       </Panel>
+
+      <Panel
+        title="Blueprint Part Dimensions (mm)"
+        subtitle="Heywood & Bosch Scaled Block, Head, Shaft & Valves"
+        action={<ProvenanceTag provenance="theoretical" compact />}
+      >
+        <div className="grid grid-cols-2 gap-1.5 font-mono-num text-[11px]">
+          <div className="bg-[#141414] border border-[#292929] p-1.5 rounded-[2px]">
+            <span className="block text-[10px] text-[#8A8A8A] font-sans">Deck Height / Block</span>
+            <span className="text-[#00D9FF]">
+              {activeCycle.partDimensions.deckHeightMm.toFixed(1)} mm
+            </span>
+            <span className="block text-[10px] text-[#B8B8B8]">
+              {activeCycle.partDimensions.blockLengthMm.toFixed(0)} x {activeCycle.partDimensions.blockWidthMm.toFixed(0)} mm
+            </span>
+          </div>
+          <div className="bg-[#141414] border border-[#292929] p-1.5 rounded-[2px]">
+            <span className="block text-[10px] text-[#8A8A8A] font-sans">Head / Valve Cover</span>
+            <span className="text-[#28C78A]">
+              {activeCycle.partDimensions.headHeightMm.toFixed(1)} mm
+            </span>
+            <span className="block text-[10px] text-[#B8B8B8]">
+              Cover {activeCycle.partDimensions.valveCoverHeightMm.toFixed(1)} mm
+            </span>
+          </div>
+          <div className="bg-[#141414] border border-[#292929] p-1.5 rounded-[2px]">
+            <span className="block text-[10px] text-[#8A8A8A] font-sans">Crank Main / Pin / FW</span>
+            <span className="text-[#F5F5F5]">
+              {activeCycle.partDimensions.crankMainJournalDiaMm.toFixed(0)} / {activeCycle.partDimensions.crankPinDiaMm.toFixed(0)} mm
+            </span>
+            <span className="block text-[10px] text-[#B8B8B8]">
+              FW dia {activeCycle.partDimensions.flywheelDiaMm.toFixed(0)} mm
+            </span>
+          </div>
+          <div className="bg-[#141414] border border-[#292929] p-1.5 rounded-[2px]">
+            <span className="block text-[10px] text-[#8A8A8A] font-sans">Valves In / Ex & Lift</span>
+            <span className="text-[#F5F5F5]">
+              {activeCycle.partDimensions.intakeValveDiaMm.toFixed(1)} / {activeCycle.partDimensions.exhaustValveDiaMm.toFixed(1)} mm
+            </span>
+            <span className="block text-[10px] text-[#B8B8B8]">
+              Lift {activeCycle.partDimensions.maxValveLiftMm.toFixed(1)} mm
+            </span>
+          </div>
+          <div className="bg-[#141414] border border-[#292929] p-1.5 rounded-[2px]">
+            <span className="block text-[10px] text-[#8A8A8A] font-sans">Piston Comp / Clear Vol</span>
+            <span className="text-[#F5F5F5]">
+              {activeCycle.partDimensions.pistonCompressionHeightMm.toFixed(1)} mm
+            </span>
+            <span className="block text-[10px] text-[#B8B8B8]">
+              Vc {activeCycle.partDimensions.clearanceVolumeCc.toFixed(1)} cc
+            </span>
+          </div>
+          <div className="bg-[#141414] border border-[#292929] p-1.5 rounded-[2px]">
+            <span className="block text-[10px] text-[#8A8A8A] font-sans">Spark / Peak P / EGT</span>
+            <span className="text-[#FF9B45]">
+              {activeCycle.ignitionAdvanceDegBTDC.toFixed(1)} deg BTDC
+            </span>
+            <span className="block text-[10px] text-[#B8B8B8]">
+              {activeCycle.peakCylPressureBar.toFixed(0)} bar | {activeCycle.exhaustGasTempC} C
+            </span>
+          </div>
+        </div>
+      </Panel>
     </div>
   );
 
@@ -394,15 +470,22 @@ export function PistonEngineStudioView() {
                 status={activeCycle.bmepBar <= 28 ? 'ok' : 'warning'}
               />
               <MetricCell
-                label="Brake Power"
-                value={`${activeCycle.brakePowerHp.toFixed(0)} hp`}
-                unit={`${activeCycle.brakePowerKw.toFixed(1)} kW`}
-                subtext={`${activeCycle.specificPowerHpL.toFixed(0)} hp/L`}
+                label={isLiveOperating ? 'Brake Power' : 'Peak Power'}
+                value={`${(isLiveOperating ? activeCycle.brakePowerHp : designFull.peakPowerHp).toFixed(0)} hp`}
+                subtext={
+                  isLiveOperating
+                    ? `${activeCycle.brakePowerKw.toFixed(1)} kW | ${activeCycle.specificPowerHpL.toFixed(0)} hp/L`
+                    : `${designFull.peakPowerRpm.toLocaleString()} RPM | ${(designFull.peakPowerHp / Math.max(0.05, activeCycle.displacementL)).toFixed(0)} hp/L`
+                }
               />
               <MetricCell
-                label="Brake Torque"
-                value={`${activeCycle.brakeTorqueNm.toFixed(0)} Nm`}
-                subtext={`Mech Eff ${activeCycle.mechanicalEfficiencyPct.toFixed(0)}%`}
+                label={isLiveOperating ? 'Brake Torque' : 'Peak Torque'}
+                value={`${(isLiveOperating ? activeCycle.brakeTorqueNm : designFull.peakTorqueNm).toFixed(0)} Nm`}
+                subtext={
+                  isLiveOperating
+                    ? `Mech Eff ${activeCycle.mechanicalEfficiencyPct.toFixed(0)}%`
+                    : `@ ${designFull.peakTorqueRpm.toLocaleString()} RPM | Eff ${activeCycle.mechanicalEfficiencyPct.toFixed(0)}%`
+                }
               />
               <MetricCell
                 label="BSFC / Fuel"
@@ -420,11 +503,11 @@ export function PistonEngineStudioView() {
             <div className="mt-2 pt-1.5 border-t border-[#292929] flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[10px] font-mono-num text-[#B8B8B8]">
               <span>
                 <strong className="text-[#00D9FF] font-sans">Input:</strong>{' '}
-                {activeCycle.liveRpm.toLocaleString()} RPM | {pistonEngineParams.cylinderCount} cyl ({pistonEngineParams.layout}) | Air {(activeCycle.airMassFlowKgS * 1000).toFixed(0)} g/s | Boost {pistonEngineParams.boostBar.toFixed(1)} bar
+                {activeCycle.liveRpm.toLocaleString()} RPM | Thr {activeCycle.throttleAngleDeg.toFixed(0)} deg | MAP {activeCycle.manifoldPressureBar.toFixed(2)} bar | Air {(activeCycle.airMassFlowKgS * 1000).toFixed(0)} g/s
               </span>
               <span>
                 <strong className="text-[#28C78A] font-sans">Output:</strong>{' '}
-                {activeCycle.brakePowerHp.toFixed(0)} hp ({activeCycle.brakePowerKw.toFixed(1)} kW) | {activeCycle.brakeTorqueNm.toFixed(0)} Nm | FMEP {activeCycle.fmepBar.toFixed(2)} bar
+                {activeCycle.brakePowerHp.toFixed(0)} hp ({activeCycle.brakePowerKw.toFixed(1)} kW) | {activeCycle.brakeTorqueNm.toFixed(0)} Nm | Boost {activeCycle.activeBoostBar.toFixed(2)} bar | FMEP {activeCycle.fmepBar.toFixed(2)} bar
               </span>
             </div>
           </div>

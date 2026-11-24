@@ -3,7 +3,10 @@ import * as THREE from 'three';
 import { type ThreeEvent, useFrame } from '@react-three/fiber';
 import { Edges, Html } from '@react-three/drei';
 import type { EngineCoverMode } from '@/modules/jet-engine/parametricEngine';
-import type { ElectricMotorParams } from '@/modules/electric-motor/electricMotor';
+import {
+  computeElectricMotorTargetSpool,
+  type ElectricMotorParams,
+} from '@/modules/electric-motor/electricMotor';
 import type { VisualizationMode } from '@/stores/useAppStore';
 import { animationRuntime } from '../animationRuntime';
 
@@ -84,12 +87,12 @@ export function ElectricMotorModel({
 
   useFrame((_, delta) => {
     const dt = Math.min(0.05, delta);
-    const targetSpool = engineRunning ? 0.08 + 0.92 * (engineThrottlePct / 100) : 0;
-    animationRuntime.spool = THREE.MathUtils.lerp(
-      animationRuntime.spool,
-      targetSpool,
-      Math.min(1, dt * (engineRunning ? 3.5 : 2.0))
-    );
+    const spoolDt = Math.min(0.35, delta);
+    const targetSpool = engineRunning
+      ? computeElectricMotorTargetSpool(motorParams, engineThrottlePct)
+      : 0;
+    const spoolAlpha = 1 - Math.exp(-(engineRunning ? 3.8 : 2.6) * spoolDt);
+    animationRuntime.spool += (targetSpool - animationRuntime.spool) * spoolAlpha;
     if (!engineRunning && animationRuntime.spool < 0.004) animationRuntime.spool = 0;
 
     const spool = animationRuntime.spool;

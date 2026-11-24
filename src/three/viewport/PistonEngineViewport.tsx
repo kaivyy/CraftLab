@@ -1,4 +1,4 @@
-import React, { Component, Suspense, useEffect, useRef, useState } from 'react';
+import React, { Component, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useThree } from '@react-three/fiber';
 import {
   ContactShadows,
@@ -17,6 +17,7 @@ import {
   Maximize2,
   Minimize,
   Pause,
+  Sparkles,
   Tag,
 } from 'lucide-react';
 import {
@@ -25,6 +26,8 @@ import {
   type VisualizationMode,
 } from '@/stores/useAppStore';
 import {
+  computePistonEngineOperatingPoint,
+  computePistonTargetSpool,
   PISTON_ENGINE_PRESETS,
   PISTON_REAL_CAD_ASSETS,
 } from '@/modules/piston-engine/pistonEngine';
@@ -149,10 +152,19 @@ export function PistonEngineViewport() {
   const containerRef = useRef<HTMLDivElement>(null);
   const [cssFullscreen, setCssFullscreen] = useState(false);
   const [rigSummary, setRigSummary] = useState('');
+  const [showCombustionFx, setShowCombustionFx] = useState(true);
 
   const realCadAsset = PISTON_REAL_CAD_ASSETS[pistonEngineParams.presetId];
   const showingRealCad = viewport.pistonViewMode === 'real_cad' && Boolean(realCadAsset);
   const explodePct = Math.round(viewport.assemblyProgress * 100);
+  const targetSpool = useMemo(
+    () => computePistonTargetSpool(pistonEngineParams, viewport.engineThrottlePct),
+    [pistonEngineParams, viewport.engineThrottlePct]
+  );
+  const liveSummary = useMemo(
+    () => computePistonEngineOperatingPoint(pistonEngineParams, viewport.engineThrottlePct, targetSpool),
+    [pistonEngineParams, viewport.engineThrottlePct, targetSpool]
+  );
 
   const selectedMeta = viewport.selectedPartId
     ? PISTON_ENGINE_PARTS[viewport.selectedPartId]?.label ?? viewport.selectedPartId
@@ -211,7 +223,7 @@ export function PistonEngineViewport() {
                   }}
                   aria-pressed={active}
                   title={`${p.label}${hasRealCad ? ' (Includes Real Internet 3D CAD GLB)' : ''}`}
-                  className={`min-h-[30px] px-2 py-0.5 text-[11px] rounded-[2px] border inline-flex items-center gap-1 transition-colors ${
+                  className={`min-h-[30px] px-2 py-0.5 text-[11px] rounded-[2px] border inline-flex items-center gap-1 ${
                     active
                       ? 'bg-[#00D9FF] text-[#080808] border-[#00D9FF] font-semibold'
                       : 'bg-[#141414] text-[#D4D4D4] border-[#292929] hover:border-[#00D9FF]/60'
@@ -304,6 +316,21 @@ export function PistonEngineViewport() {
           </div>
 
           <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setShowCombustionFx(!showCombustionFx)}
+              aria-pressed={showCombustionFx}
+              aria-label="Toggle Combustion & Airflow FX"
+              title="Toggle 3D Combustion Flame, Spark Ignition, Intake Air & Exhaust Plume FX"
+              className={`min-h-[28px] inline-flex items-center gap-1 px-2 text-[11px] rounded-[2px] border ${
+                showCombustionFx
+                  ? 'border-[#FF9B45]/70 bg-[#FF9B45]/15 text-[#FF9B45] font-medium'
+                  : 'border-[#292929] bg-[#111111] text-[#8A8A8A]'
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>FX</span>
+            </button>
             <button
               type="button"
               onClick={() => setViewport({ showGrid: !viewport.showGrid })}
@@ -403,9 +430,16 @@ export function PistonEngineViewport() {
                   onSelectPart={(id) => setViewport({ selectedPartId: id })}
                   engineRunning={viewport.engineRunning}
                   engineThrottlePct={viewport.engineThrottlePct}
+                  targetSpool={targetSpool}
+                  maxRpm={pistonEngineParams.redlineRpm}
                   engineCoverMode={viewport.engineCoverMode}
                   explodeProgress={viewport.assemblyProgress}
                   onRigSummaryChange={setRigSummary}
+                  showCombustionFx={showCombustionFx}
+                  isDiesel={pistonEngineParams.cycleType === 'diesel_4s'}
+                  boostBar={liveSummary.activeBoostBar}
+                  ignitionAdvanceDeg={liveSummary.ignitionAdvanceDegBTDC}
+                  exhaustGasTempC={liveSummary.exhaustGasTempC}
                 />
               </Suspense>
             ) : (
@@ -418,6 +452,8 @@ export function PistonEngineViewport() {
                 engineRunning={viewport.engineRunning}
                 engineThrottlePct={viewport.engineThrottlePct}
                 engineCoverMode={viewport.engineCoverMode}
+                showCombustionFx={showCombustionFx}
+                ignitionAdvanceDeg={liveSummary.ignitionAdvanceDegBTDC}
               />
             )}
 

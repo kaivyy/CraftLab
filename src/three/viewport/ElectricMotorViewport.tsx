@@ -25,6 +25,7 @@ import {
   type VisualizationMode,
 } from '@/stores/useAppStore';
 import {
+  computeElectricMotorTargetSpool,
   ELECTRIC_MOTOR_PRESETS,
   MOTOR_REAL_CAD_ASSETS,
 } from '@/modules/electric-motor/electricMotor';
@@ -201,7 +202,7 @@ export function ElectricMotorViewport() {
                     });
                   }}
                   aria-pressed={active}
-                  className={`min-h-[30px] px-2.5 py-0.5 text-[11px] rounded-[2px] border inline-flex items-center gap-1 transition-colors ${
+                  className={`min-h-[30px] px-2.5 py-0.5 text-[11px] rounded-[2px] border inline-flex items-center gap-1 ${
                     active
                       ? 'bg-[#00D9FF] text-[#080808] border-[#00D9FF] font-semibold'
                       : 'bg-[#141414] text-[#D4D4D4] border-[#292929] hover:border-[#00D9FF]/60'
@@ -383,6 +384,14 @@ export function ElectricMotorViewport() {
                   onSelectPart={(id) => setViewport({ selectedPartId: id })}
                   engineRunning={viewport.engineRunning}
                   engineThrottlePct={viewport.engineThrottlePct}
+                  targetSpool={computeElectricMotorTargetSpool(
+                    electricMotorParams,
+                    viewport.engineThrottlePct
+                  )}
+                  maxRpm={Math.max(
+                    1200,
+                    electricMotorParams.kvRpmPerVolt * electricMotorParams.busVoltageV
+                  )}
                   engineCoverMode={viewport.engineCoverMode}
                   explodeProgress={viewport.assemblyProgress}
                   onRigSummaryChange={setRigSummary}

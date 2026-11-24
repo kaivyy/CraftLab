@@ -41,6 +41,34 @@ export interface PistonKinematicsResult {
   engineLengthMm: number;
 }
 
+export interface PistonPartDimensions {
+  borePitchMm: number;
+  linerWallThicknessMm: number;
+  pistonCompressionHeightMm: number;
+  pistonSkirtHeightMm: number;
+  pistonTotalHeightMm: number;
+  deckHeightMm: number;
+  blockLengthMm: number;
+  blockWidthMm: number;
+  oilSumpDepthMm: number;
+  clearanceVolumeCc: number;
+  combustionChamberHeightMm: number;
+  headHeightMm: number;
+  valveCoverHeightMm: number;
+  intakeValveDiaMm: number;
+  exhaustValveDiaMm: number;
+  maxValveLiftMm: number;
+  camshaftJournalDiaMm: number;
+  crankMainJournalDiaMm: number;
+  crankPinDiaMm: number;
+  wristPinDiaMm: number;
+  crankshaftLengthMm: number;
+  flywheelDiaMm: number;
+  conRodBeamWidthMm: number;
+  intakeRunnerDiaMm: number;
+  exhaustRunnerDiaMm: number;
+}
+
 export interface PistonEngineSummary {
   liveRpm: number;
   idleRpm: number;
@@ -56,14 +84,25 @@ export interface PistonEngineSummary {
   imepBar: number;
   fmepBar: number;
   bmepBar: number;
+  manifoldPressureBar: number;
+  activeBoostBar: number;
+  throttleAngleDeg: number;
   airMassFlowKgS: number;
   fuelFlowKgS: number;
   fuelFlowLhr: number;
   brakePowerKw: number;
   brakePowerHp: number;
   brakeTorqueNm: number;
+  peakPowerHp: number;
+  peakPowerRpm: number;
+  peakTorqueNm: number;
+  peakTorqueRpm: number;
   bsfcGKh: number;
   specificPowerHpL: number;
+  ignitionAdvanceDegBTDC: number;
+  peakCylPressureBar: number;
+  exhaustGasTempC: number;
+  partDimensions: PistonPartDimensions;
   firingOrder: string;
   balanceSummary: string;
 }
@@ -252,7 +291,7 @@ export const PISTON_ENGINE_PRESETS: Array<{
       compressionRatio: 8.5,
       cycleType: 'otto_4s',
       redlineRpm: 7200,
-      boostBar: 1.05,
+      boostBar: 0.78,
       valvesPerCyl: 4,
       dryMassKg: 230,
     },
@@ -275,7 +314,7 @@ export const PISTON_ENGINE_PRESETS: Array<{
       compressionRatio: 10.2,
       cycleType: 'otto_4s',
       redlineRpm: 7000,
-      boostBar: 1.25,
+      boostBar: 1.05,
       valvesPerCyl: 4,
       dryMassKg: 185,
     },
@@ -321,7 +360,7 @@ export const PISTON_ENGINE_PRESETS: Array<{
       compressionRatio: 9.8,
       cycleType: 'otto_4s',
       redlineRpm: 7200,
-      boostBar: 1.15,
+      boostBar: 1.05,
       valvesPerCyl: 4,
       dryMassKg: 205,
     },
@@ -596,27 +635,147 @@ export function computePistonKinematics(params: PistonEngineParams): PistonKinem
   };
 }
 
-export function computePistonEngineOperatingPoint(
-  params: PistonEngineParams,
-  throttlePct: number,
-  spoolOverride?: number
-): PistonEngineSummary {
+/**
+ * Derive physical ICE component dimensions (mm & cc) using Heywood / Taylor / Bosch empirical sizing.
+ */
+export function computePistonPartDimensions(params: PistonEngineParams): PistonPartDimensions {
   const kin = computePistonKinematics(params);
+  const bore = Math.max(30, params.boreMm);
+  const stroke = Math.max(30, params.strokeMm);
+  const rod = Math.max(50, params.conRodLengthMm);
+  const cr = Math.max(4, params.compressionRatio);
   const n = kin.cylinders.length;
+
+  const borePitchMm = bore * 1.16;
+  const linerWallThicknessMm = Math.max(3.5, bore * 0.065);
+  const pistonCompressionHeightMm = Math.max(22, bore * 0.36);
+  const pistonSkirtHeightMm = Math.max(24, bore * 0.42);
+  const pistonTotalHeightMm = pistonCompressionHeightMm + pistonSkirtHeightMm;
+  const crankR = stroke * 0.5;
+  const deckHeightMm = crankR + rod + pistonCompressionHeightMm + 1.0;
+
+  const maxSpanX = kin.cylinders.reduce((acc, c) => Math.max(acc, Math.abs(c.axialXMm)), 0);
+  const blockLengthMm = Math.max(bore * 1.65, maxSpanX * 2 + bore * 1.45);
+
+  let blockWidthMm = bore * 2.25;
+  if (params.layout === 'v_angle') {
+    const halfRad = ((Math.max(15, Math.min(135, params.bankAngleDeg || 90)) * 0.5) * Math.PI) / 180;
+    blockWidthMm = 2 * deckHeightMm * Math.sin(halfRad) + bore * 1.85;
+  } else if (params.layout === 'boxer') {
+    blockWidthMm = 2 * (deckHeightMm + 85);
+  } else if (params.layout === 'radial') {
+    blockWidthMm = 2 * (deckHeightMm + 120);
+  }
+  const oilSumpDepthMm = crankR * 1.35 + 32;
+
+  const boreAreaMm2 = Math.PI * (bore * 0.5) * (bore * 0.5);
+  const singleCylDispCc = (boreAreaMm2 * stroke) / 1000;
+  const clearanceVolumeCc = singleCylDispCc / Math.max(1, cr - 1);
+  const combustionChamberHeightMm = (clearanceVolumeCc * 1000) / Math.max(1, boreAreaMm2);
+
+  const headHeightMm = Math.max(72, bore * 1.18);
+  const valveCoverHeightMm = Math.max(38, bore * 0.54);
+  const intakeValveDiaMm = bore * (params.valvesPerCyl >= 4 ? 0.375 : 0.45);
+  const exhaustValveDiaMm = bore * (params.valvesPerCyl >= 4 ? 0.315 : 0.38);
+  const maxValveLiftMm = Math.min(intakeValveDiaMm * 0.31, Math.max(7.5, stroke * 0.135));
+  const camshaftJournalDiaMm = Math.max(22, bore * 0.31);
+
+  const crankMainJournalDiaMm = Math.max(38, bore * 0.64);
+  const crankPinDiaMm = Math.max(32, bore * 0.55);
+  const wristPinDiaMm = Math.max(16, bore * 0.24);
+  const crankshaftLengthMm = blockLengthMm + 65;
+  const flywheelDiaMm =
+    n === 1 ? Math.max(145, bore * 2.35) : Math.max(180, Math.min(340, bore * 3.15));
+  const conRodBeamWidthMm = Math.max(11, bore * 0.17);
+  const intakeRunnerDiaMm = Math.max(28, bore * 0.5);
+  const exhaustRunnerDiaMm = Math.max(26, bore * 0.44);
+
+  return {
+    borePitchMm,
+    linerWallThicknessMm,
+    pistonCompressionHeightMm,
+    pistonSkirtHeightMm,
+    pistonTotalHeightMm,
+    deckHeightMm,
+    blockLengthMm,
+    blockWidthMm,
+    oilSumpDepthMm,
+    clearanceVolumeCc,
+    combustionChamberHeightMm,
+    headHeightMm,
+    valveCoverHeightMm,
+    intakeValveDiaMm,
+    exhaustValveDiaMm,
+    maxValveLiftMm,
+    camshaftJournalDiaMm,
+    crankMainJournalDiaMm,
+    crankPinDiaMm,
+    wristPinDiaMm,
+    crankshaftLengthMm,
+    flywheelDiaMm,
+    conRodBeamWidthMm,
+    intakeRunnerDiaMm,
+    exhaustRunnerDiaMm,
+  };
+}
+
+interface RawPistonCycleEval {
+  idleRpm: number;
+  liveRpm: number;
+  displacementCc: number;
+  displacementL: number;
+  boreStrokeRatio: number;
+  rodStrokeRatio: number;
+  meanPistonSpeedMs: number;
+  peakPistonAccelG: number;
+  etaVol: number;
+  etaIndicated: number;
+  mechanicalEfficiencyPct: number;
+  imepBar: number;
+  fmepBar: number;
+  bmepBar: number;
+  mapBar: number;
+  activeBoostBar: number;
+  throttleAngleDeg: number;
+  airMassFlowKgS: number;
+  fuelFlowKgS: number;
+  fuelFlowLhr: number;
+  brakePowerKw: number;
+  brakePowerHp: number;
+  brakeTorqueNm: number;
+  bsfcGKh: number;
+  specificPowerHpL: number;
+  ignitionAdvanceDegBTDC: number;
+  peakCylPressureBar: number;
+  exhaustGasTempC: number;
+}
+
+function computeIdleRpm(params: PistonEngineParams, n: number): number {
+  return Math.max(
+    650,
+    Math.min(2200, Math.round(750 + 35000 / Math.max(40, params.strokeMm) - 22 * n))
+  );
+}
+
+/**
+ * Evaluate quasi-steady 1D Heywood / Woschni / Chen-Flynn cycle at exact (rpm, throttlePct).
+ */
+function evaluatePistonStateAtRpm(
+  params: PistonEngineParams,
+  rpm: number,
+  throttlePct: number,
+  kin: PistonKinematicsResult
+): RawPistonCycleEval {
+  const n = kin.cylinders.length;
+  const idleRpm = computeIdleRpm(params, n);
   const boreM = params.boreMm / 1000;
   const strokeM = params.strokeMm / 1000;
   const dispM3 = n * (Math.PI / 4) * boreM * boreM * strokeM;
   const displacementCc = dispM3 * 1e6;
   const displacementL = dispM3 * 1000;
-
-  const idleRpm = Math.max(
-    650,
-    Math.min(2200, Math.round(750 + 35000 / Math.max(40, params.strokeMm) - 22 * n))
-  );
-  const thr = Math.max(0, Math.min(100, throttlePct));
-  const targetSpool = idleRpm / params.redlineRpm + (1 - idleRpm / params.redlineRpm) * (thr / 100);
-  const effectiveSpool = spoolOverride !== undefined ? Math.max(0, spoolOverride) : targetSpool;
-  const liveRpm = effectiveSpool <= 0.004 ? 0 : Math.round(params.redlineRpm * effectiveSpool);
+  const liveRpm = Math.max(0, Math.round(rpm));
+  const u = Math.max(0, Math.min(1, throttlePct / 100));
+  const throttleAngleDeg = 7 + 78 * u;
 
   const boreStrokeRatio = params.boreMm / Math.max(1, params.strokeMm);
   const rodStrokeRatio = params.conRodLengthMm / Math.max(1, params.strokeMm);
@@ -626,37 +785,122 @@ export function computePistonEngineOperatingPoint(
   const peakPistonAccelG =
     (crankRm * omega * omega * (1 + 1 / Math.max(1.1, kin.rodToCrankRatio))) / 9.80665;
 
-  // Otto / Diesel cycle thermal efficiency (Heywood Ch. 5)
+  // Heywood Ch. 5 Fuel-Air Otto / Diesel cycle thermal efficiency + Woschni heat-loss scaling
   const gamma = params.cycleType === 'diesel_4s' ? 1.33 : 1.3;
   const etaIdeal = 1 - Math.pow(Math.max(4, params.compressionRatio), 1 - gamma);
-  const etaIndicated = (params.cycleType === 'otto_2s' ? 0.68 : 0.8) * etaIdeal;
+  const boostRichPenalty =
+    params.cycleType === 'diesel_4s'
+      ? 1.0
+      : 1 / (1 + 0.08 * Math.max(0, params.boostBar) * (0.35 + 0.65 * u));
+  const svRatio =
+    (params.boreMm / Math.max(30, params.strokeMm)) * (85 / Math.max(40, params.boreMm));
+  const heatFactor =
+    liveRpm === 0
+      ? 1
+      : Math.max(
+          0.84,
+          Math.min(
+            1.03,
+            1.0 - (0.045 * Math.max(0.7, svRatio)) / Math.max(0.45, Math.sqrt(meanPistonSpeedMs / 12))
+          )
+        );
+  const etaIndicated =
+    (params.cycleType === 'otto_2s' ? 0.68 : 0.82) * etaIdeal * boostRichPenalty * heatFactor;
 
-  // Volumetric efficiency curve peaking near 78% redline
+  // Heywood Ch. 6.2 Helmholtz + VVT Volumetric Efficiency & high-Sp Mach choke
   const rpmRatio = liveRpm / Math.max(1000, params.redlineRpm);
-  const baseVe =
-    params.valvesPerCyl >= 4 ? 1.02 : 0.86;
+  const highCrPortBonus =
+    params.boostBar <= 0.05 && params.valvesPerCyl >= 4 && params.compressionRatio >= 11.2
+      ? Math.min(0.11, (params.compressionRatio - 10.8) * 0.04)
+      : 0;
+  const baseVe = (params.valvesPerCyl >= 4 ? 1.04 : 0.89) + highCrPortBonus;
+  const vePeak = params.boostBar > 0.1 ? 0.58 : 0.72;
+  const veDrop = rpmRatio - vePeak;
+  const veCurvature = params.valvesPerCyl >= 4 ? 0.36 : 0.44;
+  const redlineTaper =
+    rpmRatio > 0.88 && meanPistonSpeedMs > 16
+      ? 0.095 * Math.pow((rpmRatio - 0.88) / 0.12, 1.45)
+      : 0;
+  const machChoke =
+    meanPistonSpeedMs > 23.0 ? 0.015 * Math.pow(meanPistonSpeedMs - 23.0, 1.45) : 0;
   const etaVol =
     liveRpm === 0
       ? 0
-      : Math.max(0.45, Math.min(1.06, baseVe * (0.72 + 0.56 * rpmRatio - 0.36 * rpmRatio * rpmRatio)));
+      : Math.max(
+          0.42,
+          Math.min(
+            1.14,
+            baseVe * (1.0 - veCurvature * veDrop * veDrop) - redlineTaper - machChoke
+          )
+        );
 
-  const mapBar = 1.01325 * (0.35 + 0.65 * (thr / 100)) + Math.max(0, params.boostBar) * Math.pow(rpmRatio, 1.3);
-  const rhoAir = (mapBar * 1e5) / (287.05 * (298 + Math.max(0, params.boostBar) * 32));
+  // Heywood Eq. 7.10-7.14 Butterfly-Valve Orifice Manifold Pressure Balance (SAE 900616)
+  const cos0 = Math.cos((7 * Math.PI) / 180);
+  const cosMax = Math.cos((85 * Math.PI) / 180);
+  const aRel = Math.max(
+    0,
+    Math.min(1, (1 - Math.cos((throttleAngleDeg * Math.PI) / 180) / cos0) / (1 - cosMax / cos0))
+  );
+  const idleBypass = 0.015 * Math.min(1, params.redlineRpm / 7500);
+  const phiTh = idleBypass + (1 - idleBypass) * aRel;
+  const kappa = (2.15 * phiTh) / Math.max(0.05, etaVol * Math.max(0.06, rpmRatio));
+  const mapRatioNa = Math.max(
+    0.3,
+    Math.min(0.996, (kappa * 1.45) / Math.sqrt(1 + kappa * kappa * 1.45 * 1.45))
+  );
+
+  // Wastegated Turbocharger Boost Map
+  let activeBoostBar = 0;
+  if (params.boostBar > 0 && liveRpm > 0) {
+    const loadDrive =
+      Math.pow(mapRatioNa, 1.5) * Math.pow(Math.min(1, rpmRatio / 0.5), 1.9);
+    const highRpmTaper =
+      rpmRatio > 0.74 ? 1 - 0.32 * Math.pow((rpmRatio - 0.74) / 0.26, 1.35) : 1.0;
+    activeBoostBar = params.boostBar * Math.min(1, loadDrive) * Math.max(0.66, highRpmTaper);
+  }
+
+  const mapBar = 1.01325 * mapRatioNa + activeBoostBar;
+  const prComp = Math.max(1, (1.01325 + activeBoostBar) / 1.01325);
+  const tCompOut = 298 * (1 + (Math.pow(prComp, 0.286) - 1) / 0.74);
+  const tManK = 298 + (tCompOut - 298) * (1 - 0.72);
+  const rhoAir = (mapBar * 1e5) / (287.05 * tManK);
+
   const strokesPerCycle = params.cycleType === 'otto_2s' ? 1 : 2;
   const airMassFlowKgS = (rhoAir * dispM3 * etaVol * (liveRpm / 60)) / strokesPerCycle;
 
-  const far = params.cycleType === 'diesel_4s' ? 0.045 : 0.068;
+  const far =
+    params.cycleType === 'diesel_4s'
+      ? 0.048
+      : 0.068 * (1 + 0.14 * Math.min(1.5, activeBoostBar));
   const lhv = params.cycleType === 'diesel_4s' ? 42.6e6 : 43.4e6;
   const fuelFlowKgS = airMassFlowKgS * far;
-  const fuelFlowLhr = (fuelFlowKgS / (params.cycleType === 'diesel_4s' ? 835 : 745)) * 3600 * 1000;
+  const effectiveFar = params.cycleType === 'diesel_4s' ? far : Math.min(far, 0.07);
+  const effectiveFuelKgS = airMassFlowKgS * effectiveFar;
+  const fuelFlowLhr =
+    (fuelFlowKgS / (params.cycleType === 'diesel_4s' ? 835 : 745)) * 3600 * 1000;
 
-  // Chen-Flynn FMEP (bar)
-  const pMaxBar = Math.max(15, mapBar * Math.pow(params.compressionRatio, 1.28) * 1.45);
-  const fmepBar = 0.42 + 0.005 * pMaxBar + 0.085 * meanPistonSpeedMs + 0.0008 * meanPistonSpeedMs * meanPistonSpeedMs;
   const imepBar =
     liveRpm === 0
       ? 0
-      : ((fuelFlowKgS * lhv * etaIndicated) / Math.max(1e-6, (dispM3 * (liveRpm / 60)) / strokesPerCycle)) / 1e5;
+      : (effectiveFuelKgS * lhv * etaIndicated) /
+        Math.max(1e-6, (dispM3 * (liveRpm / 60)) / strokesPerCycle) /
+        1e5;
+  const pCompBar = mapBar * Math.pow(params.compressionRatio, 1.28);
+  const pMaxBar = Math.max(
+    12,
+    pCompBar + imepBar * (params.cycleType === 'diesel_4s' ? 5.2 : 4.2)
+  );
+
+  // Chen-Flynn FMEP + Throttle Vacuum & Turbo Exhaust Backpressure PMEP
+  const pmepTurbo = 0.45 * activeBoostBar * (0.65 + 0.65 * rpmRatio * rpmRatio);
+  const pmepThrottle = 0.85 * Math.max(0, 1.01325 - mapBar);
+  const fmepBar =
+    0.29 +
+    0.0038 * pMaxBar +
+    0.056 * meanPistonSpeedMs +
+    0.0005 * meanPistonSpeedMs * meanPistonSpeedMs +
+    pmepTurbo +
+    pmepThrottle;
   const bmepBar = Math.max(0, imepBar - fmepBar);
   const mechanicalEfficiencyPct = imepBar > 0.1 ? (bmepBar / imepBar) * 100 : 0;
 
@@ -667,21 +911,41 @@ export function computePistonEngineOperatingPoint(
   const bsfcGKh = brakePowerKw > 0.2 ? (fuelFlowKgS * 1000 * 3600) / brakePowerKw : 0;
   const specificPowerHpL = brakePowerHp / Math.max(0.05, displacementL);
 
+  const rawAdvance =
+    params.cycleType === 'diesel_4s'
+      ? 6 + 16 * Math.pow(rpmRatio, 0.8)
+      : 10 + 22 * Math.pow(rpmRatio, 0.75) - Math.max(0, activeBoostBar) * 5.0;
+  const ignitionAdvanceDegBTDC =
+    liveRpm === 0 ? 0 : Number(Math.max(5, Math.min(36, rawAdvance)).toFixed(1));
+  const peakCylPressureBar = liveRpm === 0 ? 1 : Number(pMaxBar.toFixed(1));
+  const exhaustGasTempC =
+    liveRpm === 0
+      ? 0
+      : Math.round(
+          420 +
+            370 * Math.pow(rpmRatio, 0.78) +
+            Math.max(0, activeBoostBar) * 48 +
+            u * 75
+        );
+
   return {
-    liveRpm,
     idleRpm,
+    liveRpm,
     displacementCc,
     displacementL,
     boreStrokeRatio,
     rodStrokeRatio,
     meanPistonSpeedMs,
     peakPistonAccelG,
-    volumetricEfficiencyPct: etaVol * 100,
-    thermalEfficiencyPct: etaIndicated * 100,
+    etaVol,
+    etaIndicated,
     mechanicalEfficiencyPct,
     imepBar,
     fmepBar,
     bmepBar,
+    mapBar,
+    activeBoostBar,
+    throttleAngleDeg,
     airMassFlowKgS,
     fuelFlowKgS,
     fuelFlowLhr,
@@ -690,6 +954,109 @@ export function computePistonEngineOperatingPoint(
     brakeTorqueNm,
     bsfcGKh,
     specificPowerHpL,
+    ignitionAdvanceDegBTDC,
+    peakCylPressureBar,
+    exhaustGasTempC,
+  };
+}
+
+/**
+ * Solve nonlinear butterfly-valve orifice equilibrium RPM fraction [idleRpm/redline .. 1.0].
+ * Balances brake torque against a quadratic dyno load curve T_load(N) = T_wot_red * x^1.45.
+ */
+export function computePistonTargetSpool(
+  params: PistonEngineParams,
+  throttlePct: number
+): number {
+  const kin = computePistonKinematics(params);
+  const n = kin.cylinders.length;
+  const idleRpm = computeIdleRpm(params, n);
+  const thr = Math.max(0, Math.min(100, throttlePct));
+  const u = thr / 100;
+  if (u <= 0.001) return idleRpm / Math.max(1000, params.redlineRpm);
+  if (u >= 0.999) return 1.0;
+
+  const tWotRed = Math.max(5, evaluatePistonStateAtRpm(params, params.redlineRpm, 100, kin).brakeTorqueNm);
+  let lo = idleRpm;
+  let hi = params.redlineRpm;
+  const span = Math.max(100, params.redlineRpm - idleRpm);
+  for (let i = 0; i < 24; i++) {
+    const mid = 0.5 * (lo + hi);
+    const tEng = evaluatePistonStateAtRpm(params, mid, thr, kin).brakeTorqueNm;
+    const x = (mid - idleRpm) / span;
+    const tLoad = tWotRed * Math.pow(x, 1.45);
+    if (tEng > tLoad) lo = mid;
+    else hi = mid;
+  }
+  return Math.min(1, Math.max(idleRpm / params.redlineRpm, (0.5 * (lo + hi)) / Math.max(1000, params.redlineRpm)));
+}
+
+export function computePistonEngineOperatingPoint(
+  params: PistonEngineParams,
+  throttlePct: number,
+  spoolOverride?: number
+): PistonEngineSummary {
+  const kin = computePistonKinematics(params);
+  const partDimensions = computePistonPartDimensions(params);
+  const thr = Math.max(0, Math.min(100, throttlePct));
+  const effectiveSpool =
+    spoolOverride !== undefined
+      ? Math.max(0, spoolOverride)
+      : computePistonTargetSpool(params, thr);
+  const rpm = effectiveSpool <= 0.004 ? 0 : Math.round(params.redlineRpm * effectiveSpool);
+  const ev = evaluatePistonStateAtRpm(params, rpm, thr, kin);
+
+  let peakPowerHp = 0;
+  let peakPowerRpm = params.redlineRpm;
+  let peakTorqueNm = 0;
+  let peakTorqueRpm = Math.round(params.redlineRpm * 0.55);
+  for (let f = 0.25; f <= 1.001; f += 0.025) {
+    const r = Math.round(params.redlineRpm * f);
+    const pt = evaluatePistonStateAtRpm(params, r, 100, kin);
+    if (pt.brakePowerHp > peakPowerHp) {
+      peakPowerHp = pt.brakePowerHp;
+      peakPowerRpm = r;
+    }
+    if (pt.brakeTorqueNm > peakTorqueNm) {
+      peakTorqueNm = pt.brakeTorqueNm;
+      peakTorqueRpm = r;
+    }
+  }
+
+  return {
+    liveRpm: ev.liveRpm,
+    idleRpm: ev.idleRpm,
+    displacementCc: ev.displacementCc,
+    displacementL: ev.displacementL,
+    boreStrokeRatio: ev.boreStrokeRatio,
+    rodStrokeRatio: ev.rodStrokeRatio,
+    meanPistonSpeedMs: ev.meanPistonSpeedMs,
+    peakPistonAccelG: ev.peakPistonAccelG,
+    volumetricEfficiencyPct: ev.etaVol * 100,
+    thermalEfficiencyPct: ev.etaIndicated * 100,
+    mechanicalEfficiencyPct: ev.mechanicalEfficiencyPct,
+    imepBar: ev.imepBar,
+    fmepBar: ev.fmepBar,
+    bmepBar: ev.bmepBar,
+    manifoldPressureBar: ev.mapBar,
+    activeBoostBar: ev.activeBoostBar,
+    throttleAngleDeg: ev.throttleAngleDeg,
+    airMassFlowKgS: ev.airMassFlowKgS,
+    fuelFlowKgS: ev.fuelFlowKgS,
+    fuelFlowLhr: ev.fuelFlowLhr,
+    brakePowerKw: ev.brakePowerKw,
+    brakePowerHp: ev.brakePowerHp,
+    brakeTorqueNm: ev.brakeTorqueNm,
+    peakPowerHp,
+    peakPowerRpm,
+    peakTorqueNm,
+    peakTorqueRpm,
+    bsfcGKh: ev.bsfcGKh,
+    specificPowerHpL: ev.specificPowerHpL,
+    ignitionAdvanceDegBTDC: ev.ignitionAdvanceDegBTDC,
+    peakCylPressureBar: ev.peakCylPressureBar,
+    exhaustGasTempC: ev.exhaustGasTempC,
+    partDimensions,
     firingOrder: kin.firingOrder,
     balanceSummary: kin.balanceSummary,
   };
@@ -828,7 +1195,7 @@ export function evaluatePistonEngineHealth(params: PistonEngineParams): SystemDe
       value: Math.round(full.peakPistonAccelG),
       unit: 'g',
       optMin: 50,
-      optMax: 5000,
+      optMax: 5800,
       critMin: 10,
       critMax: 8500,
       lowMsg: 'Low reciprocating inertia.',

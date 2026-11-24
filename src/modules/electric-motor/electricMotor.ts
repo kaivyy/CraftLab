@@ -183,6 +183,16 @@ function lcm(a: number, b: number): number {
   return (x * y) / gcd(x, y);
 }
 
+export function computeElectricMotorTargetSpool(
+  _params: ElectricMotorParams,
+  throttlePct: number
+): number {
+  const thr = Math.max(0, Math.min(100, throttlePct));
+  if (thr <= 0.01) return 0;
+  // PMSM/BLDC inverter duty + aerodynamic load balance saturating near 94% no-load Kv speed
+  return Math.min(0.96, Math.pow(thr / 100, 0.85) * 0.94);
+}
+
 export function computeElectricMotorOperatingPoint(
   params: ElectricMotorParams,
   throttlePct: number,
@@ -191,7 +201,7 @@ export function computeElectricMotorOperatingPoint(
   const ktNmPerA = 30 / (Math.PI * Math.max(1, params.kvRpmPerVolt));
   const noLoadRpm = params.kvRpmPerVolt * params.busVoltageV;
   const thr = Math.max(0, Math.min(100, throttlePct));
-  const targetFrac = 0.08 + 0.84 * (thr / 100);
+  const targetFrac = computeElectricMotorTargetSpool(params, thr);
   const effectiveFrac = spoolOverride !== undefined ? Math.max(0, spoolOverride) : targetFrac;
 
   const coggingLcm = lcm(params.statorSlots, params.poleCount);
@@ -221,19 +231,24 @@ export function computeElectricMotorOperatingPoint(
   const omega = (2 * Math.PI * liveRpm) / 60;
   const electricalFreqHz = (params.poleCount * liveRpm) / 120;
 
-  // Load-coupled phase current limited by bus back-EMF headroom & maxCurrentA
+  // Constant-torque up to ~75% base speed, smooth field-weakening above
+  const baseFrac = 0.75;
+  const fwScale = effectiveFrac > baseFrac ? baseFrac / effectiveFrac : 1.0;
   const phaseCurrentA = Math.min(
     params.maxCurrentA,
-    params.maxCurrentA * (0.06 + 0.88 * Math.pow(thr / 100, 1.1))
+    params.maxCurrentA * (0.05 + 0.91 * Math.pow(thr / 100, 1.05)) * (0.45 + 0.55 * fwScale)
   );
-  const rOhm = (params.phaseResistanceMohm / 1000) * 1.15; // hot copper at ~75-110 C
+  // DC + AC proximity copper loss + inverter conduction (~105 C hot winding)
+  const rOhm = (params.phaseResistanceMohm / 1000) * (1.2 + 0.0003 * electricalFreqHz);
   const copperLossW = 1.5 * phaseCurrentA * phaseCurrentA * rOhm;
 
-  // Steinmetz iron core loss + bearing/windage loss
+  // Steinmetz iron hysteresis + eddy-current core loss + bearing/windage loss
   const massCoreKg = params.dryMassKg * 0.45;
   const coreLossW =
-    massCoreKg * (0.028 * electricalFreqHz + 0.000018 * electricalFreqHz * electricalFreqHz);
-  const mechLossW = 0.004 * noLoadRpm * Math.pow(effectiveFrac, 2.2) * (params.statorOuterDiaMm / 100);
+    massCoreKg * (0.062 * electricalFreqHz + 0.000028 * electricalFreqHz * electricalFreqHz) +
+    0.004 * params.busVoltageV * phaseCurrentA;
+  const mechLossW =
+    0.006 * noLoadRpm * Math.pow(effectiveFrac, 2.2) * (params.statorOuterDiaMm / 100);
 
   const emTorqueNm = ktNmPerA * phaseCurrentA;
   const emPowerW = emTorqueNm * omega;

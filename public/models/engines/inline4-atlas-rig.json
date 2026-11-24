@@ -4471,6 +4471,198 @@
         ]
       ],
       "kin": null
+    },
+    "pk_ring_1_1": {
+      "mat": "ring",
+      "layer": 3,
+      "ex": [
+        [
+          3,
+          0.0,
+          0.23,
+          0.0
+        ]
+      ],
+      "kin": {
+        "t": "piston",
+        "cyl": 0
+      }
+    },
+    "pk_ring_1_2": {
+      "mat": "ring",
+      "layer": 3,
+      "ex": [
+        [
+          3,
+          0.0,
+          0.23,
+          0.0
+        ]
+      ],
+      "kin": {
+        "t": "piston",
+        "cyl": 0
+      }
+    },
+    "pk_ring_1_3": {
+      "mat": "ring",
+      "layer": 3,
+      "ex": [
+        [
+          3,
+          0.0,
+          0.23,
+          0.0
+        ]
+      ],
+      "kin": {
+        "t": "piston",
+        "cyl": 0
+      }
+    },
+    "pk_ring_2_1": {
+      "mat": "ring",
+      "layer": 3,
+      "ex": [
+        [
+          3,
+          0.0,
+          0.23,
+          0.0
+        ]
+      ],
+      "kin": {
+        "t": "piston",
+        "cyl": 1
+      }
+    },
+    "pk_ring_2_2": {
+      "mat": "ring",
+      "layer": 3,
+      "ex": [
+        [
+          3,
+          0.0,
+          0.23,
+          0.0
+        ]
+      ],
+      "kin": {
+        "t": "piston",
+        "cyl": 1
+      }
+    },
+    "pk_ring_2_3": {
+      "mat": "ring",
+      "layer": 3,
+      "ex": [
+        [
+          3,
+          0.0,
+          0.23,
+          0.0
+        ]
+      ],
+      "kin": {
+        "t": "piston",
+        "cyl": 1
+      }
+    },
+    "pk_ring_3_1": {
+      "mat": "ring",
+      "layer": 3,
+      "ex": [
+        [
+          3,
+          0.0,
+          0.23,
+          0.0
+        ]
+      ],
+      "kin": {
+        "t": "piston",
+        "cyl": 2
+      }
+    },
+    "pk_ring_3_2": {
+      "mat": "ring",
+      "layer": 3,
+      "ex": [
+        [
+          3,
+          0.0,
+          0.23,
+          0.0
+        ]
+      ],
+      "kin": {
+        "t": "piston",
+        "cyl": 2
+      }
+    },
+    "pk_ring_3_3": {
+      "mat": "ring",
+      "layer": 3,
+      "ex": [
+        [
+          3,
+          0.0,
+          0.23,
+          0.0
+        ]
+      ],
+      "kin": {
+        "t": "piston",
+        "cyl": 2
+      }
+    },
+    "pk_ring_4_1": {
+      "mat": "ring",
+      "layer": 3,
+      "ex": [
+        [
+          3,
+          0.0,
+          0.23,
+          0.0
+        ]
+      ],
+      "kin": {
+        "t": "piston",
+        "cyl": 3
+      }
+    },
+    "pk_ring_4_2": {
+      "mat": "ring",
+      "layer": 3,
+      "ex": [
+        [
+          3,
+          0.0,
+          0.23,
+          0.0
+        ]
+      ],
+      "kin": {
+        "t": "piston",
+        "cyl": 3
+      }
+    },
+    "pk_ring_4_3": {
+      "mat": "ring",
+      "layer": 3,
+      "ex": [
+        [
+          3,
+          0.0,
+          0.23,
+          0.0
+        ]
+      ],
+      "kin": {
+        "t": "piston",
+        "cyl": 3
+      }
     }
   }
 }

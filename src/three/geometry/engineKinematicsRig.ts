@@ -110,7 +110,7 @@ export function describeRigMode(mode: EngineRigMode): string {
     case 'boxer_flat6':
       return 'Flat-6 Boxer Rotating Front Pulleys + Intake Shroud Cutaway Rig';
     case 'vtwin_moto':
-      return 'V-Twin Rotating Side Flywheel & Twin Cam Sprockets Rig';
+      return '90 deg V-Twin Internal Slider-Crank + Clutch Basket & Cutaway Shell Rig';
     case 'radial_7cyl':
       return '7-Cylinder Radial Rotating Prop Hub Spinner + Radial Cutaway Rig';
     case 'v12_supercar':
@@ -578,13 +578,71 @@ export function computeTwoCylKinMatrix(role: TwoCylRole, thetaDeg: number, out: 
     .multiply(mA.makeTranslation(-w0, 0, 0));
 }
 
+const VTWIN_HOUSING_PREFIXES = [
+  'pcube45',
+  'pcube48',
+  'pcube13',
+  'pcube14',
+  'pcube15',
+  'pcube16',
+  'pcube17',
+  'pcube18',
+  'pcube19',
+  'pcube20',
+  'pcube21',
+  'pcube22',
+  'pcube23',
+  'pcube24',
+  'pcube25',
+  'pcube26',
+  'polysurface5',
+  'polysurface6',
+  'pcylinder41',
+  'pcylinder42',
+  'bolts_socket',
+  'pcylinder19',
+  'pcylinder25',
+  'pcylinder32',
+  'pcylinder61',
+  'pcylinder1',
+  'pcylinder62',
+  'pcylinder63',
+  'pcylinder66',
+  'pcylinder71',
+];
+
+const VTWIN_EXHAUST_PREFIXES = [
+  'pcylinder68',
+  'pcylinder69',
+  'pcylinder72',
+  'pcylinder75',
+  'pcylinder77',
+  'pcylinder78',
+  'pcylinder79',
+  'pcylinder80',
+  'pcylinder81',
+  'pcylinder82',
+  'pcylinder83',
+  'sortie_tuyaux',
+];
+
+/** Return true for vtwin-moto enclosing crankcase, finned barrels & head covers. */
+export function isVTwinHousingShell(parentName: string): boolean {
+  const lpn = parentName.toLowerCase();
+  // Strip trailing Maya namespace/digits check by avoiding pcylinder19 matching pcylinder1x falsely:
+  // pcylinder1 is matched safely by checking exact end or colon separator
+  return VTWIN_HOUSING_PREFIXES.some((p) =>
+    p === 'pcylinder1' ? /(?:^|:)pcylinder1(?:$|[^0-9])/.test(lpn) : lpn.includes(p)
+  );
+}
+
 /** Classify spinning & outer-cover roles for all other named multi-part CAD GLBs. */
 export function classifyGenericSpinPart(
   mode: EngineRigMode,
   name: string,
   parentName: string,
   center: THREE.Vector3
-): { spinSpec?: SpinAxisSpec; isOuter?: boolean } {
+): { spinSpec?: SpinAxisSpec; isOuter?: boolean; isHousingShell?: boolean } {
   const ln = name.toLowerCase();
   const lpn = parentName.toLowerCase();
 
@@ -609,12 +667,13 @@ export function classifyGenericSpinPart(
       return { isOuter: true };
     }
   } else if (mode === 'vtwin_moto') {
-    if (lpn.includes('pcylinder41') || lpn.includes('pcylinder42')) {
-      return { spinSpec: { axis: 'z', pivot: [center.x, center.y, center.z], ratio: 0.5 } };
+    if (isVTwinHousingShell(parentName)) {
+      return { isHousingShell: true, isOuter: false };
     }
-    if (lpn.includes('pcylinder82')) {
-      return { spinSpec: { axis: 'x', pivot: [center.x, center.y, center.z], ratio: 1.0 } };
+    if (VTWIN_EXHAUST_PREFIXES.some((p) => lpn.includes(p))) {
+      return { isHousingShell: false, isOuter: true };
     }
+    return { isHousingShell: true, isOuter: false };
   } else if (mode === 'radial_7cyl') {
     if (
       lpn.includes('rotorfixturebase') ||
@@ -645,6 +704,26 @@ export function classifyGenericSpinPart(
   return {};
 }
 
+const I4_HOUSING_SHELL_PARTS = new Set([
+  'block',
+  'head',
+  'valve_cover',
+  'valve_cover_bolts',
+  'oil_pan',
+  'oil_pan_bolts',
+  'drain_plug',
+  'timing_cover',
+  'timing_cover_bolts',
+  'front_seal',
+  'head_gasket',
+  'head_gasket_rings',
+]);
+
+/** Return true for inline4-atlas enclosing housing parts (cutaway/ghosted/hidden without vanishing manifolds). */
+export function isInline4HousingShell(name: string): boolean {
+  return I4_HOUSING_SHELL_PARTS.has(name);
+}
+
 export interface WrappedPart {
   mesh: THREE.Mesh;
   wrapper: THREE.Group;
@@ -658,7 +737,9 @@ export interface WrappedPart {
   baseRoughness: number;
   baseOpacity: number;
   baseTransparent: boolean;
+  baseSide: THREE.Side;
   isOuterCover: boolean;
+  isHousingShell: boolean;
   isBeltOrChain?: boolean;
   beltPlane?: 'yz' | 'xy';
   atlasSpec?: AtlasPartSpec;

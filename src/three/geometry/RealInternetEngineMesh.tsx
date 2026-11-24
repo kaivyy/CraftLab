@@ -4,6 +4,7 @@ import { type ThreeEvent, useFrame } from '@react-three/fiber';
 import { Html, useGLTF } from '@react-three/drei';
 import type { EngineCoverMode } from '@/modules/jet-engine/parametricEngine';
 import type { VisualizationMode } from '@/stores/useAppStore';
+import { animationRuntime } from '../animationRuntime';
 import {
   applyRigTransform,
   applySeamlessLoopBeltUVs,
@@ -13,11 +14,18 @@ import {
   createAnimatedBeltTexture,
   describeRigMode,
   detectEngineRigMode,
+  isInline4HousingShell,
   loadRigJson,
   type Inline4AtlasRig,
   type Inline62JzRig,
   type WrappedPart,
 } from './engineKinematicsRig';
+import {
+  CylinderFourStrokeFx,
+  ExternalFlowAndPlumeFx,
+  type CylinderChamberAnchor,
+  type FlowAnchor,
+} from './EngineCombustionEffects';
 
 interface RealInternetEngineMeshProps {
   glbUrl: string;
@@ -26,10 +34,21 @@ interface RealInternetEngineMeshProps {
   onSelectPart: (id: string | null) => void;
   engineRunning: boolean;
   engineThrottlePct: number;
+  targetSpool?: number;
+  maxRpm?: number;
   engineCoverMode: EngineCoverMode;
   explodeProgress: number;
   onRigSummaryChange?: (summary: string) => void;
+  showCombustionFx?: boolean;
+  isDiesel?: boolean;
+  boostBar?: number;
+  ignitionAdvanceDeg?: number;
+  exhaustGasTempC?: number;
 }
+
+const mThrottleA = new THREE.Matrix4();
+const mThrottleB = new THREE.Matrix4();
+const mThrottleC = new THREE.Matrix4();
 
 interface DynoCouplingConfig {
   axis: 'x' | 'y' | 'z';
@@ -39,6 +58,132 @@ interface DynoCouplingConfig {
   ratio: number;
 }
 
+/**
+ * True internal 90 deg L-Twin crankshaft, shared crankpin, dual H-beam con-rods & forged pistons
+ * aligned to vtwin-moto.glb's exact cylinder banks (visible in Ghost Block, Half Cutaway & Internal Only).
+ */
+function VTwinInternalAssembly({
+  crankDegRef,
+}: {
+  crankDegRef: React.MutableRefObject<number>;
+}) {
+  const crankRef = useRef<THREE.Group>(null);
+  const rodLRef = useRef<THREE.Group>(null);
+  const rodRRef = useRef<THREE.Group>(null);
+  const pistonLRef = useRef<THREE.Group>(null);
+  const pistonRRef = useRef<THREE.Group>(null);
+
+  const rCrank = 0.088;
+  const lRod = 0.335;
+  const rBore = 0.132;
+  const pistonH = 0.145;
+  const bankCos = Math.SQRT1_2; // cos(45 deg)
+  const bankSin = Math.SQRT1_2; // sin(45 deg)
+
+  useFrame(() => {
+    const thetaRad = (crankDegRef.current * Math.PI) / 180;
+    if (crankRef.current) {
+      crankRef.current.rotation.z = thetaRad;
+    }
+
+    // Shared crankpin in XY plane (at thetaRad = 0, pin points along +X/+Y or +Y)
+    const pinX = -rCrank * Math.sin(thetaRad);
+    const pinY = rCrank * Math.cos(thetaRad);
+
+    // Left bank unit axis: uL = (-sin45, cos45); Right bank unit axis: uR = (+sin45, cos45)
+    const solveBank = (ux: number, uy: number, pGrp: THREE.Group | null, rGrp: THREE.Group | null) => {
+      const proj = pinX * ux + pinY * uy;
+      const perp = pinX * -uy + pinY * ux;
+      const reach = Math.sqrt(Math.max(1e-5, lRod * lRod - perp * perp));
+      const wristS = proj + reach;
+      const wx = ux * wristS;
+      const wy = uy * wristS;
+      if (pGrp) {
+        pGrp.position.set(wx, wy, 0);
+        pGrp.rotation.z = Math.atan2(-ux, uy);
+      }
+      if (rGrp) {
+        rGrp.position.set((pinX + wx) * 0.5, (pinY + wy) * 0.5, 0);
+        rGrp.rotation.z = Math.atan2(-(wx - pinX), wy - pinY);
+      }
+    };
+
+    solveBank(-bankSin, bankCos, pistonLRef.current, rodLRef.current);
+    solveBank(bankSin, bankCos, pistonRRef.current, rodRRef.current);
+  });
+
+  return (
+    <group position={[-0.101, -0.114, -0.052]} rotation={[-0.13, 0, 0]}>
+      {/* Forged Crankshaft + Twin Counterweight Webs + Shared Crankpin along Z */}
+      <group ref={crankRef}>
+        <mesh rotation={[Math.PI / 2, 0, 0]}>
+          <cylinderGeometry args={[0.048, 0.048, 0.52, 20]} />
+          <meshStandardMaterial color="#94A3B8" metalness={0.9} roughness={0.22} />
+        </mesh>
+        {[-0.085, 0.085].map((wz, wi) => (
+          <mesh key={wi} position={[0, -0.028, wz]} rotation={[Math.PI / 2, 0, 0]}>
+            <cylinderGeometry args={[0.145, 0.145, 0.042, 24]} />
+            <meshStandardMaterial color="#475569" metalness={0.86} roughness={0.3} />
+          </mesh>
+        ))}
+        {/* Shared offset crankpin at (0, rCrank, 0) */}
+        <mesh position={[0, rCrank, 0]} rotation={[Math.PI / 2, 0, 0]}>
+          <cylinderGeometry args={[0.042, 0.042, 0.14, 18]} />
+          <meshStandardMaterial color="#E2E8F0" metalness={0.92} roughness={0.18} />
+        </mesh>
+        {/* Front primary drive pinion gear */}
+        <mesh position={[0, 0, 0.16]} rotation={[Math.PI / 2, 0, 0]}>
+          <cylinderGeometry args={[0.092, 0.092, 0.036, 16]} />
+          <meshStandardMaterial color="#94A3B8" metalness={0.9} roughness={0.22} />
+        </mesh>
+      </group>
+
+      {/* Left & Right Bank Connecting Rods (slightly staggered in Z like fork-and-blade / side-by-side L-Twin) */}
+      {[
+        { ref: rodLRef, zOff: -0.026 },
+        { ref: rodRRef, zOff: 0.026 },
+      ].map((rCfg, ri) => (
+        <group key={ri} position={[0, 0, rCfg.zOff]}>
+          <group ref={rCfg.ref}>
+            <mesh>
+              <boxGeometry args={[0.046, lRod, 0.032]} />
+              <meshStandardMaterial color="#64748B" metalness={0.88} roughness={0.26} />
+            </mesh>
+            <mesh position={[0, -lRod * 0.5, 0]} rotation={[Math.PI / 2, 0, 0]}>
+              <cylinderGeometry args={[0.056, 0.056, 0.044, 18]} />
+              <meshStandardMaterial color="#CBD5E1" metalness={0.9} roughness={0.22} />
+            </mesh>
+            <mesh position={[0, lRod * 0.5, 0]} rotation={[Math.PI / 2, 0, 0]}>
+              <cylinderGeometry args={[0.036, 0.036, 0.042, 16]} />
+              <meshStandardMaterial color="#CBD5E1" metalness={0.9} roughness={0.22} />
+            </mesh>
+          </group>
+        </group>
+      ))}
+
+      {/* Left & Right Bank Forged Pistons with 3 Compression/Oil Rings */}
+      {[pistonLRef, pistonRRef].map((pRef, pi) => (
+        <group key={pi} ref={pRef} position={[0, 0, pi === 0 ? -0.026 : 0.026]}>
+          <mesh position={[0, pistonH * 0.25, 0]}>
+            <cylinderGeometry args={[rBore, rBore, pistonH, 26]} />
+            <meshStandardMaterial color="#E2E8F0" metalness={0.88} roughness={0.2} />
+          </mesh>
+          {[0.48, 0.34, 0.2].map((f, rIdx) => (
+            <mesh key={rIdx} position={[0, pistonH * f, 0]} rotation={[Math.PI / 2, 0, 0]}>
+              <torusGeometry args={[rBore * 1.01, 0.008, 6, 26]} />
+              <meshStandardMaterial
+                color={rIdx === 2 ? '#D97706' : '#334155'}
+                metalness={0.92}
+                roughness={0.2}
+              />
+            </mesh>
+          ))}
+        </group>
+      ))}
+    </group>
+  );
+}
+
 export function RealInternetEngineMesh({
   glbUrl,
   visualizationMode,
@@ -46,9 +191,16 @@ export function RealInternetEngineMesh({
   onSelectPart,
   engineRunning,
   engineThrottlePct,
+  targetSpool,
+  maxRpm = 8000,
   engineCoverMode,
   explodeProgress,
   onRigSummaryChange,
+  showCombustionFx = true,
+  isDiesel = false,
+  boostBar = 0,
+  ignitionAdvanceDeg = 22,
+  exhaustGasTempC = 650,
 }: RealInternetEngineMeshProps) {
   const gltf = useGLTF(glbUrl);
   const rigMode = detectEngineRigMode(glbUrl);
@@ -57,6 +209,7 @@ export function RealInternetEngineMesh({
   const secondaryFixtureRef = useRef<THREE.Group>(null);
   const crankDegRef = useRef(0);
   const mixerRef = useRef<THREE.AnimationMixer | null>(null);
+  const halfCutPlane = useMemo(() => new THREE.Plane(new THREE.Vector3(0, 0, -1), 0.02), []);
 
   const [i4Rig, setI4Rig] = useState<Inline4AtlasRig | null>(null);
   const [twoJzRig, setTwoJzRig] = useState<Inline62JzRig | null>(null);
@@ -95,6 +248,9 @@ export function RealInternetEngineMesh({
     primaryFixture,
     secondaryFixture,
     torqueAxis,
+    fxChambers,
+    intakeFlowAnchor,
+    exhaustFlowAnchor,
   } = useMemo(() => {
     const clone = gltf.scene.clone(true);
     clone.updateMatrixWorld(true);
@@ -103,7 +259,7 @@ export function RealInternetEngineMesh({
     const size = box.getSize(new THREE.Vector3());
     const center = box.getCenter(new THREE.Vector3());
     const maxDim = Math.max(size.x, size.y, size.z, 0.001);
-    const scale = 2.05 / maxDim;
+    const scale = Math.min(2.05 / maxDim, 1.24 / Math.max(size.y, 0.001));
 
     const offset = new THREE.Vector3(
       -center.x * scale,
@@ -267,6 +423,8 @@ export function RealInternetEngineMesh({
       if (generic.isOuter) {
         isOuterCover = true;
       }
+      const isHousingShell =
+        generic.isHousingShell !== undefined ? generic.isHousingShell : isOuterCover;
 
       wrappedParts.push({
         mesh,
@@ -281,7 +439,9 @@ export function RealInternetEngineMesh({
         baseRoughness: mat.roughness,
         baseOpacity: mat.opacity,
         baseTransparent: mat.transparent,
+        baseSide: mat.side,
         isOuterCover,
+        isHousingShell,
         isBeltOrChain,
         beltPlane,
         spinSpec: generic.spinSpec,
@@ -299,6 +459,10 @@ export function RealInternetEngineMesh({
     } else if (rigMode === 'two_cyl_khronos') {
       fix1 = { axis: 'z', position: [0, 0, 114.2], radius: 28, kind: 'bolt_ring', ratio: -1.0 };
       fix2 = { axis: 'z', position: [0, -100, 11.2], radius: 46, kind: 'bolt_ring', ratio: 0.5 };
+    } else if (rigMode === 'vtwin_moto') {
+      // Brass primary clutch / flywheel drum on both sides of pCylinder61 (c=[0.184, -0.163, 0.026])
+      fix1 = { axis: 'z', position: [0.184, -0.163, 0.435], radius: 0.185, kind: 'bolt_ring', ratio: 1.0 };
+      fix2 = { axis: 'z', position: [0.184, -0.163, -0.385], radius: 0.175, kind: 'bolt_ring', ratio: 1.0 };
     } else if (rigMode === 'boxer_flat6') {
       fix1 = { axis: 'z', position: [-0.73, 0.219, -6.42], radius: 0.34, kind: 'bolt_ring', ratio: 1.0 };
     } else if (rigMode === 'v12_supercar') {
@@ -347,6 +511,96 @@ export function RealInternetEngineMesh({
         ? 'x'
         : 'z';
 
+    const isElectricMotor =
+      glbUrl.includes('ev-tesla-motor.glb') ||
+      glbUrl.includes('bldc-outrunner.glb') ||
+      glbUrl.includes('bldc-hub.glb') ||
+      glbUrl.includes('ac-motor.glb');
+
+    let chambers: CylinderChamberAnchor[] = [];
+    let inAnchor: FlowAnchor | null = null;
+    let exAnchor: FlowAnchor | null = null;
+
+    if (!isElectricMotor) {
+      if (rigMode === 'inline4_atlas') {
+        const fireAt = [0, 540, 180, 360];
+        chambers = [-0.144, -0.048, 0.048, 0.144].map((x, idx) => ({
+          position: [x, 0.245, 0],
+          boreRadius: 0.041,
+          strokeLength: 0.086,
+          fireAtDeg: fireAt[idx],
+        }));
+        inAnchor = { pos: [-0.215, 0.2, 0.26], dir: [1, 0, 0], radius: 0.036, span: 0.22 };
+        exAnchor = { pos: [0, -0.095, -0.215], dir: [0, -1, 0], radius: 0.035, span: 0.26 };
+      } else if (rigMode === 'inline6_2jz') {
+        const fireAt = [0, 480, 240, 600, 120, 360];
+        const zCyls = [0, -0.0923, -0.1846, -0.2769, -0.3692, -0.4615];
+        chambers = zCyls.map((z, idx) => ({
+          position: [0, 0.232, z],
+          boreRadius: 0.041,
+          strokeLength: 0.076,
+          fireAtDeg: fireAt[idx],
+        }));
+        inAnchor = { pos: [0.135, 0.27, -0.23], dir: [-1, -0.15, 0], radius: 0.044, span: 0.26 };
+        exAnchor = { pos: [-0.135, 0.26, -0.23], dir: [-1, -0.2, 0], radius: 0.044, span: 0.3 };
+      } else if (rigMode === 'two_cyl_khronos') {
+        chambers = [
+          {
+            position: [-225, 0, 0],
+            rotation: [0, 0, Math.PI / 2],
+            boreRadius: 40,
+            strokeLength: 50.6,
+            fireAtDeg: 0,
+          },
+          {
+            position: [225, 0, 0],
+            rotation: [0, 0, -Math.PI / 2],
+            boreRadius: 40,
+            strokeLength: 50.6,
+            fireAtDeg: 360,
+          },
+        ];
+        inAnchor = { pos: [0, 115, 0], dir: [0, -1, 0], radius: 34, span: 150 };
+        exAnchor = { pos: [0, -115, 0], dir: [0, -1, 0], radius: 36, span: 185 };
+      } else if (rigMode === 'vtwin_moto') {
+        chambers = [
+          {
+            position: [-0.54, 0.32, -0.109],
+            rotation: [-0.13, 0, Math.PI / 4],
+            boreRadius: 0.128,
+            strokeLength: 0.176,
+            fireAtDeg: 45,
+          },
+          {
+            position: [0.34, 0.32, -0.109],
+            rotation: [-0.13, 0, -Math.PI / 4],
+            boreRadius: 0.128,
+            strokeLength: 0.176,
+            fireAtDeg: 315,
+          },
+        ];
+        inAnchor = { pos: [-0.1, 0.44, -0.07], dir: [0, -1, 0], radius: 0.088, span: 0.32 };
+        exAnchor = { pos: [0.91, 0.76, -0.25], dir: [0.12, 0.52, -0.85], radius: 0.062, span: 0.36 };
+      } else {
+        inAnchor = {
+          pos: [center.x, box.max.y + size.y * 0.03, center.z],
+          dir: [0, -1, 0],
+          radius: maxDim * 0.065,
+          span: maxDim * 0.24,
+        };
+        exAnchor = {
+          pos: [
+            center.x,
+            rigMode === 'radial_7cyl' ? center.y : box.min.y + size.y * 0.24,
+            box.min.z - maxDim * 0.015,
+          ],
+          dir: rigMode === 'radial_7cyl' ? [0, 0, -1] : [0, -0.2, -1],
+          radius: maxDim * 0.06,
+          span: maxDim * 0.28,
+        };
+      }
+    }
+
     return {
       clonedScene: clone,
       normScale: scale,
@@ -357,6 +611,9 @@ export function RealInternetEngineMesh({
       primaryFixture: fix1,
       secondaryFixture: fix2,
       torqueAxis: tAxis,
+      fxChambers: chambers,
+      intakeFlowAnchor: inAnchor,
+      exhaustFlowAnchor: exAnchor,
     };
   }, [gltf, rigMode, glbUrl]);
 
@@ -373,8 +630,9 @@ export function RealInternetEngineMesh({
       for (const p of parts) {
         const spec = i4Rig.parts[p.name];
         p.atlasSpec = spec;
+        p.isHousingShell = isInline4HousingShell(p.name);
         if (spec) {
-          p.isOuterCover = spec.layer === 0 && spec.kin === null;
+          p.isOuterCover = spec.layer === 0 && spec.kin === null && !p.isHousingShell;
           if (!p.isBeltOrChain && spec.mat && i4Rig.palette[spec.mat]) {
             const pal = i4Rig.palette[spec.mat];
             p.baseColor = new THREE.Color(pal.c);
@@ -393,6 +651,7 @@ export function RealInternetEngineMesh({
         p.twoJzRole = cls.role;
         p.explodeVec = cls.explodeVec;
         p.isOuterCover = cls.isOuter;
+        p.isHousingShell = cls.isOuter;
       }
     } else if (rigMode === 'two_cyl_khronos') {
       for (const p of parts) {
@@ -400,6 +659,7 @@ export function RealInternetEngineMesh({
         p.twoCylRole = cls.role;
         p.explodeVec = cls.explodeVec;
         p.isOuterCover = cls.isOuter;
+        p.isHousingShell = cls.isOuter;
       }
     }
   }, [parts, rigMode, i4Rig, twoJzRig]);
@@ -431,12 +691,26 @@ export function RealInternetEngineMesh({
 
       let visible = true;
       let opacity = item.baseOpacity;
+      let clipPlanes: THREE.Plane[] = [];
+      let side = item.baseSide;
 
-      if (item.isOuterCover && !isSelected) {
+      if (!isSelected) {
         if (engineCoverMode === 'no_cover' && parts.length > 4) {
-          visible = false;
-        } else if (engineCoverMode === 'ghost_cover' || engineCoverMode === 'half_cutaway') {
-          opacity = Math.min(opacity, 0.2);
+          if (item.isHousingShell || item.isOuterCover) {
+            visible = false;
+          }
+        } else if (engineCoverMode === 'ghost_cover') {
+          if (item.isHousingShell) {
+            opacity = Math.min(opacity, 0.16);
+          }
+        } else if (engineCoverMode === 'half_cutaway') {
+          const cutThisPart =
+            item.isHousingShell ||
+            (rigMode === 'inline4_atlas' && item.name === 'intake_manifold');
+          if (cutThisPart) {
+            clipPlanes = [halfCutPlane];
+            side = THREE.DoubleSide;
+          }
         }
       }
 
@@ -447,16 +721,20 @@ export function RealInternetEngineMesh({
         visible = false;
       }
 
+      const isTransp = item.baseTransparent || opacity < 0.99;
       item.mesh.visible = visible;
       mat.wireframe = wireframe;
-      mat.transparent = item.baseTransparent || opacity < 0.99;
+      mat.transparent = isTransp;
+      mat.depthWrite = !isTransp;
       mat.opacity = opacity;
+      mat.clippingPlanes = clipPlanes;
+      mat.side = side;
       mat.color.copy(isSelected ? new THREE.Color('#00D9FF') : item.baseColor);
       mat.metalness = isSelected ? 0.5 : item.baseMetalness;
       mat.roughness = isSelected ? 0.25 : item.baseRoughness;
       mat.needsUpdate = true;
     }
-  }, [parts, selectedPartId, visualizationMode, engineCoverMode, i4Rig, twoJzRig]);
+  }, [parts, selectedPartId, visualizationMode, engineCoverMode, i4Rig, twoJzRig, rigMode, halfCutPlane]);
 
   const setFixtureRotation = (
     grp: THREE.Group | null,
@@ -474,18 +752,27 @@ export function RealInternetEngineMesh({
 
   useFrame((_, delta) => {
     const dt = Math.min(0.05, delta);
+    const spoolDt = Math.min(0.35, delta);
     const running = engineRunning;
     const throttleNorm = engineThrottlePct / 100;
+    const desiredSpool = running
+      ? targetSpool ?? (0.12 + 0.88 * throttleNorm)
+      : 0;
+    const spoolAlpha = 1 - Math.exp(-(running ? 3.8 : 2.6) * spoolDt);
+    animationRuntime.spool += (desiredSpool - animationRuntime.spool) * spoolAlpha;
+    if (!running && animationRuntime.spool < 0.004) animationRuntime.spool = 0;
+    const spool = animationRuntime.spool;
+    const rpmScale = Math.max(0.32, Math.min(1.65, maxRpm / 7500));
 
     if (mixerRef.current) {
-      if (running) {
-        mixerRef.current.update(dt * (0.45 + 1.45 * throttleNorm));
-        crankDegRef.current = (crankDegRef.current + dt * (220 + 780 * throttleNorm)) % 720;
+      if (spool > 0.004) {
+        mixerRef.current.update(dt * (0.28 + 1.65 * spool * rpmScale));
+        crankDegRef.current = (crankDegRef.current + dt * (110 + 780 * spool * rpmScale)) % 720;
       }
       if (rootRef.current) {
         if (running) {
           const pRad = (crankDegRef.current * Math.PI) / 180;
-          const roll = 0.008 * (0.3 + 0.7 * throttleNorm) + Math.sin(pRad * 3) * 0.0025;
+          const roll = 0.008 * (0.3 + 0.7 * spool) + Math.sin(pRad * 3) * 0.0025;
           rootRef.current.position.copy(centerOffset);
           rootRef.current.rotation.set(0, 0, roll);
         } else {
@@ -496,8 +783,8 @@ export function RealInternetEngineMesh({
       return;
     }
 
-    if (running) {
-      const dDeg = dt * (110 + 420 * throttleNorm);
+    if (spool > 0.004) {
+      const dDeg = dt * (90 + 480 * spool * rpmScale);
       crankDegRef.current = (crankDegRef.current + dDeg) % 720;
       const revDelta = dDeg / 360;
       for (const b of beltTextures) {
@@ -506,8 +793,46 @@ export function RealInternetEngineMesh({
     }
 
     const theta = crankDegRef.current;
+    const throttlePlateAngleRad = ((8 + throttleNorm * 77) * Math.PI) / 180;
+    const thermalGlow =
+      running && showCombustionFx && exhaustGasTempC > 520
+        ? Math.min(0.65, ((exhaustGasTempC - 520) / 400) * 0.62 * (0.4 + 0.6 * throttleNorm))
+        : 0;
+
     for (const part of parts) {
       applyRigTransform(part, rigMode, theta, explodeProgress, i4Rig, twoJzRig);
+
+      if (rigMode === 'inline4_atlas') {
+        if (part.name === 'throttle_plate' && explodeProgress < 0.01) {
+          mThrottleA
+            .makeTranslation(-0.211, 0.2, 0.26)
+            .multiply(mThrottleB.makeRotationZ(running ? throttlePlateAngleRad : 0.08))
+            .multiply(mThrottleC.makeTranslation(0.211, -0.2, -0.26));
+          part.wrapper.matrix.copy(part.wParentInv).multiply(mThrottleA).multiply(part.wParent);
+          part.wrapper.matrixWorldNeedsUpdate = true;
+        }
+        if ((part.name === 'exhaust_manifold' || part.name === 'cat') && selectedPartId !== part.name) {
+          const m = part.mesh.material as THREE.MeshStandardMaterial;
+          if (m.emissiveIntensity !== thermalGlow) {
+            m.emissive.set('#EA580C');
+            m.emissiveIntensity = thermalGlow;
+          }
+        }
+      } else if (rigMode === 'vtwin_moto' && selectedPartId !== part.name) {
+        const lpn = part.parentName.toLowerCase();
+        if (
+          lpn.includes('pcylinder68') ||
+          lpn.includes('pcylinder69') ||
+          lpn.includes('pcylinder72') ||
+          lpn.includes('pcylinder78')
+        ) {
+          const m = part.mesh.material as THREE.MeshStandardMaterial;
+          if (m.emissiveIntensity !== thermalGlow * 0.72) {
+            m.emissive.set('#EA580C');
+            m.emissiveIntensity = thermalGlow * 0.72;
+          }
+        }
+      }
     }
 
     setFixtureRotation(fixtureGroupRef.current, primaryFixture, theta);
@@ -539,7 +864,10 @@ export function RealInternetEngineMesh({
 
   const handleClick = (e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation();
-    const hit = e.object;
+    const visibleHit = e.intersections.find(
+      (ix) => ix.object instanceof THREE.Mesh && ix.object.visible
+    )?.object;
+    const hit = visibleHit ?? e.object;
     if (hit && hit.name) {
       onSelectPart(hit.name);
     }
@@ -649,8 +977,33 @@ export function RealInternetEngineMesh({
       onClick={handleClick}
     >
       <primitive object={clonedScene} />
-      {renderFixture(primaryFixture, fixtureGroupRef)}
-      {renderFixture(secondaryFixture, secondaryFixtureRef)}
+      {rigMode === 'vtwin_moto' && <VTwinInternalAssembly crankDegRef={crankDegRef} />}
+      {(rigMode !== 'vtwin_moto' || engineCoverMode !== 'no_cover') && (
+        <>
+          {renderFixture(primaryFixture, fixtureGroupRef)}
+          {renderFixture(secondaryFixture, secondaryFixtureRef)}
+        </>
+      )}
+      {fxChambers.length > 0 && (
+        <CylinderFourStrokeFx
+          chambers={fxChambers}
+          crankDegRef={crankDegRef}
+          running={engineRunning}
+          throttlePct={engineThrottlePct}
+          boostBar={boostBar}
+          isDiesel={isDiesel}
+          ignitionAdvanceDeg={ignitionAdvanceDeg}
+          enabled={showCombustionFx}
+        />
+      )}
+      <ExternalFlowAndPlumeFx
+        intakeAnchor={intakeFlowAnchor}
+        exhaustAnchor={exhaustFlowAnchor}
+        running={engineRunning}
+        throttlePct={engineThrottlePct}
+        boostBar={boostBar}
+        enabled={showCombustionFx}
+      />
     </group>
   );
 }

@@ -4,8 +4,11 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import {
   classify2JzPart,
+  classifyGenericSpinPart,
   computeAtlasKinMatrix,
   detectEngineRigMode,
+  isInline4HousingShell,
+  isVTwinHousingShell,
   type Inline4AtlasRig,
   type Inline62JzRig,
 } from '@/three/geometry/engineKinematicsRig';
@@ -35,12 +38,15 @@ import {
 import {
   computePistonEngineOperatingPoint,
   computePistonKinematics,
+  computePistonPartDimensions,
+  computePistonTargetSpool,
   evaluatePistonEngineHealth,
   PISTON_ENGINE_PRESETS,
   PISTON_REAL_CAD_ASSETS,
 } from '@/modules/piston-engine/pistonEngine';
 import {
   computeElectricMotorOperatingPoint,
+  computeElectricMotorTargetSpool,
   ELECTRIC_MOTOR_PRESETS,
   evaluateElectricMotorHealth,
   MOTOR_REAL_CAD_ASSETS,
@@ -564,7 +570,13 @@ describe('Aircraft Engineering Modules', () => {
       .toString('utf-8');
     const i4Rig = JSON.parse(i4Raw) as Inline4AtlasRig;
     expect(Object.keys(i4Rig.palette).length).toBeGreaterThanOrEqual(35);
+    expect(Object.keys(i4Rig.parts).length).toBeGreaterThanOrEqual(223);
     expect(i4Rig.parts.piston_1?.kin).toEqual({ t: 'piston', cyl: 0 });
+    expect(i4Rig.parts.pk_ring_1_1?.kin).toEqual({ t: 'piston', cyl: 0 });
+    expect(isInline4HousingShell('block')).toBe(true);
+    expect(isInline4HousingShell('head')).toBe(true);
+    expect(isInline4HousingShell('intake_manifold')).toBe(false);
+    expect(isInline4HousingShell('exhaust_manifold')).toBe(false);
 
     for (const [partName, spec] of Object.entries(i4Rig.parts)) {
       if (spec.kin?.t === 'spin') {
@@ -605,5 +617,113 @@ describe('Aircraft Engineering Modules', () => {
     expect(detectEngineRigMode('/models/engines/v6-fsi.glb')).toBe('closed_cad_dyno');
     expect(detectEngineRigMode('/models/engines/single-1cyl.glb')).toBe('closed_cad_dyno');
     expect(detectEngineRigMode('/models/engines/ev-tesla-motor.glb')).toBe('closed_cad_dyno');
+  });
+
+  it('derives authentic Heywood/Bosch part dimensions, ignition advance, and EGT for K20A & 2JZ', () => {
+    const k20 = PISTON_ENGINE_PRESETS.find((p) => p.id === 'inline_4_2000')!;
+    const k20Dims = computePistonPartDimensions(k20.params);
+    expect(k20Dims.deckHeightMm).toBeCloseTo(213.96, 1);
+    expect(k20Dims.crankMainJournalDiaMm).toBeCloseTo(55.04, 1);
+    expect(k20Dims.crankPinDiaMm).toBeCloseTo(47.3, 1);
+    expect(k20Dims.flywheelDiaMm).toBeCloseTo(270.9, 1);
+    expect(k20Dims.headHeightMm).toBeCloseTo(101.48, 1);
+    expect(k20Dims.intakeValveDiaMm).toBeGreaterThan(k20Dims.exhaustValveDiaMm);
+
+    const jz = PISTON_ENGINE_PRESETS.find((p) => p.id === 'inline_6_2jz')!;
+    const jzDims = computePistonPartDimensions(jz.params);
+    expect(jzDims.deckHeightMm).toBeCloseTo(216.96, 1);
+    expect(jzDims.blockLengthMm).toBeGreaterThan(k20Dims.blockLengthMm);
+
+    const wotSummary = computePistonEngineOperatingPoint(k20.params, 100);
+    expect(wotSummary.ignitionAdvanceDegBTDC).toBeGreaterThan(15);
+    expect(wotSummary.ignitionAdvanceDegBTDC).toBeLessThanOrEqual(36);
+    expect(wotSummary.exhaustGasTempC).toBeGreaterThan(600);
+    expect(wotSummary.exhaustGasTempC).toBeLessThan(1050);
+    expect(wotSummary.partDimensions.deckHeightMm).toBeCloseTo(k20Dims.deckHeightMm, 2);
+  });
+
+  it('fixes V2 1.0L rig housing cutaway classification and eliminates crooked cap rotations', () => {
+    expect(isVTwinHousingShell('retopo_0013:pCube45')).toBe(true);
+    expect(isVTwinHousingShell('retopo_0013:polySurface5')).toBe(true);
+    expect(isVTwinHousingShell('retopo_0013:pCylinder61')).toBe(true);
+    expect(isVTwinHousingShell('retopo_0013:pCylinder41')).toBe(true);
+    expect(isVTwinHousingShell('retopo_0013:pCylinder68')).toBe(false);
+    expect(isVTwinHousingShell('retopo_0013:pCylinder82')).toBe(false);
+
+    const headCap = classifyGenericSpinPart(
+      'vtwin_moto',
+      'defaultMaterial',
+      'retopo_0013:pCylinder41',
+      new THREE.Vector3(0.525, 0.525, 0.022)
+    );
+    expect(headCap.spinSpec).toBeUndefined();
+    expect(headCap.isHousingShell).toBe(true);
+    expect(headCap.isOuter).toBe(false);
+
+    const muffler = classifyGenericSpinPart(
+      'vtwin_moto',
+      'defaultMaterial',
+      'retopo_0013:pCylinder82',
+      new THREE.Vector3(0.912, 0.589, -0.114)
+    );
+    expect(muffler.spinSpec).toBeUndefined();
+    expect(muffler.isHousingShell).toBe(false);
+    expect(muffler.isOuter).toBe(true);
+  });
+
+  it('solves realistic nonlinear butterfly-orifice throttle -> RPM & calibrated OEM performance across all 12 ICE and 4 EM presets', () => {
+    for (const preset of PISTON_ENGINE_PRESETS) {
+      const s0 = computePistonTargetSpool(preset.params, 0);
+      const s25 = computePistonTargetSpool(preset.params, 25);
+      const s50 = computePistonTargetSpool(preset.params, 50);
+      const s75 = computePistonTargetSpool(preset.params, 75);
+      const s100 = computePistonTargetSpool(preset.params, 100);
+
+      expect(s0).toBeLessThan(s25);
+      expect(s25).toBeLessThan(s50);
+      expect(s50).toBeLessThan(s75);
+      expect(s75).toBeLessThan(s100);
+      expect(s100).toBe(1.0);
+      // Butterfly orifice conductance produces steeper early response than straight linear ramp
+      expect(s25).toBeGreaterThan(s0 + 0.35 * (1 - s0));
+
+      const op0 = computePistonEngineOperatingPoint(preset.params, 0);
+      const op100 = computePistonEngineOperatingPoint(preset.params, 100);
+      expect(op0.liveRpm).toBe(op0.idleRpm);
+      expect(op0.manifoldPressureBar).toBeLessThan(0.55);
+      expect(op100.liveRpm).toBe(preset.params.redlineRpm);
+      expect(op100.peakCylPressureBar).toBeGreaterThan(45);
+      expect(op100.peakCylPressureBar).toBeLessThan(165);
+      expect(op100.bsfcGKh).toBeGreaterThan(210);
+      expect(op100.bsfcGKh).toBeLessThan(330);
+
+      const hpErr = Math.abs(op100.peakPowerHp - preset.publishedPowerHp) / preset.publishedPowerHp;
+      const tqErr = Math.abs(op100.peakTorqueNm - preset.publishedTorqueNm) / preset.publishedTorqueNm;
+      expect(hpErr, `${preset.id} peakPowerHp=${op100.peakPowerHp.toFixed(0)}`).toBeLessThan(0.16);
+      expect(tqErr, `${preset.id} peakTorqueNm=${op100.peakTorqueNm.toFixed(0)}`).toBeLessThan(0.12);
+
+      const health = evaluatePistonEngineHealth(preset.params);
+      expect(health.criticalCount, `${preset.id} criticalCount`).toBe(0);
+    }
+
+    for (const motor of ELECTRIC_MOTOR_PRESETS) {
+      const m0 = computeElectricMotorTargetSpool(motor.params, 0);
+      const m50 = computeElectricMotorTargetSpool(motor.params, 50);
+      const m100 = computeElectricMotorTargetSpool(motor.params, 100);
+      expect(m0).toBe(0);
+      expect(m50).toBeGreaterThan(0.4);
+      expect(m100).toBeGreaterThan(m50);
+
+      const em0 = computeElectricMotorOperatingPoint(motor.params, 0);
+      const em50 = computeElectricMotorOperatingPoint(motor.params, 50);
+      const em100 = computeElectricMotorOperatingPoint(motor.params, 100);
+      expect(em0.liveRpm).toBe(0);
+      expect(em50.liveRpm).toBeLessThan(em100.liveRpm);
+      expect(em100.efficiencyPct).toBeGreaterThan(80);
+      expect(em100.efficiencyPct).toBeLessThan(98);
+
+      const health = evaluateElectricMotorHealth(motor.params);
+      expect(health.criticalCount).toBe(0);
+    }
   });
 });
