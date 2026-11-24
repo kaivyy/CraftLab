@@ -17,6 +17,7 @@ import {
 import {
   DEFAULT_PISTON_ENGINE_PARAMS,
   PISTON_ENGINE_PRESETS,
+  PISTON_REAL_CAD_ASSETS,
   type PistonEngineParams,
 } from '@/modules/piston-engine/pistonEngine';
 import {
@@ -548,7 +549,9 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
           savePistonParams(found.params);
           nextPatch.pistonEngineParams = { ...found.params };
         }
-        nextPatch.viewport.pistonViewMode = 'real_cad';
+        nextPatch.viewport.pistonViewMode = PISTON_REAL_CAD_ASSETS[presetId]
+          ? 'real_cad'
+          : 'cutaway_kinematics';
       } else if (targetSource === 'electric_motor' && presetId) {
         const found = ELECTRIC_MOTOR_PRESETS.find((p) => p.id === presetId);
         if (found) {

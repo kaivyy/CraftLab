@@ -7,6 +7,30 @@ import {
 
 export type PistonLayout = 'single' | 'inline' | 'v_angle' | 'boxer' | 'radial';
 export type PistonCycleType = 'otto_4s' | 'otto_2s' | 'diesel_4s';
+export type FeadArchitectureId =
+  | 'moto_internal'
+  | 'i4_transverse'
+  | 'i6_longitudinal'
+  | 'v8_dual_belt'
+  | 'supercar_dry_sump'
+  | 'boxer_high_deck'
+  | 'radial_aero';
+
+export type TimingDriveArchitectureId =
+  | 'inline_1chain'
+  | 'inline_1belt'
+  | 'v_single_belt'
+  | 'sohc_v_single_belt'
+  | 'sohc_v_endless_chain'
+  | 'sohc_v_dual_chain'
+  | 'ohv_valley_1chain'
+  | 'v_coyote_4chain'
+  | 'v_rear_4chain'
+  | 'ims_3chain'
+  | 'ducati_layshaft_2belt'
+  | 'radial_ohv';
+
+export type ValvetrainArchitectureId = 'dohc' | 'sohc' | 'ohv_pushrod';
 
 export interface PistonEngineParams {
   presetId: string;
@@ -21,7 +45,15 @@ export interface PistonEngineParams {
   redlineRpm: number;
   boostBar: number;
   valvesPerCyl: number;
+  valvetrainArchitecture?: ValvetrainArchitectureId;
   dryMassKg: number;
+}
+
+/** Resolve active valvetrain architecture cleanly with backward compatibility for legacy params. */
+export function resolveValvetrainArchitecture(params: PistonEngineParams): ValvetrainArchitectureId {
+  if (params.layout === 'radial') return 'ohv_pushrod';
+  if (params.valvetrainArchitecture) return params.valvetrainArchitecture;
+  return params.valvesPerCyl >= 4 ? 'dohc' : 'sohc';
 }
 
 export interface PistonCylinderKinematics {
@@ -49,6 +81,19 @@ export interface PistonAxialLayoutMm {
   xBlockFrontMm: number;
   xFlywheelMm: number;
   xTimingPlaneMm: number;
+  xTimingPrimaryPlaneMm: number;
+  timingBankCount: number;
+  timingBankStepMm: number;
+  xTimingRearPlaneMm: number;
+  xTimingFrontPlaneMm: number;
+  timingArchitecture: TimingDriveArchitectureId;
+  timingLabel: string;
+  timingElementCount: number;
+  timingMedium: 'belt' | 'chain' | 'gear_pushrod';
+  timingLocation: 'front' | 'rear';
+  valvetrainArchitecture: ValvetrainArchitectureId;
+  camSprocketsPerBank: number;
+  camshaftCountTotal: number;
   xAccessoryBeltPlaneMm: number;
   beltClearanceFromPistonMm: number;
   overallLengthMm: number;
@@ -56,6 +101,7 @@ export interface PistonAxialLayoutMm {
   overallHeightMm: number;
   crankPulleyDiaMm: number;
   crankPulleyWidthMm: number;
+  acCrankPulleyDiaMm: number;
   crankSprocketDiaMm: number;
   crankSprocketWidthMm: number;
   camSprocketDiaMm: number;
@@ -68,9 +114,16 @@ export interface PistonAxialLayoutMm {
   serpentineBeltThicknessMm: number;
   waterPumpPulleyDiaMm: number;
   alternatorPulleyDiaMm: number;
+  acCompressorPulleyDiaMm: number;
+  powerSteeringPulleyDiaMm: number;
   idlerPulleyDiaMm: number;
   tensionerPulleyDiaMm: number;
   accessoryPulleyWidthMm: number;
+  feadArchitecture: FeadArchitectureId;
+  feadLabel: string;
+  feadBeltCount: number;
+  feadPulleyCount: number;
+  xAcBeltPlaneMm: number;
   oilFilterDiaMm: number;
   oilFilterBossZMm: number;
   oilFilterClearanceFromCrankMm: number;
@@ -221,6 +274,13 @@ export const PISTON_REAL_CAD_ASSETS: Record<string, RealEngineCadAssetMeta> = {
     license: 'CC-BY-4.0',
     partCountLabel: '380 nodes / 40 PBR textures (Animated)',
   },
+  v8_sohc_5000: {
+    glbUrl: '/models/engines/v8-animated.glb',
+    label: 'Extracted 90 deg SOHC V8 CAD (3-Gear Endless Drive)',
+    source: 'Objaverse CC-BY-4.0 (meeww)',
+    license: 'CC-BY-4.0',
+    partCountLabel: '380 nodes / 1 Crank + 2 SOHC Cam Gears (Animated)',
+  },
   v12_6500: {
     glbUrl: '/models/engines/v12-supercar.glb',
     label: '6.5L 60 deg Supercar V12 Engine CAD',
@@ -273,6 +333,7 @@ export const PISTON_ENGINE_PRESETS: Array<{
       redlineRpm: 13500,
       boostBar: 0,
       valvesPerCyl: 4,
+      valvetrainArchitecture: 'dohc',
       dryMassKg: 26,
     },
   },
@@ -296,6 +357,7 @@ export const PISTON_ENGINE_PRESETS: Array<{
       redlineRpm: 9000,
       boostBar: 0,
       valvesPerCyl: 4,
+      valvetrainArchitecture: 'dohc',
       dryMassKg: 52,
     },
   },
@@ -319,6 +381,7 @@ export const PISTON_ENGINE_PRESETS: Array<{
       redlineRpm: 8400,
       boostBar: 0,
       valvesPerCyl: 4,
+      valvetrainArchitecture: 'dohc',
       dryMassKg: 135,
     },
   },
@@ -342,6 +405,7 @@ export const PISTON_ENGINE_PRESETS: Array<{
       redlineRpm: 7200,
       boostBar: 0.78,
       valvesPerCyl: 4,
+      valvetrainArchitecture: 'dohc',
       dryMassKg: 230,
     },
   },
@@ -365,6 +429,7 @@ export const PISTON_ENGINE_PRESETS: Array<{
       redlineRpm: 7000,
       boostBar: 1.05,
       valvesPerCyl: 4,
+      valvetrainArchitecture: 'dohc',
       dryMassKg: 185,
     },
   },
@@ -388,6 +453,7 @@ export const PISTON_ENGINE_PRESETS: Array<{
       redlineRpm: 11000,
       boostBar: 0,
       valvesPerCyl: 4,
+      valvetrainArchitecture: 'dohc',
       dryMassKg: 64,
     },
   },
@@ -411,7 +477,32 @@ export const PISTON_ENGINE_PRESETS: Array<{
       redlineRpm: 7200,
       boostBar: 1.05,
       valvesPerCyl: 4,
+      valvetrainArchitecture: 'dohc',
       dryMassKg: 205,
+    },
+  },
+  {
+    id: 'v6_sohc_3500',
+    label: 'V6 60 deg 3.5L SOHC i-VTEC (Honda J35 Class)',
+    shortLabel: 'V6 3.5 SOHC',
+    reference: 'Honda J35Y 60 deg SOHC Single-Belt Benchmark',
+    publishedPowerHp: 290,
+    publishedTorqueNm: 355,
+    params: {
+      presetId: 'v6_sohc_3500',
+      layout: 'v_angle',
+      cylinderCount: 6,
+      bankAngleDeg: 60,
+      boreMm: 89.0,
+      strokeMm: 93.0,
+      conRodLengthMm: 158.5,
+      compressionRatio: 10.5,
+      cycleType: 'otto_4s',
+      redlineRpm: 6800,
+      boostBar: 0,
+      valvesPerCyl: 2,
+      valvetrainArchitecture: 'sohc',
+      dryMassKg: 162,
     },
   },
   {
@@ -434,7 +525,80 @@ export const PISTON_ENGINE_PRESETS: Array<{
       redlineRpm: 7500,
       boostBar: 0,
       valvesPerCyl: 4,
+      valvetrainArchitecture: 'dohc',
       dryMassKg: 202,
+    },
+  },
+  {
+    id: 'v8_sohc_5000',
+    label: 'V8 90 deg 5.0L SOHC (Mercedes M113 / Animated CAD)',
+    shortLabel: 'V8 SOHC',
+    reference: 'Mercedes-Benz M113 E50 90 deg SOHC 1-Chain Benchmark',
+    publishedPowerHp: 306,
+    publishedTorqueNm: 460,
+    params: {
+      presetId: 'v8_sohc_5000',
+      layout: 'v_angle',
+      cylinderCount: 8,
+      bankAngleDeg: 90,
+      boreMm: 97.0,
+      strokeMm: 84.0,
+      conRodLengthMm: 148.5,
+      compressionRatio: 10.0,
+      cycleType: 'otto_4s',
+      redlineRpm: 6300,
+      boostBar: 0,
+      valvesPerCyl: 2,
+      valvetrainArchitecture: 'sohc',
+      dryMassKg: 192,
+    },
+  },
+  {
+    id: 'v8_sohc_4600',
+    label: 'V8 90 deg 4.6L SOHC Modular (Mustang GT Class)',
+    shortLabel: 'V8 4.6 SOHC',
+    reference: 'Ford 4.6L Modular SOHC Stepped 2-Chain Benchmark',
+    publishedPowerHp: 315,
+    publishedTorqueNm: 440,
+    params: {
+      presetId: 'v8_sohc_4600',
+      layout: 'v_angle',
+      cylinderCount: 8,
+      bankAngleDeg: 90,
+      boreMm: 90.2,
+      strokeMm: 90.0,
+      conRodLengthMm: 150.7,
+      compressionRatio: 9.8,
+      cycleType: 'otto_4s',
+      redlineRpm: 6500,
+      boostBar: 0,
+      valvesPerCyl: 2,
+      valvetrainArchitecture: 'sohc',
+      dryMassKg: 195,
+    },
+  },
+  {
+    id: 'v8_ohv_6200',
+    label: 'V8 90 deg 6.2L OHV Pushrod (Corvette LS3/LT2)',
+    shortLabel: 'V8 6.2 OHV',
+    reference: 'GM Small-Block LS3/LT2 Cam-in-Block OHV Benchmark',
+    publishedPowerHp: 436,
+    publishedTorqueNm: 575,
+    params: {
+      presetId: 'v8_ohv_6200',
+      layout: 'v_angle',
+      cylinderCount: 8,
+      bankAngleDeg: 90,
+      boreMm: 103.25,
+      strokeMm: 92.0,
+      conRodLengthMm: 154.9,
+      compressionRatio: 10.7,
+      cycleType: 'otto_4s',
+      redlineRpm: 6600,
+      boostBar: 0,
+      valvesPerCyl: 2,
+      valvetrainArchitecture: 'ohv_pushrod',
+      dryMassKg: 189,
     },
   },
   {
@@ -457,6 +621,7 @@ export const PISTON_ENGINE_PRESETS: Array<{
       redlineRpm: 8200,
       boostBar: 0,
       valvesPerCyl: 4,
+      valvetrainArchitecture: 'dohc',
       dryMassKg: 235,
     },
   },
@@ -480,6 +645,7 @@ export const PISTON_ENGINE_PRESETS: Array<{
       redlineRpm: 9500,
       boostBar: 0,
       valvesPerCyl: 4,
+      valvetrainArchitecture: 'dohc',
       dryMassKg: 255,
     },
   },
@@ -503,6 +669,7 @@ export const PISTON_ENGINE_PRESETS: Array<{
       redlineRpm: 9000,
       boostBar: 0,
       valvesPerCyl: 4,
+      valvetrainArchitecture: 'dohc',
       dryMassKg: 198,
     },
   },
@@ -526,6 +693,7 @@ export const PISTON_ENGINE_PRESETS: Array<{
       redlineRpm: 2400,
       boostBar: 0,
       valvesPerCyl: 2,
+      valvetrainArchitecture: 'ohv_pushrod',
       dryMassKg: 229,
     },
   },
@@ -704,17 +872,137 @@ export function computePistonPartDimensions(params: PistonEngineParams): PistonP
   const crankR = stroke * 0.5;
   const deckHeightMm = crankR + rod + pistonCompressionHeightMm + 1.0;
 
-  // Real OEM & Engine-Atlas / K20A / 2JZ-GTE timing gear, pulley & belt dimensions (mm)
-  const camCenterSpacingMm = Math.round(bore * 1.46 * 10) / 10;
+  const vtArch = resolveValvetrainArchitecture(params);
+
+  // Real OEM Timing Drive Classification (DOHC vs SOHC vs OHV Pushrod, Front vs Rear Cassette)
+  let timingArchitecture: TimingDriveArchitectureId = 'inline_1chain';
+  let timingLabel = 'Single DOHC Silent Chain + Tens';
+  let timingMedium: 'belt' | 'chain' | 'gear_pushrod' = 'chain';
+  let timingLocation: 'front' | 'rear' = 'front';
+  let timingPlaneCount = 1;
+  let timingElementCount = 1;
+  if (params.layout === 'radial') {
+    timingArchitecture = 'radial_ohv';
+    timingLabel = 'OHV Nose Cam Ring + Pushrods';
+    timingMedium = 'gear_pushrod';
+    timingPlaneCount = 0;
+    timingElementCount = 0;
+  } else if (vtArch === 'ohv_pushrod') {
+    timingArchitecture = 'ohv_valley_1chain';
+    timingLabel = '1 Short Valley Chain (Cam-in-Block OHV)';
+    timingMedium = 'chain';
+    timingPlaneCount = 1;
+    timingElementCount = 1;
+  } else if (params.layout === 'single' || params.layout === 'inline') {
+    const camTag = vtArch === 'sohc' ? 'SOHC' : 'DOHC';
+    if (params.cylinderCount >= 6) {
+      timingArchitecture = 'inline_1belt';
+      timingLabel = `Single ${camTag} Cogged Belt + Tens`;
+      timingMedium = 'belt';
+    } else {
+      timingArchitecture = 'inline_1chain';
+      timingLabel = `Single ${camTag} Silent Chain + Tens`;
+      timingMedium = 'chain';
+    }
+    timingPlaneCount = 1;
+    timingElementCount = 1;
+  } else if (params.layout === 'v_angle' && params.cylinderCount <= 2) {
+    timingArchitecture = 'ducati_layshaft_2belt';
+    timingLabel = 'Layshaft Gear + 2 Toothed Belts';
+    timingMedium = 'belt';
+    timingPlaneCount = 3;
+    timingElementCount = 2;
+  } else if (vtArch === 'sohc') {
+    if (params.layout === 'v_angle' && params.cylinderCount <= 6 && (params.bankAngleDeg || 60) <= 100) {
+      timingArchitecture = 'sohc_v_single_belt';
+      timingLabel = '1 Serpentine Timing Belt (L+R SOHC)';
+      timingMedium = 'belt';
+      timingPlaneCount = 1;
+      timingElementCount = 1;
+    } else if (
+      params.layout === 'v_angle' &&
+      params.cylinderCount === 8 &&
+      (params.bankAngleDeg || 90) <= 100 &&
+      (params.presetId === 'v8_sohc_5000' || bore >= 94)
+    ) {
+      timingArchitecture = 'sohc_v_endless_chain';
+      timingLabel = '1 Endless Duplex Chain (M113 SOHC V8)';
+      timingMedium = 'chain';
+      timingPlaneCount = 1;
+      timingElementCount = 1;
+    } else {
+      timingArchitecture = 'sohc_v_dual_chain';
+      timingLabel = '2 Stepped Primary Chains (L/R SOHC)';
+      timingMedium = 'chain';
+      timingPlaneCount = 2;
+      timingElementCount = 2;
+    }
+  } else if (params.layout === 'v_angle' && params.cylinderCount <= 6) {
+    if (params.boostBar <= 0.05 && (params.bankAngleDeg || 60) <= 95) {
+      timingArchitecture = 'v_single_belt';
+      timingLabel = '1 Serpentine Timing Belt (L+R DOHC)';
+      timingMedium = 'belt';
+      timingPlaneCount = 1;
+      timingElementCount = 1;
+    } else {
+      timingArchitecture = 'ims_3chain';
+      timingLabel = '3-Chain DOHC Cassette (1 Pri + 2 Sec)';
+      timingMedium = 'chain';
+      timingPlaneCount = 3;
+      timingElementCount = 3;
+    }
+  } else if (params.layout === 'v_angle' && params.cylinderCount === 8) {
+    timingArchitecture = 'v_coyote_4chain';
+    timingLabel = '4-Chain Front (2 Pri VCT + 2 Sec Cam)';
+    timingMedium = 'chain';
+    timingPlaneCount = 2;
+    timingElementCount = 4;
+  } else if (params.layout === 'v_angle' && params.cylinderCount === 10) {
+    timingArchitecture = 'v_rear_4chain';
+    timingLabel = '4-Chain Rear Flywheel-Side (V10 FSI)';
+    timingMedium = 'chain';
+    timingLocation = 'rear';
+    timingPlaneCount = 2;
+    timingElementCount = 4;
+  } else {
+    timingArchitecture = 'ims_3chain';
+    timingLabel = '3-Chain IMS Cassette (1 Pri + 2 Sec)';
+    timingMedium = 'chain';
+    timingPlaneCount = 3;
+    timingElementCount = 3;
+  }
+
+  // Real OEM & Engine-Atlas / K20A / 2JZ-GTE / Ducati timing gear, pulley & belt/chain dimensions (mm)
+  const bankCountForCam =
+    params.layout === 'v_angle' || params.layout === 'boxer'
+      ? 2
+      : params.layout === 'radial'
+        ? 0
+        : 1;
+  const camSprocketsPerBank = vtArch === 'dohc' ? 2 : vtArch === 'sohc' ? 1 : 0;
+  const camshaftCountTotal =
+    params.layout === 'radial'
+      ? 0
+      : vtArch === 'ohv_pushrod'
+        ? 1
+        : bankCountForCam * camSprocketsPerBank;
+  const fullCamCenterSpacingMm = Math.round(bore * 1.46 * 10) / 10;
   const camSprocketDiaMm = Math.round(
-    Math.min(bore * 1.24, camCenterSpacingMm - Math.max(14, bore * 0.18))
+    Math.min(bore * 1.24, fullCamCenterSpacingMm - Math.max(14, bore * 0.18))
   );
-  const camGearGapMm = Math.round((camCenterSpacingMm - camSprocketDiaMm) * 10) / 10;
+  const camCenterSpacingMm = vtArch === 'dohc' ? fullCamCenterSpacingMm : 0;
+  const camGearGapMm =
+    vtArch === 'dohc' ? Math.round((fullCamCenterSpacingMm - camSprocketDiaMm) * 10) / 10 : 0;
   const crankSprocketDiaMm = Math.round(camSprocketDiaMm * 0.5);
-  const camSprocketWidthMm = Math.round(Math.max(15, bore * 0.24));
-  const crankSprocketWidthMm = Math.round(Math.max(14, bore * 0.21));
-  const timingBeltWidthMm = Math.round(Math.max(13, bore * 0.19));
-  const timingBeltThicknessMm = 5.2;
+  const timingBeltWidthMm =
+    timingArchitecture === 'ducati_layshaft_2belt'
+      ? Math.round(Math.max(18, Math.min(20, bore * 0.19)))
+      : timingMedium === 'belt'
+        ? Math.round(Math.max(20, bore * 0.25))
+        : Math.round(Math.max(12, bore * 0.145));
+  const timingBeltThicknessMm = timingMedium === 'belt' ? 5.2 : 4.4;
+  const camSprocketWidthMm = timingBeltWidthMm + 3;
+  const crankSprocketWidthMm = camSprocketWidthMm;
 
   // ISO 9981 multi-ribbed 6PK/7PK serpentine V-belt & FEAD pulleys (mm)
   const serpentineBeltWidthMm = Math.round(Math.max(17, Math.min(28, bore * 0.25)) * 10) / 10;
@@ -727,24 +1015,116 @@ export function computePistonPartDimensions(params: PistonEngineParams): PistonP
   const idlerPulleyDiaMm = Math.round(Math.max(48, crankPulleyDiaMm * 0.4));
   const tensionerPulleyDiaMm = Math.round(Math.max(50, crankPulleyDiaMm * 0.42));
 
+  let feadArchitecture: FeadArchitectureId = 'i4_transverse';
+  let feadLabel = 'Transverse I4 7PK (Crk/AC/Alt/Tens/PS/Idl)';
+  let feadBeltCount = 1;
+  let feadPulleyCount = 6;
+  if (params.layout === 'radial') {
+    feadArchitecture = 'radial_aero';
+    feadLabel = 'Aero Nose Reduction + Rear Dual Magnetos';
+    feadBeltCount = 0;
+    feadPulleyCount = 0;
+  } else if (params.layout === 'single' || (params.cylinderCount <= 2 && bore <= 105)) {
+    feadArchitecture = 'moto_internal';
+    feadLabel = 'Moto Internal Magneto + Gear Water Pump';
+    feadBeltCount = 0;
+    feadPulleyCount = 0;
+  } else if (params.layout === 'boxer') {
+    feadArchitecture = 'boxer_high_deck';
+    feadLabel = 'GT3 High-Deck 6PK (Crk/WP/AC/Idl/Alt/Tens)';
+    feadBeltCount = 1;
+    feadPulleyCount = 6;
+  } else if (params.layout === 'v_angle' && params.cylinderCount >= 10) {
+    feadArchitecture = 'supercar_dry_sump';
+    feadLabel = 'Supercar Dry-Sump 6PK (Crk/Alt/AC/Idl/WP/Scav)';
+    feadBeltCount = 1;
+    feadPulleyCount = 6;
+  } else if (params.presetId === 'v6_sohc_3500') {
+    feadArchitecture = 'i4_transverse';
+    feadLabel = 'Transverse V6 6PK (Crk/AC/Alt/Tens/PS/Idl)';
+    feadBeltCount = 1;
+    feadPulleyCount = 6;
+  } else if (params.presetId === 'v8_sohc_5000') {
+    feadArchitecture = 'i6_longitudinal';
+    feadLabel = 'Longitudinal V8 6PK (Crk/AC/Alt/WP/PS/Tens)';
+    feadBeltCount = 1;
+    feadPulleyCount = 6;
+  } else if (params.layout === 'v_angle') {
+    feadArchitecture = 'v8_dual_belt';
+    feadLabel = 'Dual-Belt V-FEAD (6PK Main + 4PK A/C Stretch)';
+    feadBeltCount = 2;
+    feadPulleyCount = 7;
+  } else if (params.layout === 'inline' && params.cylinderCount >= 6) {
+    feadArchitecture = 'i6_longitudinal';
+    feadLabel = 'Longitudinal I6 6PK (Crk/AC/Alt/WP/PS/Tens)';
+    feadBeltCount = 1;
+    feadPulleyCount = 6;
+  }
+
+  // Architecture-matched 1:1 driven pulley diameters (mm) shared identically by Blueprint & 3D
+  const acCompressorPulleyDiaMm =
+    feadArchitecture === 'supercar_dry_sump' || feadArchitecture === 'boxer_high_deck'
+      ? Math.round(Math.max(76, crankPulleyDiaMm * 0.66))
+      : feadArchitecture === 'v8_dual_belt'
+        ? Math.round(Math.max(82, crankPulleyDiaMm * 0.72))
+        : Math.round(Math.max(88, crankPulleyDiaMm * 0.78));
+  const powerSteeringPulleyDiaMm =
+    feadArchitecture === 'supercar_dry_sump'
+      ? Math.round(Math.max(68, crankPulleyDiaMm * 0.62))
+      : Math.round(Math.max(92, crankPulleyDiaMm * 0.82));
+  const acCrankPulleyDiaMm = Math.round(crankPulleyDiaMm * 0.84);
+
   const xMinCylMm = kin.cylinders.reduce((acc, c) => Math.min(acc, c.axialXMm), 0);
   const xMaxCylMm = kin.cylinders.reduce((acc, c) => Math.max(acc, c.axialXMm), 0);
   const blockEndPadMm = bore * 0.5 + linerWallThicknessMm + 16;
   const xBlockRearMm = xMinCylMm - blockEndPadMm;
   const xBlockFrontMm = xMaxCylMm + blockEndPadMm;
-  const xFlywheelMm = xBlockRearMm - 28;
-  const xTimingPlaneMm = xBlockFrontMm + 24;
-  const xAccessoryBeltPlaneMm =
-    xTimingPlaneMm +
-    Math.round(Math.max(44, camSprocketWidthMm * 0.5 + crankPulleyWidthMm * 0.5 + 18));
-  const beltClearanceFromPistonMm = xTimingPlaneMm - (xMaxCylMm + bore * 0.5);
+  const timingBankCount = timingPlaneCount;
+  const timingBankStepMm = timingPlaneCount >= 2 ? camSprocketWidthMm + 9 : 0;
+
+  let xTimingPrimaryPlaneMm = xBlockFrontMm + 22;
+  let xTimingRearPlaneMm =
+    timingPlaneCount === 3 ? xTimingPrimaryPlaneMm + timingBankStepMm : xTimingPrimaryPlaneMm;
+  let xTimingFrontPlaneMm =
+    timingPlaneCount >= 2 ? xTimingRearPlaneMm + timingBankStepMm : xTimingRearPlaneMm;
+  let xFlywheelMm = xBlockRearMm - 28;
+  let xAccessoryBeltPlaneMm =
+    xTimingFrontPlaneMm +
+    Math.round(
+      Math.max(
+        52,
+        camSprocketWidthMm * 0.5 + crankPulleyWidthMm * 0.5 + Math.max(22, bore * 0.26)
+      )
+    );
+  if (timingLocation === 'rear') {
+    xTimingFrontPlaneMm = xBlockRearMm - 22;
+    xTimingRearPlaneMm = xTimingFrontPlaneMm - timingBankStepMm;
+    xTimingPrimaryPlaneMm = xTimingRearPlaneMm;
+    xFlywheelMm = xTimingRearPlaneMm - Math.round(camSprocketWidthMm * 0.5 + 26);
+    xAccessoryBeltPlaneMm =
+      xBlockFrontMm +
+      Math.round(Math.max(48, crankPulleyWidthMm * 0.5 + Math.max(24, bore * 0.3)));
+  }
+  const xTimingPlaneMm = xTimingPrimaryPlaneMm;
+  const xAcBeltPlaneMm =
+    feadArchitecture === 'v8_dual_belt'
+      ? xAccessoryBeltPlaneMm + Math.round(serpentineBeltWidthMm + 8)
+      : xAccessoryBeltPlaneMm;
+  const beltClearanceFromPistonMm =
+    timingLocation === 'rear'
+      ? Math.min(
+          xMinCylMm - bore * 0.5 - xTimingFrontPlaneMm,
+          xAccessoryBeltPlaneMm - (xMaxCylMm + bore * 0.5)
+        )
+      : xTimingPlaneMm - (xMaxCylMm + bore * 0.5);
 
   const blockLengthMm = xBlockFrontMm - xBlockRearMm;
 
   let blockWidthMm = bore * 2.25;
   if (params.layout === 'v_angle') {
     const halfRad = ((Math.max(15, Math.min(135, params.bankAngleDeg || 90)) * 0.5) * Math.PI) / 180;
-    blockWidthMm = 2 * deckHeightMm * Math.sin(halfRad) + bore * 1.85;
+    const headSpreadBore = vtArch === 'ohv_pushrod' ? 1.18 : vtArch === 'sohc' ? 1.52 : 1.85;
+    blockWidthMm = 2 * deckHeightMm * Math.sin(halfRad) + bore * headSpreadBore;
   } else if (params.layout === 'boxer') {
     blockWidthMm = 2 * (deckHeightMm + 85);
   } else if (params.layout === 'radial') {
@@ -758,32 +1138,48 @@ export function computePistonPartDimensions(params: PistonEngineParams): PistonP
   const combustionChamberHeightMm = (clearanceVolumeCc * 1000) / Math.max(1, boreAreaMm2);
 
   const headHeightMm = Math.max(72, bore * 1.18);
-  const valveCoverHeightMm = Math.max(38, bore * 0.54);
-  const intakeValveDiaMm = bore * (params.valvesPerCyl >= 4 ? 0.405 : 0.46);
-  const exhaustValveDiaMm = bore * (params.valvesPerCyl >= 4 ? 0.345 : 0.39);
+  const valveCoverHeightMm =
+    params.layout === 'radial'
+      ? Math.max(38, bore * 0.54)
+      : vtArch === 'ohv_pushrod'
+        ? Math.max(26, bore * 0.34)
+        : vtArch === 'sohc'
+          ? Math.max(32, bore * 0.44)
+          : Math.max(38, bore * 0.54);
+  const isFourValve = vtArch === 'dohc' && params.valvesPerCyl >= 4;
+  const intakeValveDiaMm = bore * (isFourValve ? 0.405 : 0.46);
+  const exhaustValveDiaMm = bore * (isFourValve ? 0.345 : 0.39);
   const maxValveLiftMm = Math.min(intakeValveDiaMm * 0.31, Math.max(7.5, stroke * 0.135));
   const isRadial = params.layout === 'radial';
   const isHighRpmNa = params.boostBar <= 0.05 && params.redlineRpm >= 8500;
   const valvetrainType = isRadial
     ? 'OHV Pushrod Rocker (2V)'
-    : params.valvesPerCyl >= 4
-      ? 'DOHC 4V Roller Finger Follower'
-      : 'SOHC / 2V Rocker Arm';
+    : vtArch === 'ohv_pushrod'
+      ? 'OHV Cam-in-Block Pushrod Rocker (2V)'
+      : vtArch === 'sohc'
+        ? 'SOHC Single-Cam Roller Rocker'
+        : isFourValve
+          ? 'DOHC 4V Roller Finger Follower'
+          : 'DOHC 2V Rocker Arm';
   const rockerArmRatio = isRadial
     ? 1.5
-    : params.valvesPerCyl >= 4
-      ? isHighRpmNa
-        ? 1.58
-        : 1.52
-      : 1.55;
+    : vtArch === 'ohv_pushrod'
+      ? 1.6
+      : vtArch === 'sohc'
+        ? 1.55
+        : isHighRpmNa
+          ? 1.58
+          : 1.52;
   const valveIncludedAngleDeg = isRadial
     ? 46
-    : params.valvesPerCyl >= 4
-      ? isHighRpmNa
-        ? 44
-        : 40
-      : 36;
-  const valveLengthMm = Math.round(bore * (params.valvesPerCyl >= 4 ? 1.12 : 1.18) * 10) / 10;
+    : vtArch === 'ohv_pushrod'
+      ? 24
+      : vtArch === 'sohc'
+        ? 36
+        : isHighRpmNa
+          ? 44
+          : 40;
+  const valveLengthMm = Math.round(bore * (isFourValve ? 1.12 : 1.18) * 10) / 10;
   const camBaseCircleDiaMm = Math.round(Math.max(26, bore * 0.38) * 10) / 10;
   const camLobeLiftMm = Math.round((maxValveLiftMm / rockerArmRatio) * 100) / 100;
   const rollerFollowerDiaMm = Math.round(Math.max(14, bore * 0.21) * 10) / 10;
@@ -795,7 +1191,7 @@ export function computePistonPartDimensions(params: PistonEngineParams): PistonP
   );
   const crankPinDiaMm = Math.max(32, bore * (params.boostBar > 0.3 ? 0.6 : 0.56));
   const wristPinDiaMm = Math.max(16, bore * 0.24);
-  const crankshaftLengthMm = xAccessoryBeltPlaneMm - xFlywheelMm;
+  const crankshaftLengthMm = Math.max(xAccessoryBeltPlaneMm, xAcBeltPlaneMm) - xFlywheelMm;
   const flywheelDiaMm =
     n === 1 ? Math.max(145, bore * 2.35) : Math.max(180, Math.min(340, bore * 3.15));
   const conRodBeamWidthMm = Math.max(11, bore * 0.17);
@@ -814,7 +1210,8 @@ export function computePistonPartDimensions(params: PistonEngineParams): PistonP
   const starterMotorDiaMm = Math.round(Math.max(68, bore * 0.82));
   const throttleBoreDiaMm = Math.round(Math.max(40, bore * 0.68));
 
-  const overallLengthMm = xAccessoryBeltPlaneMm + 18 - (xFlywheelMm - 16);
+  const overallLengthMm =
+    Math.max(xAccessoryBeltPlaneMm, xAcBeltPlaneMm) + 18 - (xFlywheelMm - 16);
   const overallWidthMm =
     params.layout === 'boxer' || params.layout === 'radial'
       ? Math.max(blockWidthMm + 90, flywheelDiaMm + 40)
@@ -867,6 +1264,19 @@ export function computePistonPartDimensions(params: PistonEngineParams): PistonP
       xBlockFrontMm,
       xFlywheelMm,
       xTimingPlaneMm,
+      xTimingPrimaryPlaneMm,
+      timingBankCount,
+      timingBankStepMm,
+      xTimingRearPlaneMm,
+      xTimingFrontPlaneMm,
+      timingArchitecture,
+      timingLabel,
+      timingElementCount,
+      timingMedium,
+      timingLocation,
+      valvetrainArchitecture: vtArch,
+      camSprocketsPerBank,
+      camshaftCountTotal,
       xAccessoryBeltPlaneMm,
       beltClearanceFromPistonMm,
       overallLengthMm,
@@ -874,6 +1284,7 @@ export function computePistonPartDimensions(params: PistonEngineParams): PistonP
       overallHeightMm,
       crankPulleyDiaMm,
       crankPulleyWidthMm,
+      acCrankPulleyDiaMm,
       crankSprocketDiaMm,
       crankSprocketWidthMm,
       camSprocketDiaMm,
@@ -886,9 +1297,16 @@ export function computePistonPartDimensions(params: PistonEngineParams): PistonP
       serpentineBeltThicknessMm,
       waterPumpPulleyDiaMm,
       alternatorPulleyDiaMm,
+      acCompressorPulleyDiaMm,
+      powerSteeringPulleyDiaMm,
       idlerPulleyDiaMm,
       tensionerPulleyDiaMm,
       accessoryPulleyWidthMm,
+      feadArchitecture,
+      feadLabel,
+      feadBeltCount,
+      feadPulleyCount,
+      xAcBeltPlaneMm,
       oilFilterDiaMm,
       oilFilterBossZMm,
       oilFilterClearanceFromCrankMm,
@@ -992,14 +1410,16 @@ function evaluatePistonStateAtRpm(
 
   // Heywood Ch. 6.2 Helmholtz + VVT Volumetric Efficiency & high-Sp Mach choke
   const rpmRatio = liveRpm / Math.max(1000, params.redlineRpm);
+  const vtMode = resolveValvetrainArchitecture(params);
   const highCrPortBonus =
-    params.boostBar <= 0.05 && params.valvesPerCyl >= 4 && params.compressionRatio >= 11.2
+    params.boostBar <= 0.05 && vtMode === 'dohc' && params.compressionRatio >= 11.2
       ? Math.min(0.11, (params.compressionRatio - 10.8) * 0.04)
       : 0;
-  const baseVe = (params.valvesPerCyl >= 4 ? 1.04 : 0.89) + highCrPortBonus;
+  const baseVe =
+    (vtMode === 'dohc' ? 1.04 : vtMode === 'sohc' ? 0.96 : 0.91) + highCrPortBonus;
   const vePeak = params.boostBar > 0.1 ? 0.58 : 0.72;
   const veDrop = rpmRatio - vePeak;
-  const veCurvature = params.valvesPerCyl >= 4 ? 0.36 : 0.44;
+  const veCurvature = vtMode === 'dohc' ? 0.36 : 0.44;
   const redlineTaper =
     rpmRatio > 0.88 && meanPistonSpeedMs > 16
       ? 0.095 * Math.pow((rpmRatio - 0.88) / 0.12, 1.45)

@@ -7,8 +7,10 @@ import {
   evaluatePistonEngineHealth,
   PISTON_ENGINE_PRESETS,
   PISTON_REAL_CAD_ASSETS,
+  resolveValvetrainArchitecture,
   type PistonCycleType,
   type PistonLayout,
+  type ValvetrainArchitectureId,
 } from '@/modules/piston-engine/pistonEngine';
 import { animationRuntime } from '@/three/animationRuntime';
 import { PistonEngineViewport } from '@/three/viewport/PistonEngineViewport';
@@ -29,6 +31,7 @@ export function PistonEngineStudioView() {
     updatePistonEngineParam,
     applyPistonPreset,
     resetPistonEngineParams,
+    setViewport,
   } = useAppStore();
 
   const [mobileSheetExpanded, setMobileSheetExpanded] = useState(false);
@@ -241,7 +244,15 @@ export function PistonEngineStudioView() {
               }))}
               onChange={(val) => {
                 const found = PISTON_ENGINE_PRESETS.find((p) => p.id === val);
-                if (found) applyPistonPreset(found.params);
+                if (found) {
+                  const hasRealCad = Boolean(PISTON_REAL_CAD_ASSETS[found.id]);
+                  applyPistonPreset(found.params);
+                  setViewport({
+                    selectedPartId: null,
+                    pistonViewMode: hasRealCad ? 'real_cad' : 'cutaway_kinematics',
+                    engineCoverMode: hasRealCad ? 'full_cover' : 'no_cover',
+                  });
+                }
               }}
             />
           </div>
@@ -408,12 +419,16 @@ export function PistonEngineStudioView() {
             <span className="block text-[10px] text-[#8A8A8A] mb-1">Valvetrain Configuration</span>
             <CadDropdown
               ariaLabel="Valves Per Cylinder"
-              value={pistonEngineParams.valvesPerCyl}
+              value={resolveValvetrainArchitecture(pistonEngineParams)}
               options={[
-                { value: 4, label: '4-Valve DOHC (Pent-Roof)' },
-                { value: 2, label: '2-Valve (SOHC / Pushrod)' },
+                { value: 'dohc' as ValvetrainArchitectureId, label: '4-Valve DOHC (Dual Overhead Cam)' },
+                { value: 'sohc' as ValvetrainArchitectureId, label: '2-Valve SOHC (Single Overhead Cam)' },
+                { value: 'ohv_pushrod' as ValvetrainArchitectureId, label: '2-Valve OHV Pushrod (Cam-in-Block)' },
               ]}
-              onChange={(val) => updatePistonEngineParam('valvesPerCyl', val)}
+              onChange={(val) => {
+                updatePistonEngineParam('valvetrainArchitecture', val);
+                updatePistonEngineParam('valvesPerCyl', val === 'dohc' ? 4 : 2);
+              }}
             />
           </div>
         </div>
@@ -444,21 +459,42 @@ export function PistonEngineStudioView() {
             </span>
           </div>
           <div className="bg-[#141414] border border-[#292929] p-1.5 rounded-[2px]">
-            <span className="block text-[10px] text-[#8A8A8A] font-sans">Cam Gears (In/Ex 2:1)</span>
+            <span className="block text-[10px] text-[#8A8A8A] font-sans">Cam Gears (2:1)</span>
             <span className="text-[#28C78A]">
               {activeCycle.partDimensions.layout.camSprocketDiaMm} / {activeCycle.partDimensions.layout.crankSprocketDiaMm} mm (x{activeCycle.partDimensions.layout.camSprocketWidthMm}w)
             </span>
             <span className="block text-[10px] text-[#B8B8B8]">
-              Ctr {activeCycle.partDimensions.layout.camCenterSpacingMm.toFixed(1)} | Gap +{activeCycle.partDimensions.layout.camGearGapMm.toFixed(1)} mm
+              {activeCycle.partDimensions.layout.valvetrainArchitecture === 'dohc'
+                ? `Ctr ${activeCycle.partDimensions.layout.camCenterSpacingMm.toFixed(1)} | Gap +${activeCycle.partDimensions.layout.camGearGapMm.toFixed(1)} mm`
+                : activeCycle.partDimensions.layout.valvetrainArchitecture === 'sohc'
+                  ? `1x 40T Center/Head (${activeCycle.partDimensions.layout.camshaftCountTotal} Cams SOHC)`
+                  : activeCycle.partDimensions.layout.camshaftCountTotal === 1
+                    ? '1x 40T Valley Cam + Pushrods'
+                    : 'Nose Cam Ring + 14 Pushrods'}
             </span>
           </div>
           <div className="bg-[#141414] border border-[#292929] p-1.5 rounded-[2px]">
-            <span className="block text-[10px] text-[#8A8A8A] font-sans">Timing Chain &amp; V-Belt</span>
-            <span className="text-[#28C78A]">
-              Chn {activeCycle.partDimensions.layout.timingBeltWidthMm}x{activeCycle.partDimensions.layout.timingBeltThicknessMm.toFixed(1)} mm
+            <span className="block text-[10px] text-[#8A8A8A] font-sans">Timing &amp; FEAD Drive</span>
+            <span
+              className="text-[#28C78A]"
+              title={activeCycle.partDimensions.layout.timingLabel}
+            >
+              {activeCycle.partDimensions.layout.timingElementCount}-
+              {activeCycle.partDimensions.layout.timingMedium === 'belt'
+                ? 'Belt'
+                : activeCycle.partDimensions.layout.timingMedium === 'chain'
+                  ? 'Chn'
+                  : 'OHV'}{' '}
+              {activeCycle.partDimensions.layout.timingBeltWidthMm}x
+              {activeCycle.partDimensions.layout.timingBeltThicknessMm.toFixed(1)} |{' '}
+              {activeCycle.partDimensions.layout.feadBeltCount}B/
+              {activeCycle.partDimensions.layout.feadPulleyCount}P
             </span>
-            <span className="block text-[10px] text-[#B8B8B8]">
-              PK {activeCycle.partDimensions.layout.serpentineBeltWidthMm.toFixed(1)}x{activeCycle.partDimensions.layout.serpentineBeltThicknessMm.toFixed(1)} | Clr +{activeCycle.partDimensions.layout.beltClearanceFromPistonMm.toFixed(0)} mm
+            <span
+              className="block text-[10px] text-[#B8B8B8] truncate"
+              title={`${activeCycle.partDimensions.layout.timingLabel} | ${activeCycle.partDimensions.layout.feadLabel}`}
+            >
+              {activeCycle.partDimensions.layout.timingLabel}
             </span>
           </div>
           <div className="bg-[#141414] border border-[#292929] p-1.5 rounded-[2px]">
@@ -467,7 +503,14 @@ export function PistonEngineStudioView() {
               {activeCycle.partDimensions.headHeightMm.toFixed(1)} mm
             </span>
             <span className="block text-[10px] text-[#B8B8B8]">
-              Cover {activeCycle.partDimensions.valveCoverHeightMm.toFixed(1)} | X {activeCycle.partDimensions.layout.xTimingPlaneMm.toFixed(0)}/{activeCycle.partDimensions.layout.xAccessoryBeltPlaneMm.toFixed(0)}
+              Cover {activeCycle.partDimensions.valveCoverHeightMm.toFixed(1)} |{' '}
+              {activeCycle.partDimensions.layout.timingLocation === 'rear' ? 'RearX' : 'X'}{' '}
+              {activeCycle.partDimensions.layout.timingBankCount === 3
+                ? `${activeCycle.partDimensions.layout.xTimingPrimaryPlaneMm.toFixed(0)}/${activeCycle.partDimensions.layout.xTimingRearPlaneMm.toFixed(0)}/${activeCycle.partDimensions.layout.xTimingFrontPlaneMm.toFixed(0)}`
+                : activeCycle.partDimensions.layout.timingBankCount === 2
+                  ? `${activeCycle.partDimensions.layout.xTimingRearPlaneMm.toFixed(0)}+${activeCycle.partDimensions.layout.xTimingFrontPlaneMm.toFixed(0)}`
+                  : activeCycle.partDimensions.layout.xTimingPlaneMm.toFixed(0)}
+              /{activeCycle.partDimensions.layout.xAccessoryBeltPlaneMm.toFixed(0)}
             </span>
           </div>
           <div className="bg-[#141414] border border-[#292929] p-1.5 rounded-[2px]">

@@ -468,8 +468,8 @@ describe('Aircraft Engineering Modules', () => {
     expect(f119Supercruise.netThrustKn).toBeGreaterThan(25);
   });
 
-  it('models isolated Piston ICE (1-Cyl, I2, I4, 2JZ I6, V2-V12, Boxer, Radial) & Electric Motors accurately', () => {
-    expect(PISTON_ENGINE_PRESETS).toHaveLength(12);
+  it('models isolated Piston ICE (1-Cyl, I2, I4, 2JZ I6, V2-V12 DOHC/SOHC/OHV, Boxer, Radial) & Electric Motors accurately', () => {
+    expect(PISTON_ENGINE_PRESETS).toHaveLength(16);
     for (const preset of PISTON_ENGINE_PRESETS) {
       const kin = computePistonKinematics(preset.params);
       expect(kin.cylinders).toHaveLength(preset.params.cylinderCount);
@@ -547,7 +547,11 @@ describe('Aircraft Engineering Modules', () => {
       'example_ice_inline_6_3000',
       'example_ice_v2_1000',
       'example_ice_v6_3500',
+      'example_ice_v6_sohc_3500',
       'example_ice_v8_5000',
+      'example_ice_v8_sohc_5000',
+      'example_ice_v8_sohc_4600',
+      'example_ice_v8_ohv_6200',
       'example_ice_v10_5200',
       'example_ice_v12_6500',
       'example_ice_boxer_6_4000',
@@ -659,7 +663,7 @@ describe('Aircraft Engineering Modules', () => {
     expect(jzDims.crankMainJournalDiaMm).toBeCloseTo(60.2, 1);
     expect(jzDims.blockLengthMm).toBeGreaterThan(k20Dims.blockLengthMm);
 
-    // Every piston preset mathematically guarantees separated In/Ex cam gears, 2:1 timing ratio, real belt dims & collision-free clearance
+    // Every piston preset mathematically guarantees proper cam gear geometry, 2:1 timing ratio, real belt/chain dims & collision-free clearance
     for (const preset of PISTON_ENGINE_PRESETS) {
       const dims = computePistonPartDimensions(preset.params);
       expect(
@@ -669,14 +673,51 @@ describe('Aircraft Engineering Modules', () => {
       expect(dims.layout.xAccessoryBeltPlaneMm).toBeGreaterThan(
         dims.layout.xTimingPlaneMm + 40
       );
-      expect(dims.layout.camGearGapMm, `${preset.id} camGearGapMm`).toBeGreaterThanOrEqual(14);
+      if (dims.layout.valvetrainArchitecture === 'dohc') {
+        expect(dims.layout.camSprocketsPerBank, `${preset.id} dohc sprockets/bank`).toBe(2);
+        expect(dims.layout.camGearGapMm, `${preset.id} camGearGapMm`).toBeGreaterThanOrEqual(14);
+      } else if (dims.layout.valvetrainArchitecture === 'sohc') {
+        expect(dims.layout.camSprocketsPerBank, `${preset.id} sohc sprockets/bank`).toBe(1);
+        expect(dims.layout.camGearGapMm, `${preset.id} sohc gap`).toBe(0);
+      } else {
+        expect(dims.layout.camSprocketsPerBank, `${preset.id} ohv sprockets/bank`).toBe(0);
+      }
       const gearRatio = dims.layout.camSprocketDiaMm / dims.layout.crankSprocketDiaMm;
       expect(gearRatio, `${preset.id} cam/crank 2:1 ratio`).toBeGreaterThanOrEqual(1.92);
       expect(gearRatio, `${preset.id} cam/crank 2:1 ratio`).toBeLessThanOrEqual(2.08);
       expect(dims.layout.camSprocketWidthMm).toBeGreaterThanOrEqual(15);
       expect(dims.layout.camSprocketWidthMm).toBeLessThanOrEqual(34);
-      expect(dims.layout.timingBeltWidthMm).toBeGreaterThanOrEqual(13);
-      expect(dims.layout.timingBeltThicknessMm).toBeCloseTo(5.2, 1);
+      expect(dims.layout.crankSprocketWidthMm).toBe(dims.layout.camSprocketWidthMm);
+      expect(dims.layout.timingBeltWidthMm).toBeGreaterThanOrEqual(12);
+      if (dims.layout.timingBankCount >= 2) {
+        const rearFrontGapMm =
+          dims.layout.xTimingFrontPlaneMm -
+          dims.layout.xTimingRearPlaneMm -
+          dims.layout.camSprocketWidthMm;
+        expect(rearFrontGapMm, `${preset.id} rear->front timing gap`).toBeGreaterThanOrEqual(9);
+        if (dims.layout.timingBankCount === 3) {
+          const priRearGapMm =
+            dims.layout.xTimingRearPlaneMm -
+            dims.layout.xTimingPrimaryPlaneMm -
+            dims.layout.camSprocketWidthMm;
+          expect(priRearGapMm, `${preset.id} primary->rear timing gap`).toBeGreaterThanOrEqual(9);
+        }
+      } else if (preset.params.layout === 'radial') {
+        expect(dims.layout.timingBankCount).toBe(0);
+        expect(dims.layout.timingElementCount).toBe(0);
+      } else {
+        expect(dims.layout.timingBankCount).toBe(1);
+        expect(dims.layout.xTimingFrontPlaneMm).toBe(dims.layout.xTimingRearPlaneMm);
+      }
+      const feadTimingClearMm =
+        dims.layout.xAccessoryBeltPlaneMm -
+        dims.layout.crankPulleyWidthMm * 0.5 -
+        (dims.layout.xTimingFrontPlaneMm + dims.layout.camSprocketWidthMm * 0.5);
+      expect(feadTimingClearMm, `${preset.id} FEAD vs front timing gap`).toBeGreaterThanOrEqual(20);
+      expect(dims.layout.timingBeltThicknessMm).toBeCloseTo(
+        dims.layout.timingMedium === 'belt' ? 5.2 : 4.4,
+        1
+      );
       expect(dims.layout.serpentineBeltWidthMm).toBeGreaterThanOrEqual(17);
       expect(dims.layout.serpentineBeltWidthMm).toBeLessThanOrEqual(28);
       expect(dims.layout.serpentineBeltThicknessMm).toBeCloseTo(4.6, 1);
@@ -711,6 +752,96 @@ describe('Aircraft Engineering Modules', () => {
     expect(k20Dims.valveLengthMm).toBeLessThan(boxer.valveLengthMm);
     expect(boxer.valveLengthMm).toBeLessThan(radial.valveLengthMm);
     expect(single.layout.serpentineBeltWidthMm).toBeLessThan(radial.layout.serpentineBeltWidthMm);
+
+    // Distinct per-engine OEM FEAD accessory layouts & belt counts
+    expect(single.layout.feadArchitecture).toBe('moto_internal');
+    expect(single.layout.feadBeltCount).toBe(0);
+    expect(k20Dims.layout.feadArchitecture).toBe('i4_transverse');
+    expect(k20Dims.layout.feadBeltCount).toBe(1);
+    expect(k20Dims.layout.feadPulleyCount).toBe(6);
+    expect(jzDims.layout.feadArchitecture).toBe('i6_longitudinal');
+    expect(jzDims.layout.feadBeltCount).toBe(1);
+    expect(coyoteDims.layout.feadArchitecture).toBe('v8_dual_belt');
+    expect(coyoteDims.layout.feadBeltCount).toBe(2);
+    expect(coyoteDims.layout.feadPulleyCount).toBe(7);
+    expect(coyoteDims.layout.xAcBeltPlaneMm).toBeGreaterThan(
+      coyoteDims.layout.xAccessoryBeltPlaneMm + 15
+    );
+    const v12Dims = computePistonPartDimensions(
+      PISTON_ENGINE_PRESETS.find((p) => p.id === 'v12_6500')!.params
+    );
+    expect(v12Dims.layout.feadArchitecture).toBe('supercar_dry_sump');
+    expect(boxer.layout.feadArchitecture).toBe('boxer_high_deck');
+    expect(radial.layout.feadArchitecture).toBe('radial_aero');
+
+    // Distinct per-engine OEM timing drive architectures & DOHC / SOHC / OHV valvetrain modes
+    const v2Dims = computePistonPartDimensions(
+      PISTON_ENGINE_PRESETS.find((p) => p.id === 'v2_1000')!.params
+    );
+    const v6TtDims = computePistonPartDimensions(
+      PISTON_ENGINE_PRESETS.find((p) => p.id === 'v6_3500')!.params
+    );
+    const v6NaDohcDims = computePistonPartDimensions({
+      ...PISTON_ENGINE_PRESETS.find((p) => p.id === 'v6_3500')!.params,
+      boostBar: 0,
+    });
+    const v6SohcDims = computePistonPartDimensions(
+      PISTON_ENGINE_PRESETS.find((p) => p.id === 'v6_sohc_3500')!.params
+    );
+    const v8SohcM113Dims = computePistonPartDimensions(
+      PISTON_ENGINE_PRESETS.find((p) => p.id === 'v8_sohc_5000')!.params
+    );
+    const v8SohcModDims = computePistonPartDimensions(
+      PISTON_ENGINE_PRESETS.find((p) => p.id === 'v8_sohc_4600')!.params
+    );
+    const v8OhvDims = computePistonPartDimensions(
+      PISTON_ENGINE_PRESETS.find((p) => p.id === 'v8_ohv_6200')!.params
+    );
+    const v10Dims = computePistonPartDimensions(
+      PISTON_ENGINE_PRESETS.find((p) => p.id === 'v10_5200')!.params
+    );
+    expect(k20Dims.layout.timingArchitecture).toBe('inline_1chain');
+    expect(k20Dims.layout.timingElementCount).toBe(1);
+    expect(jzDims.layout.timingArchitecture).toBe('inline_1belt');
+    expect(jzDims.layout.timingElementCount).toBe(1);
+    expect(v6NaDohcDims.layout.timingArchitecture).toBe('v_single_belt');
+    expect(v6NaDohcDims.layout.timingElementCount).toBe(1);
+    expect(v6TtDims.layout.valvetrainArchitecture).toBe('dohc');
+    expect(v6TtDims.layout.timingArchitecture).toBe('ims_3chain');
+    expect(v6TtDims.layout.timingElementCount).toBe(3);
+    expect(v6TtDims.layout.camshaftCountTotal).toBe(4);
+    expect(v6SohcDims.layout.valvetrainArchitecture).toBe('sohc');
+    expect(v6SohcDims.layout.timingArchitecture).toBe('sohc_v_single_belt');
+    expect(v6SohcDims.layout.timingMedium).toBe('belt');
+    expect(v6SohcDims.layout.timingElementCount).toBe(1);
+    expect(v6SohcDims.layout.camshaftCountTotal).toBe(2);
+    expect(coyoteDims.layout.timingArchitecture).toBe('v_coyote_4chain');
+    expect(coyoteDims.layout.timingElementCount).toBe(4);
+    expect(v8SohcM113Dims.layout.valvetrainArchitecture).toBe('sohc');
+    expect(v8SohcM113Dims.layout.timingArchitecture).toBe('sohc_v_endless_chain');
+    expect(v8SohcM113Dims.layout.timingElementCount).toBe(1);
+    expect(v8SohcM113Dims.layout.camshaftCountTotal).toBe(2);
+    expect(v8SohcModDims.layout.valvetrainArchitecture).toBe('sohc');
+    expect(v8SohcModDims.layout.timingArchitecture).toBe('sohc_v_dual_chain');
+    expect(v8SohcModDims.layout.timingElementCount).toBe(2);
+    expect(v8SohcModDims.layout.timingBankCount).toBe(2);
+    expect(v8OhvDims.layout.valvetrainArchitecture).toBe('ohv_pushrod');
+    expect(v8OhvDims.layout.timingArchitecture).toBe('ohv_valley_1chain');
+    expect(v8OhvDims.layout.timingElementCount).toBe(1);
+    expect(v8OhvDims.layout.camshaftCountTotal).toBe(1);
+    expect(v8OhvDims.layout.overallWidthMm).toBeLessThan(coyoteDims.layout.overallWidthMm + 25);
+    expect(v10Dims.layout.timingArchitecture).toBe('v_rear_4chain');
+    expect(v10Dims.layout.timingLocation).toBe('rear');
+    expect(v10Dims.layout.xTimingFrontPlaneMm).toBeLessThan(v10Dims.layout.xBlockRearMm);
+    expect(v10Dims.layout.xFlywheelMm).toBeLessThan(v10Dims.layout.xTimingRearPlaneMm);
+    expect(v10Dims.layout.timingElementCount).toBe(4);
+    expect(v12Dims.layout.timingArchitecture).toBe('ims_3chain');
+    expect(v12Dims.layout.timingElementCount).toBe(3);
+    expect(v12Dims.layout.camshaftCountTotal).toBe(4);
+    expect(boxer.layout.timingArchitecture).toBe('ims_3chain');
+    expect(boxer.layout.timingElementCount).toBe(3);
+    expect(v2Dims.layout.timingArchitecture).toBe('ducati_layshaft_2belt');
+    expect(v2Dims.layout.timingElementCount).toBe(2);
 
     // Live Kinematics 3D model contains zero boxy cube/box primitives
     const pistonModelSrc = readFileSync(
