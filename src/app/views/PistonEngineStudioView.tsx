@@ -444,21 +444,30 @@ export function PistonEngineStudioView() {
             </span>
           </div>
           <div className="bg-[#141414] border border-[#292929] p-1.5 rounded-[2px]">
-            <span className="block text-[10px] text-[#8A8A8A] font-sans">Timing / V-Belt Plane (mm)</span>
+            <span className="block text-[10px] text-[#8A8A8A] font-sans">Cam Gears (In/Ex 2:1)</span>
             <span className="text-[#28C78A]">
-              Gap +{activeCycle.partDimensions.layout.beltClearanceFromPistonMm.toFixed(1)} mm
+              {activeCycle.partDimensions.layout.camSprocketDiaMm} / {activeCycle.partDimensions.layout.crankSprocketDiaMm} mm (x{activeCycle.partDimensions.layout.camSprocketWidthMm}w)
             </span>
             <span className="block text-[10px] text-[#B8B8B8]">
-              X {activeCycle.partDimensions.layout.xTimingPlaneMm.toFixed(0)} / {activeCycle.partDimensions.layout.xAccessoryBeltPlaneMm.toFixed(0)} mm
+              Ctr {activeCycle.partDimensions.layout.camCenterSpacingMm.toFixed(1)} | Gap +{activeCycle.partDimensions.layout.camGearGapMm.toFixed(1)} mm
+            </span>
+          </div>
+          <div className="bg-[#141414] border border-[#292929] p-1.5 rounded-[2px]">
+            <span className="block text-[10px] text-[#8A8A8A] font-sans">Timing Chain &amp; V-Belt</span>
+            <span className="text-[#28C78A]">
+              Chn {activeCycle.partDimensions.layout.timingBeltWidthMm}x{activeCycle.partDimensions.layout.timingBeltThicknessMm.toFixed(1)} mm
+            </span>
+            <span className="block text-[10px] text-[#B8B8B8]">
+              PK {activeCycle.partDimensions.layout.serpentineBeltWidthMm.toFixed(1)}x{activeCycle.partDimensions.layout.serpentineBeltThicknessMm.toFixed(1)} | Clr +{activeCycle.partDimensions.layout.beltClearanceFromPistonMm.toFixed(0)} mm
             </span>
           </div>
           <div className="bg-[#141414] border border-[#292929] p-1.5 rounded-[2px]">
             <span className="block text-[10px] text-[#8A8A8A] font-sans">Head / Valve Cover</span>
-            <span className="text-[#28C78A]">
+            <span className="text-[#F5F5F5]">
               {activeCycle.partDimensions.headHeightMm.toFixed(1)} mm
             </span>
             <span className="block text-[10px] text-[#B8B8B8]">
-              Cover {activeCycle.partDimensions.valveCoverHeightMm.toFixed(1)} mm
+              Cover {activeCycle.partDimensions.valveCoverHeightMm.toFixed(1)} | X {activeCycle.partDimensions.layout.xTimingPlaneMm.toFixed(0)}/{activeCycle.partDimensions.layout.xAccessoryBeltPlaneMm.toFixed(0)}
             </span>
           </div>
           <div className="bg-[#141414] border border-[#292929] p-1.5 rounded-[2px]">
@@ -467,7 +476,7 @@ export function PistonEngineStudioView() {
               {activeCycle.partDimensions.crankMainJournalDiaMm.toFixed(1)} / {activeCycle.partDimensions.crankPinDiaMm.toFixed(1)} mm
             </span>
             <span className="block text-[10px] text-[#B8B8B8]">
-              FW {activeCycle.partDimensions.flywheelDiaMm.toFixed(0)} | Pulley {activeCycle.partDimensions.layout.crankPulleyDiaMm} mm
+              FW {activeCycle.partDimensions.flywheelDiaMm.toFixed(0)} | Damper {activeCycle.partDimensions.layout.crankPulleyDiaMm}x{activeCycle.partDimensions.layout.crankPulleyWidthMm} mm
             </span>
           </div>
           <div className="bg-[#141414] border border-[#292929] p-1.5 rounded-[2px]">

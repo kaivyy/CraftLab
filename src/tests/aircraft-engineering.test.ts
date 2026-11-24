@@ -642,7 +642,7 @@ describe('Aircraft Engineering Modules', () => {
     expect(jzDims.crankMainJournalDiaMm).toBeCloseTo(60.2, 1);
     expect(jzDims.blockLengthMm).toBeGreaterThan(k20Dims.blockLengthMm);
 
-    // Every piston preset mathematically guarantees timing & serpentine V-belt clear the front piston
+    // Every piston preset mathematically guarantees separated In/Ex cam gears, 2:1 timing ratio, real belt dims & collision-free clearance
     for (const preset of PISTON_ENGINE_PRESETS) {
       const dims = computePistonPartDimensions(preset.params);
       expect(
@@ -650,8 +650,24 @@ describe('Aircraft Engineering Modules', () => {
         `${preset.id} belt clearance`
       ).toBeGreaterThanOrEqual(38);
       expect(dims.layout.xAccessoryBeltPlaneMm).toBeGreaterThan(
-        dims.layout.xTimingPlaneMm + 20
+        dims.layout.xTimingPlaneMm + 40
       );
+      expect(dims.layout.camGearGapMm, `${preset.id} camGearGapMm`).toBeGreaterThanOrEqual(14);
+      const gearRatio = dims.layout.camSprocketDiaMm / dims.layout.crankSprocketDiaMm;
+      expect(gearRatio, `${preset.id} cam/crank 2:1 ratio`).toBeGreaterThanOrEqual(1.92);
+      expect(gearRatio, `${preset.id} cam/crank 2:1 ratio`).toBeLessThanOrEqual(2.08);
+      expect(dims.layout.camSprocketWidthMm).toBeGreaterThanOrEqual(15);
+      expect(dims.layout.camSprocketWidthMm).toBeLessThanOrEqual(34);
+      expect(dims.layout.timingBeltWidthMm).toBeGreaterThanOrEqual(13);
+      expect(dims.layout.timingBeltThicknessMm).toBeCloseTo(5.2, 1);
+      expect(dims.layout.serpentineBeltWidthMm).toBeGreaterThanOrEqual(17);
+      expect(dims.layout.serpentineBeltWidthMm).toBeLessThanOrEqual(28);
+      expect(dims.layout.serpentineBeltThicknessMm).toBeCloseTo(4.6, 1);
+      expect(dims.layout.crankPulleyWidthMm).toBeGreaterThan(dims.layout.serpentineBeltWidthMm + 6);
+      expect(
+        dims.layout.oilFilterClearanceFromCrankMm,
+        `${preset.id} oilFilterClearanceFromCrankMm`
+      ).toBeGreaterThanOrEqual(15);
       expect(dims.layout.isoMainBearingClearanceUm).toBeGreaterThan(25);
     }
 

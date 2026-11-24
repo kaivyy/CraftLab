@@ -55,12 +55,25 @@ export interface PistonAxialLayoutMm {
   overallWidthMm: number;
   overallHeightMm: number;
   crankPulleyDiaMm: number;
+  crankPulleyWidthMm: number;
+  crankSprocketDiaMm: number;
+  crankSprocketWidthMm: number;
   camSprocketDiaMm: number;
+  camSprocketWidthMm: number;
+  camCenterSpacingMm: number;
+  camGearGapMm: number;
+  timingBeltWidthMm: number;
+  timingBeltThicknessMm: number;
+  serpentineBeltWidthMm: number;
+  serpentineBeltThicknessMm: number;
   waterPumpPulleyDiaMm: number;
   alternatorPulleyDiaMm: number;
   idlerPulleyDiaMm: number;
   tensionerPulleyDiaMm: number;
+  accessoryPulleyWidthMm: number;
   oilFilterDiaMm: number;
+  oilFilterBossZMm: number;
+  oilFilterClearanceFromCrankMm: number;
   starterMotorDiaMm: number;
   throttleBoreDiaMm: number;
   isoMainBearingClearanceUm: number;
@@ -684,14 +697,39 @@ export function computePistonPartDimensions(params: PistonEngineParams): PistonP
   const crankR = stroke * 0.5;
   const deckHeightMm = crankR + rod + pistonCompressionHeightMm + 1.0;
 
+  // Real OEM & Engine-Atlas / K20A / 2JZ-GTE timing gear, pulley & belt dimensions (mm)
+  const camCenterSpacingMm = Math.round(bore * 1.46 * 10) / 10;
+  const camSprocketDiaMm = Math.round(
+    Math.min(bore * 1.24, camCenterSpacingMm - Math.max(14, bore * 0.18))
+  );
+  const camGearGapMm = Math.round((camCenterSpacingMm - camSprocketDiaMm) * 10) / 10;
+  const crankSprocketDiaMm = Math.round(camSprocketDiaMm * 0.5);
+  const camSprocketWidthMm = Math.round(Math.max(15, bore * 0.24));
+  const crankSprocketWidthMm = Math.round(Math.max(14, bore * 0.21));
+  const timingBeltWidthMm = Math.round(Math.max(13, bore * 0.19));
+  const timingBeltThicknessMm = 5.2;
+
+  // ISO 9981 multi-ribbed 6PK/7PK serpentine V-belt & FEAD pulleys (mm)
+  const serpentineBeltWidthMm = Math.round(Math.max(17, Math.min(28, bore * 0.25)) * 10) / 10;
+  const serpentineBeltThicknessMm = 4.6;
+  const crankPulleyDiaMm = Math.round(Math.max(108, bore * 1.72));
+  const crankPulleyWidthMm = Math.round(serpentineBeltWidthMm + 11);
+  const accessoryPulleyWidthMm = Math.round(serpentineBeltWidthMm + 7);
+  const waterPumpPulleyDiaMm = Math.round(Math.max(72, crankPulleyDiaMm * 0.7));
+  const alternatorPulleyDiaMm = Math.round(Math.max(48, crankPulleyDiaMm * 0.41));
+  const idlerPulleyDiaMm = Math.round(Math.max(48, crankPulleyDiaMm * 0.4));
+  const tensionerPulleyDiaMm = Math.round(Math.max(50, crankPulleyDiaMm * 0.42));
+
   const xMinCylMm = kin.cylinders.reduce((acc, c) => Math.min(acc, c.axialXMm), 0);
   const xMaxCylMm = kin.cylinders.reduce((acc, c) => Math.max(acc, c.axialXMm), 0);
   const blockEndPadMm = bore * 0.5 + linerWallThicknessMm + 16;
   const xBlockRearMm = xMinCylMm - blockEndPadMm;
   const xBlockFrontMm = xMaxCylMm + blockEndPadMm;
   const xFlywheelMm = xBlockRearMm - 28;
-  const xTimingPlaneMm = xBlockFrontMm + 22;
-  const xAccessoryBeltPlaneMm = xTimingPlaneMm + 28;
+  const xTimingPlaneMm = xBlockFrontMm + 24;
+  const xAccessoryBeltPlaneMm =
+    xTimingPlaneMm +
+    Math.round(Math.max(44, camSprocketWidthMm * 0.5 + crankPulleyWidthMm * 0.5 + 18));
   const beltClearanceFromPistonMm = xTimingPlaneMm - (xMaxCylMm + bore * 0.5);
 
   const blockLengthMm = xBlockFrontMm - xBlockRearMm;
@@ -732,13 +770,15 @@ export function computePistonPartDimensions(params: PistonEngineParams): PistonP
   const intakeRunnerDiaMm = Math.max(28, bore * 0.5);
   const exhaustRunnerDiaMm = Math.max(26, bore * 0.44);
 
-  const crankPulleyDiaMm = Math.round(Math.max(92, bore * 1.38));
-  const camSprocketDiaMm = Math.round(Math.max(76, bore * 1.15));
-  const waterPumpPulleyDiaMm = Math.round(Math.max(64, crankPulleyDiaMm * 0.72));
-  const alternatorPulleyDiaMm = Math.round(Math.max(46, crankPulleyDiaMm * 0.44));
-  const idlerPulleyDiaMm = Math.round(Math.max(52, crankPulleyDiaMm * 0.52));
-  const tensionerPulleyDiaMm = Math.round(Math.max(56, crankPulleyDiaMm * 0.56));
   const oilFilterDiaMm = Math.round(Math.max(66, bore * 0.85));
+  const crankCounterweightSweepMm = crankR * 1.48;
+  const oilFilterBossZMm = Math.round(
+    Math.max(
+      bore * 0.5 * (params.layout === 'v_angle' || params.layout === 'boxer' ? 1.46 : 1.3),
+      crankCounterweightSweepMm + 16
+    )
+  );
+  const oilFilterClearanceFromCrankMm = Math.round((oilFilterBossZMm - crankCounterweightSweepMm) * 10) / 10;
   const starterMotorDiaMm = Math.round(Math.max(68, bore * 0.82));
   const throttleBoreDiaMm = Math.round(Math.max(40, bore * 0.68));
 
@@ -794,12 +834,25 @@ export function computePistonPartDimensions(params: PistonEngineParams): PistonP
       overallWidthMm,
       overallHeightMm,
       crankPulleyDiaMm,
+      crankPulleyWidthMm,
+      crankSprocketDiaMm,
+      crankSprocketWidthMm,
       camSprocketDiaMm,
+      camSprocketWidthMm,
+      camCenterSpacingMm,
+      camGearGapMm,
+      timingBeltWidthMm,
+      timingBeltThicknessMm,
+      serpentineBeltWidthMm,
+      serpentineBeltThicknessMm,
       waterPumpPulleyDiaMm,
       alternatorPulleyDiaMm,
       idlerPulleyDiaMm,
       tensionerPulleyDiaMm,
+      accessoryPulleyWidthMm,
       oilFilterDiaMm,
+      oilFilterBossZMm,
+      oilFilterClearanceFromCrankMm,
       starterMotorDiaMm,
       throttleBoreDiaMm,
       isoMainBearingClearanceUm,
