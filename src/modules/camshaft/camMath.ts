@@ -762,19 +762,39 @@ export function computeCamshaftAnalysis(params: CamshaftDesignParams): CamshaftA
   if (!Number.isFinite(minPitchCurv)) minPitchCurv = params.baseCircleDiameterMm * 0.5;
   if (!Number.isFinite(minSpringMargin)) minSpringMargin = params.springSeatForceN;
 
-  // Solve Valve Float RPM (where negative nose acceleration * m_eq >= springForce at peak lift)
+  // Solve point-by-point dynamic Valve Float RPM across the full nose deceleration region (Blair SAE R-186)
   const peakSpringForceN = params.springSeatForceN + params.springRateNPerMm * intakePeakValveLiftMm;
-  const maxNegARadRatio = Math.max(
-    1e-5,
-    ...intakeProfile.map((s) => (s.camLiftMm > 0.1 ? -(s.camAccelMmPerRad2 * ratio) / 1000 : 0))
-  );
   const massKg = Math.max(0.02, params.effectiveValvetrainMassG / 1000);
-  const omegaCamFloat = Math.sqrt(Math.max(100, peakSpringForceN / (massKg * maxNegARadRatio)));
-  const predictedValveFloatRpm = Math.min(25000, Math.round((omegaCamFloat * 60 * 2) / (2 * Math.PI)));
+  const dynamicRetentionFactor = 0.85; // spring surge wave & valvetrain compliance margin
+  let minOmegaCamFloat = Infinity;
+  for (const s of intakeProfile) {
+    if (s.camLiftMm > 0.1 && s.camAccelMmPerRad2 < -1e-4) {
+      const negARadRatio = -(s.camAccelMmPerRad2 * ratio) / 1000;
+      const localSpringForceN = params.springSeatForceN + params.springRateNPerMm * s.valveLiftMm;
+      const omegaCandidate = Math.sqrt(
+        Math.max(100, (dynamicRetentionFactor * localSpringForceN) / (massKg * negARadRatio))
+      );
+      if (omegaCandidate < minOmegaCamFloat) {
+        minOmegaCamFloat = omegaCandidate;
+      }
+    }
+  }
+  if (!Number.isFinite(minOmegaCamFloat)) {
+    minOmegaCamFloat = Math.sqrt(Math.max(100, peakSpringForceN / (massKg * 1e-4)));
+  }
+  const predictedValveFloatRpm = Math.min(25000, Math.round((minOmegaCamFloat * 60 * 2) / (2 * Math.PI)));
 
-  // Helical Steel Valve Spring First Longitudinal Surge Frequency (Shigley Eq. 10-37)
-  // f_n ~ 355000 * d / (N_a * D^2), typical racing dual spring scales with springRate
-  const springSurgeNaturalHz = Math.round(310 + params.springRateNPerMm * 3.8);
+  // Helical Steel Valve Spring First Longitudinal Surge Frequency (Shigley Eq. 10-37: f_n = 0.5 * sqrt(k / m_active))
+  const springActiveMassKg = Math.max(
+    0.0075,
+    Math.min(
+      0.095,
+      (0.0155 * params.intakeValveDiaMm * params.intakeValveDiaMm + 0.022 * params.springSeatForceN) / 1000
+    )
+  );
+  const springSurgeNaturalHz = Math.round(
+    0.5 * Math.sqrt((Math.max(10, params.springRateNPerMm) * 1000) / springActiveMassKg)
+  );
   const camFundHz = Math.max(5, (params.designRpm * 0.5) / 60);
   const springSurgeHarmonicOrder = Number((springSurgeNaturalHz / camFundHz).toFixed(1));
 

@@ -745,5 +745,12 @@ describe('CRAFTLAB Camshaft Designer & Valvetrain Engineering Module', () => {
       expect(closed.minInExGapMm, `target ${target.id} closed clearance`).toBeGreaterThanOrEqual(2.0);
       expect(overlap.minInExGapMm, `target ${target.id} overlap clearance`).toBeGreaterThanOrEqual(1.5);
     }
+
+    // ZX-25R dynamic float & Shigley Eq. 10-37 spring surge validation
+    const zx25rAnalysis = computeCamshaftAnalysis(zx25r);
+    expect(zx25rAnalysis.dynamics.predictedValveFloatRpm).toBeGreaterThanOrEqual(17500);
+    expect(zx25rAnalysis.dynamics.predictedValveFloatRpm).toBeLessThanOrEqual(19800);
+    expect(zx25rAnalysis.dynamics.springSurgeNaturalHz).toBeGreaterThanOrEqual(900);
+    expect(zx25rAnalysis.dynamics.springSurgeHarmonicOrder).toBeGreaterThanOrEqual(6.5);
   });
 });
