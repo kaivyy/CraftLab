@@ -3,7 +3,9 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
   computeCamshaftAnalysis,
+  computeOemRegrindReport,
   evaluateNormalizedMotion,
+  getFourStrokePhaseAtCrankDeg,
   solveSeatDurationFromCheckDuration,
   synthesizeLobeProfile,
 } from '@/modules/camshaft/camMath';
@@ -140,8 +142,9 @@ describe('CRAFTLAB Camshaft Designer & Valvetrain Engineering Module', () => {
     expect(rollerUnder.dynamics.undercutDetected).toBe(true);
   });
 
-  it('generates correct camshaft counts & lobe counts across all I2..V12 & Boxer SOHC/DOHC/OHV engines', () => {
+  it('generates correct camshaft counts & lobe counts across all 1-Cyl..V12 & Boxer SOHC/DOHC/OHV engines', () => {
     const configs: CamEngineConfigId[] = [
+      'single_1',
       'inline_2',
       'inline_4',
       'inline_6',
@@ -157,7 +160,7 @@ describe('CRAFTLAB Camshaft Designer & Valvetrain Engineering Module', () => {
 
     for (const cfg of configs) {
       const cyls = getCylinderCountForConfig(cfg);
-      const isDualBank = !cfg.startsWith('inline');
+      const isDualBank = !cfg.startsWith('inline') && cfg !== 'single_1';
 
       const ohv = buildCamshaftAssemblySpec({
         ...DEFAULT_CAMSHAFT_PARAMS,
@@ -187,8 +190,8 @@ describe('CRAFTLAB Camshaft Designer & Valvetrain Engineering Module', () => {
       expect(dohc.totalLobeCount, `${cfg} dohc lobes`).toBe(cyls * 2);
     }
 
-    // All 10 presets evaluate cleanly without crashing & Sync from Piston preset works
-    expect(CAMSHAFT_PRESETS).toHaveLength(10);
+    // All 15 presets (including 1-Cyl BeAT/Vario/Satria & Inline-2 Ninja 250/CBR250RR) evaluate cleanly
+    expect(CAMSHAFT_PRESETS).toHaveLength(15);
     for (const preset of CAMSHAFT_PRESETS) {
       const res = computeCamshaftAnalysis(preset.params);
       const asm = buildCamshaftAssemblySpec(preset.params);
@@ -201,6 +204,48 @@ describe('CRAFTLAB Camshaft Designer & Valvetrain Engineering Module', () => {
     expect(syncedV12.engineConfig).toBe('v12');
     expect(syncedV12.valvetrainArch).toBe('dohc');
     expect(syncedV12.cylinderCount).toBe(12);
+
+    const syncedSingle = applyPistonPresetToCamParams(DEFAULT_CAMSHAFT_PARAMS, 'single_250');
+    expect(syncedSingle.engineConfig).toBe('single_1');
+    expect(syncedSingle.cylinderCount).toBe(1);
+  });
+
+  it('models hollow shaft torsion, physics danger triggers, 4-stroke phases & OEM regrind blueprint', () => {
+    const solid = computeCamshaftAnalysis({ ...DEFAULT_CAMSHAFT_PARAMS, shaftCoreBoreMm: 0 });
+    const hollow = computeCamshaftAnalysis({ ...DEFAULT_CAMSHAFT_PARAMS, shaftCoreBoreMm: 18 });
+    expect(hollow.dynamics.shaftPolarMomentMm4).toBeLessThan(solid.dynamics.shaftPolarMomentMm4);
+    expect(hollow.dynamics.shaftTwistDeg).toBeGreaterThan(solid.dynamics.shaftTwistDeg);
+    expect(hollow.dynamics.shaftWallThicknessMm).toBeCloseTo((DEFAULT_CAMSHAFT_PARAMS.shaftDiameterMm - 18) * 0.5, 2);
+
+    // Over-rev + coil bind danger verification
+    const dangerRes = computeCamshaftAnalysis({
+      ...DEFAULT_CAMSHAFT_PARAMS,
+      designRpm: 14500,
+      springSeatForceN: 180,
+      springCoilBindClearanceMm: 0.6,
+    });
+    expect(dangerRes.dangers.severity).toBe('danger');
+    expect(dangerRes.dangers.hasValveFloat).toBe(true);
+    expect(dangerRes.dangers.hasCoilBind).toBe(true);
+
+    // 4-stroke cycle phases
+    expect(getFourStrokePhaseAtCrankDeg(90, solid).phaseName).toBe('POWER');
+    expect(getFourStrokePhaseAtCrankDeg(270, solid).phaseName).toBe('EXHAUST');
+    expect(getFourStrokePhaseAtCrankDeg(450, solid).phaseName).toBe('INTAKE');
+    expect(getFourStrokePhaseAtCrankDeg(630, solid).phaseName).toBe('COMPRESSION');
+    expect(getFourStrokePhaseAtCrankDeg(360, solid).isOverlap).toBe(true);
+
+    // OEM regrind comparison (papas base drop vs higher lift requiring weld-up)
+    const cbrPreset = CAMSHAFT_PRESETS.find((p) => p.id === 'honda_cbr250rr_mc51')!;
+    const baseCbr = computeCamshaftAnalysis(cbrPreset.params);
+    const higherLiftCbr = computeCamshaftAnalysis({
+      ...cbrPreset.params,
+      intakeCamLiftMm: cbrPreset.params.intakeCamLiftMm + 1.2,
+    });
+    const regrindNeedWeld = computeOemRegrindReport(higherLiftCbr, baseCbr);
+    expect(regrindNeedWeld.canRegrindWithoutWeld).toBe(false);
+    expect(regrindNeedWeld.maxWeldUpNeededMm).toBeGreaterThan(1.0);
+    expect(regrindNeedWeld.recommendedBaseCircleDropMm).toBeGreaterThan(2.0);
   });
 
   it('exports valid STL, OBJ, binary GLB, CSV, DXF and meets <50 ms solve benchmark with zero boxGeometry', async () => {

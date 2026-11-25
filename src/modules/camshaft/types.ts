@@ -16,6 +16,7 @@ export type CamFollowerType =
   | 'rocker_arm';
 
 export type CamEngineConfigId =
+  | 'single_1'
   | 'inline_2'
   | 'inline_4'
   | 'inline_6'
@@ -62,6 +63,7 @@ export interface CamshaftDesignParams {
 
   // Camshaft shaft & lobe geometry (mm / cam deg)
   shaftDiameterMm: number;
+  shaftCoreBoreMm: number;
   journalDiameterMm: number;
   journalWidthMm: number;
   baseCircleDiameterMm: number;
@@ -173,6 +175,59 @@ export interface CamTimingCard {
   exhaustPeakValveLiftMm: number;
 }
 
+export type CamDangerFlagId =
+  | 'undercut'
+  | 'valve_float'
+  | 'hertz_scuffing'
+  | 'pressure_angle'
+  | 'coil_bind'
+  | 'torsional_twist'
+  | 'ptv_overlap_risk'
+  | 'ehl_starvation'
+  | 'shaft_wall_thin';
+
+export interface CamDangerItem {
+  id: CamDangerFlagId;
+  severity: 'warning' | 'danger';
+  title: string;
+  measuredText: string;
+  limitText: string;
+  formulaRef: string;
+  remedy: string;
+}
+
+export interface CamDangerReport {
+  severity: 'safe' | 'warning' | 'danger';
+  dangerCount: number;
+  warningCount: number;
+  hasValveFloat: boolean;
+  hasUndercut: boolean;
+  hasHertzDanger: boolean;
+  hasCoilBind: boolean;
+  hasPressureAngleDanger: boolean;
+  flags: CamDangerItem[];
+}
+
+export interface CamRegrindSample {
+  camAngleDeg: number;
+  crankAngleDeg: number;
+  customRadiusMm: number;
+  oemRadiusMm: number;
+  deltaRadiusMm: number;
+  camLiftMm: number;
+  curvatureRadiusMm: number;
+  pressureAngleDeg: number;
+  status: 'grind' | 'weld_needed' | 'danger';
+}
+
+export interface CamRegrindReport {
+  canRegrindWithoutWeld: boolean;
+  maxGrindRemovalMm: number;
+  maxWeldUpNeededMm: number;
+  recommendedBaseCircleDropMm: number;
+  samples: CamRegrindSample[];
+}
+
 export interface CamDynamicsSummary {
   maxIntakeVelMmPerDeg: number;
   maxIntakeValveVelMs: number;
@@ -203,6 +258,11 @@ export interface CamDynamicsSummary {
   hasAccelerationDiscontinuity: boolean;
   maxDiffVelErrorPct: number;
   undercutDetected: boolean;
+  peakCamTorqueNm: number;
+  shaftPolarMomentMm4: number;
+  shaftTwistDeg: number;
+  shaftWallThicknessMm: number;
+  hollowWeightSavingsPct: number;
 }
 
 export interface CamshaftAnalysisResult {
@@ -211,6 +271,7 @@ export interface CamshaftAnalysisResult {
   exhaustProfile: CamProfileSample[];
   cycleSeries720: CamCyclePoint720[];
   dynamics: CamDynamicsSummary;
+  dangers: CamDangerReport;
 }
 
 export interface CamLobePlacement {

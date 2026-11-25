@@ -49,6 +49,7 @@ export function CamshaftStudioView() {
 
   const [unitSystem, setUnitSystem] = useState<CamUnitSystem>('metric');
   const [manualCrankDeg, setManualCrankDeg] = useState(360);
+  const [selectedShaftId, setSelectedShaftId] = useState<string>('all');
   const [mobileSheetExpanded, setMobileSheetExpanded] = useState(false);
   const [showEquations, setShowEquations] = useState(false);
   const [isDesktop, setIsDesktop] = useState(() =>
@@ -69,11 +70,16 @@ export function CamshaftStudioView() {
   );
 
   const analysis = useMemo(() => computeCamshaftAnalysis(camshaftParams), [camshaftParams]);
+  const baselineAnalysis = useMemo(() => computeCamshaftAnalysis(activePreset.params), [activePreset]);
   const assembly = useMemo(() => buildCamshaftAssemblySpec(camshaftParams), [camshaftParams]);
   const health = useMemo(
     () => evaluateCamshaftHealth(camshaftParams, analysis, assembly),
     [camshaftParams, analysis, assembly]
   );
+
+  useEffect(() => {
+    setSelectedShaftId('all');
+  }, [camshaftParams.presetId, camshaftParams.engineConfig, camshaftParams.valvetrainArch]);
 
   const isImp = unitSystem === 'imperial';
   const lenUnit = isImp ? 'in' : 'mm';
@@ -139,6 +145,39 @@ export function CamshaftStudioView() {
           theoretical analytical models. Validate PTV clay clearance, coil bind, and spintron durability
           before engine dyno or drag pass operation.
         </div>
+
+        {analysis.dangers.flags.length > 0 && (
+          <div
+            className={`pt-1.5 border-t space-y-1.5 ${
+              analysis.dangers.severity === 'danger' ? 'border-[#EF4444]/60' : 'border-[#F2B84B]/50'
+            }`}
+          >
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#EF4444]">
+              Physics Danger Telemetry ({analysis.dangers.dangerCount} Danger / {analysis.dangers.warningCount} Warn)
+            </div>
+            <ul className="space-y-1.5">
+              {analysis.dangers.flags.map((fl) => (
+                <li
+                  key={fl.id}
+                  className={`p-1.5 rounded-[2px] border text-[10px] space-y-0.5 ${
+                    fl.severity === 'danger'
+                      ? 'border-[#EF4444]/70 bg-[#450A0A]/50 text-[#FECACA]'
+                      : 'border-[#F2B84B]/60 bg-[#422006]/40 text-[#FDE68A]'
+                  }`}
+                >
+                  <div className="font-semibold flex items-center justify-between gap-1">
+                    <span>{fl.title}</span>
+                    <span className="font-mono-num">{fl.measuredText}</span>
+                  </div>
+                  <div className="text-[#CBD5E1]">
+                    Limit: {fl.limitText} | Ref: {fl.formulaRef}
+                  </div>
+                  <div className="text-[#93C5FD]">Fix: {fl.remedy}</div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         {(health.criticalCount > 0 || health.warningCount > 0) && (
           <ul className="space-y-1 pt-1 border-t border-[#292929]/70 text-[11px]">
@@ -259,6 +298,7 @@ export function CamshaftStudioView() {
                 ariaLabel="Camshaft Engine Architecture"
                 value={camshaftParams.engineConfig}
                 options={[
+                  { value: 'single_1' as CamEngineConfigId, label: '1-Cyl Motorcycle' },
                   { value: 'inline_2' as CamEngineConfigId, label: 'Inline-2' },
                   { value: 'inline_4' as CamEngineConfigId, label: 'Inline-4' },
                   { value: 'inline_6' as CamEngineConfigId, label: 'Inline-6' },
@@ -496,6 +536,23 @@ export function CamshaftStudioView() {
             onChange={(v) => updateCamshaftParam('shaftDiameterMm', fromDispLen(v))}
           />
           <NumberInputRow
+            id="cam-core-bore"
+            label="Hollow Gun-Drilled Bore"
+            value={toDispLen(camshaftParams.shaftCoreBoreMm ?? 0)}
+            defaultValue={toDispLen(activePreset.params.shaftCoreBoreMm ?? 0)}
+            health={health.fields.shaftCoreBoreMm}
+            unit={lenUnit}
+            min={0}
+            max={toDispLen(Math.max(0, camshaftParams.shaftDiameterMm - 3.5))}
+            step={isImp ? 0.02 : 0.5}
+            onChange={(v) => updateCamshaftParam('shaftCoreBoreMm', fromDispLen(v))}
+          />
+          <div className="bg-[#0D0D0D] border border-[#292929] px-2 py-1.5 rounded-[2px] text-[10px] font-mono-num text-[#CBD5E1] flex flex-wrap justify-between gap-1">
+            <span>Wall {dyn.shaftWallThicknessMm.toFixed(1)} mm</span>
+            <span>Twist {dyn.shaftTwistDeg.toFixed(3)} deg</span>
+            <span>Mass -{dyn.hollowWeightSavingsPct.toFixed(1)}%</span>
+          </div>
+          <NumberInputRow
             id="cam-trim-deg"
             label="Cam Gear Phasing Trim (degCam)"
             value={camshaftParams.lobeAngularTrimDegCam}
@@ -584,6 +641,17 @@ export function CamshaftStudioView() {
             max={Number((260 * massScale).toFixed(1))}
             step={isImp ? 0.1 : 2}
             onChange={(v) => updateCamshaftParam('effectiveValvetrainMassG', v / massScale)}
+          />
+          <NumberInputRow
+            id="cam-coil-bind"
+            label="Spring Coil Bind Clearance"
+            value={toDispLen(camshaftParams.springCoilBindClearanceMm)}
+            defaultValue={toDispLen(activePreset.params.springCoilBindClearanceMm)}
+            unit={lenUnit}
+            min={toDispLen(0.4)}
+            max={toDispLen(4.5)}
+            step={isImp ? 0.01 : 0.1}
+            onChange={(v) => updateCamshaftParam('springCoilBindClearanceMm', fromDispLen(v))}
           />
 
           <div className="grid grid-cols-2 gap-1.5">
@@ -717,7 +785,7 @@ export function CamshaftStudioView() {
             title="Theoretical Equations, Assumptions & Experimental Separation"
             message="Analytical motion laws (Cycloidal, SHM, Modified Sine SCCA, 3-4-5 & 4-5-6-7 Polynomials, Monotone Hermite Spline), conjugate cam surfaces (Norton Eq. 8.21-8.35), Hertzian line contact stress, Dowson-Higginson isothermal EHL film, Heywood trapped DCR, Taylor Inlet Mach Index Z, and Blair Specific Time-Area (STA) provide theoretical sizing. Experimental bench verification (spintron, dyno, piston-to-valve clay check) is mandatory prior to machining."
           />
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-2 font-mono-num text-[10px] text-[#D4D4D4]">
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-2 font-mono-num text-[10px] text-[#D4D4D4]">
             <div className="bg-[#111111] border border-[#292929] p-1.5 rounded-[2px]">
               Timing Conversions: 1 degCam = 2 degCA | ECL = 2*LSA - ICL | IVO = DurIn/2 - ICL | IVC = DurIn/2 + ICL - 180
             </div>
@@ -725,7 +793,10 @@ export function CamshaftStudioView() {
               Curvature &amp; Undercut: Flat rho_cam = R_b + s + a_th &gt; 0 | Roller rho_pitch = [(R_0+s)^2+v^2]^1.5 / [(R_0+s)^2+2v^2-(R_0+s)a] &gt; R_r
             </div>
             <div className="bg-[#111111] border border-[#292929] p-1.5 rounded-[2px]">
-              Dynamics &amp; Contact: sigma_H = sqrt((F*E&apos;)/(pi*L*R_eq)) | Float omega_cam = sqrt(F_spring / (m_eq * |a_neg|)) | Damping check &gt;= 9th harmonic
+              Dynamics &amp; Torsion: sigma_H = sqrt((F*E&apos;)/(pi*L*R_eq)) | Float omega = sqrt(F_s/(m_eq*|a_neg|)) | theta_twist = T*L/(G*pi/32*(D^4-d^4))
+            </div>
+            <div className="bg-[#111111] border border-[#292929] p-1.5 rounded-[2px]">
+              OEM Motorcycle Manuals: Honda K1A BeAT (47x63.1, 32.5/32.1 lobe), K2S Vario 160 (60x55.5, 12.0:1), MC51 CBR250RR (62x41.4, Finger Follower), Suzuki FU150SC (62x48.8, 34.5 lobe), Kawasaki EX250P (62x41.2).
             </div>
           </div>
         </div>
@@ -734,13 +805,15 @@ export function CamshaftStudioView() {
       {/* Main Split Workspace */}
       <div className="flex-1 flex flex-col lg:flex-row min-h-0">
         <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-y-auto">
-          <div className="h-[360px] lg:h-[430px] shrink-0">
+          <div className="w-full shrink-0">
             <CamshaftViewport
               params={camshaftParams}
               analysis={analysis}
               assembly={assembly}
               unitSystem={unitSystem}
               manualCrankDeg={manualCrankDeg}
+              selectedShaftId={selectedShaftId}
+              onSelectShaftId={setSelectedShaftId}
               onChangeManualCrankDeg={setManualCrankDeg}
             />
           </div>
@@ -799,8 +872,12 @@ export function CamshaftStudioView() {
           <CamshaftChartsPanel
             params={camshaftParams}
             analysis={analysis}
+            baselineAnalysis={baselineAnalysis}
+            assembly={assembly}
             unitSystem={unitSystem}
             activeCrankDeg={manualCrankDeg}
+            selectedShaftId={selectedShaftId}
+            onSelectShaftId={setSelectedShaftId}
             onChangeMotionLaw={(law) => updateCamshaftParam('motionLaw', law)}
             onChangeSplinePoints={(pts) => updateCamshaftParam('customSplinePoints', pts)}
           />

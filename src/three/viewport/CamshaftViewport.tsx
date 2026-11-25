@@ -11,12 +11,15 @@ import {
 } from '@react-three/drei';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import {
+  AlertTriangle,
+  Crosshair,
   Download,
   Maximize2,
   Minimize,
   Pause,
   Play,
   Ruler,
+  ShieldAlert,
 } from 'lucide-react';
 import {
   useAppStore,
@@ -24,6 +27,7 @@ import {
   type VisualizationMode,
 } from '@/stores/useAppStore';
 import { downloadCamshaftExport } from '@/modules/camshaft/camExport';
+import { getFourStrokePhaseAtCrankDeg } from '@/modules/camshaft/camMath';
 import type {
   CamshaftAnalysisResult,
   CamshaftAssemblySpec,
@@ -136,6 +140,8 @@ export function CamshaftViewport({
   assembly,
   unitSystem,
   manualCrankDeg,
+  selectedShaftId,
+  onSelectShaftId,
   onChangeManualCrankDeg,
 }: {
   params: CamshaftDesignParams;
@@ -143,16 +149,24 @@ export function CamshaftViewport({
   assembly: CamshaftAssemblySpec;
   unitSystem: CamUnitSystem;
   manualCrankDeg: number;
+  selectedShaftId: string;
+  onSelectShaftId: (shaftId: string) => void;
   onChangeManualCrankDeg: (degCA: number) => void;
 }) {
   const { viewport, setViewport, triggerCameraPreset, setAssemblyProgress, toggleEngine } =
     useAppStore();
   const [cssFullscreen, setCssFullscreen] = useState(false);
   const [showDimensions, setShowDimensions] = useState(true);
+  const [lobeFocusMode, setLobeFocusMode] = useState(false);
   const [speedMultiplier, setSpeedMultiplier] = useState(0.5);
   const [exportStatus, setExportStatus] = useState<string | null>(null);
 
   const explodePct = Math.round(viewport.assemblyProgress * 100);
+  const strokePhase = getFourStrokePhaseAtCrankDeg(manualCrankDeg, analysis);
+  const isImp = unitSystem === 'imperial';
+  const lenScale = isImp ? 1 / 25.4 : 1;
+  const lenUnit = unitSystem === 'imperial' ? 'in' : 'mm';
+  const peakInDegCA = Math.round(360 + analysis.timingCard.iclDegCA) % 720;
 
   const handleExport = async (fmt: 'stl' | 'obj' | 'glb' | 'csv' | 'dxf') => {
     setExportStatus(`Exporting ${fmt.toUpperCase()}...`);
@@ -167,14 +181,14 @@ export function CamshaftViewport({
 
   return (
     <div
-      className={`${
+      className={
         cssFullscreen
-          ? 'fixed inset-0 z-50 h-dvh w-screen'
-          : 'relative w-full h-full min-h-[340px]'
-      } bg-[#F4F6F9] flex flex-col overflow-hidden`}
+          ? 'fixed inset-0 z-50 h-dvh w-screen overflow-hidden bg-[#0D0D0D] flex flex-col'
+          : 'relative w-full bg-[#0D0D0D] flex flex-col'
+      }
     >
       {/* Top Camera, Section, Dimensions & CAD Export Bar */}
-      <div className="shrink-0 bg-[#0D0D0D] border-b border-[#292929] px-2 py-1.5 flex flex-wrap items-center justify-between gap-1.5 z-20">
+      <div className="shrink-0 bg-[#0D0D0D] border-b border-[#292929] px-2 py-1.5 flex flex-wrap items-center justify-between gap-1.5 z-30">
         <div className="flex flex-wrap items-center gap-1">
           {CAMERA_VIEWS.map((v) => (
             <button
@@ -211,6 +225,35 @@ export function CamshaftViewport({
             <Ruler className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Dims</span>
           </button>
+          <button
+            type="button"
+            onClick={() => setLobeFocusMode(!lobeFocusMode)}
+            aria-pressed={lobeFocusMode}
+            title="Zoom closely onto Cylinder #1 cam lobe curvature & follower contact"
+            className={`min-h-[28px] inline-flex items-center gap-1 px-2 text-[11px] rounded-[2px] border ${
+              lobeFocusMode
+                ? 'border-[#00D9FF]/70 bg-[#00D9FF]/15 text-[#00D9FF]'
+                : 'border-[#292929] bg-[#111111] text-[#D4D4D4] hover:border-[#00D9FF]/50'
+            }`}
+          >
+            <Crosshair className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Lobe Focus</span>
+          </button>
+          <CadDropdown
+            ariaLabel="Per-Shaft Isolation Selector"
+            prefix="Shaft"
+            value={selectedShaftId}
+            options={[
+              { value: 'all', label: `All Shafts (${assembly.totalCamshaftCount})`, shortLabel: `All (${assembly.totalCamshaftCount})` },
+              ...assembly.shafts.map((sh) => ({
+                value: sh.id,
+                label: `${sh.label} (${sh.lobes.length} lobes)`,
+                shortLabel: sh.label,
+              })),
+            ]}
+            onChange={(val) => onSelectShaftId(val)}
+            className="w-[155px]"
+          />
         </div>
 
         <div className="flex flex-wrap items-center gap-1">
@@ -241,7 +284,13 @@ export function CamshaftViewport({
       </div>
 
       {/* Three.js Canvas */}
-      <div className="relative flex-1 min-h-[260px]">
+      <div
+        className={
+          cssFullscreen
+            ? 'relative flex-1 min-h-0 bg-[#F4F6F9] overflow-hidden'
+            : 'relative w-full h-[250px] sm:h-[310px] lg:h-[340px] bg-[#F4F6F9] overflow-hidden'
+        }
+      >
         <CamWebGLErrorBoundary>
           <Canvas shadows dpr={[1, 2]} gl={{ antialias: true, localClippingEnabled: true }}>
             <color attach="background" args={['#F4F6F9']} />
@@ -282,6 +331,8 @@ export function CamshaftViewport({
               manualCrankDeg={manualCrankDeg}
               showDimensions={showDimensions}
               unitSystem={unitSystem}
+              selectedShaftId={selectedShaftId}
+              lobeFocusMode={lobeFocusMode}
               onLiveCrankDegChange={onChangeManualCrankDeg}
             />
             <CameraRig
@@ -296,37 +347,121 @@ export function CamshaftViewport({
           <strong className="text-[#00D9FF]">CAM CAD:</strong> {assembly.totalCamshaftCount}x Shaft | {assembly.totalLobeCount} Conjugate Lobes | {params.motionLaw.toUpperCase()} + {params.followerType.toUpperCase()}
         </div>
 
+        {/* Physics-Driven Active Danger HUD Strip */}
+        {analysis.dangers.severity !== 'safe' && (
+          <div
+            role="status"
+            aria-label="Active Camshaft Engineering Danger Alerts"
+            className={`pointer-events-none absolute top-10 sm:top-2 right-2 max-w-[260px] rounded-[2px] border px-2 py-1.5 z-10 text-[10px] font-mono-num space-y-1 ${
+              analysis.dangers.severity === 'danger'
+                ? 'border-[#EF4444] bg-[#450A0A]/92 text-[#FEE2E2] animate-pulse'
+                : 'border-[#F2B84B] bg-[#3B2606]/92 text-[#FEF3C7]'
+            }`}
+          >
+            <div className="flex items-center gap-1.5 font-semibold uppercase tracking-wider">
+              {analysis.dangers.severity === 'danger' ? (
+                <ShieldAlert className="w-3.5 h-3.5 text-[#EF4444] shrink-0" aria-hidden="true" />
+              ) : (
+                <AlertTriangle className="w-3.5 h-3.5 text-[#F2B84B] shrink-0" aria-hidden="true" />
+              )}
+              <span>
+                {analysis.dangers.severity === 'danger'
+                  ? `DANGER (${analysis.dangers.dangerCount} CRITICAL)`
+                  : `WARNING (${analysis.dangers.warningCount} ADVISORY)`}
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-1">
+              {analysis.dangers.flags.slice(0, 3).map((fl) => (
+                <span
+                  key={fl.id}
+                  className={`px-1 py-0.5 rounded-[2px] border text-[9px] ${
+                    fl.severity === 'danger'
+                      ? 'border-[#EF4444]/80 bg-[#7F1D1D]/80 text-[#FECACA]'
+                      : 'border-[#F2B84B]/70 bg-[#78350F]/60 text-[#FDE68A]'
+                  }`}
+                >
+                  {fl.id.replace(/_/g, ' ').toUpperCase()}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Live 4-Stroke Positional & Valve Lift Telemetry HUD */}
+        <div className="pointer-events-none absolute bottom-1.5 left-1.5 right-1.5 sm:right-auto bg-[#0B0D10]/92 border border-[#292929] px-2 py-1 rounded-[2px] text-[9px] sm:text-[10px] font-mono-num text-[#E5E7EB] z-10 space-y-0.5">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <span className="text-[#FF9B45] font-semibold">
+              {strokePhase.crankDegNormalized.toFixed(0)} degCA
+            </span>
+            <span className="text-[#6B7280]">/</span>
+            <span className="text-[#00D9FF] font-semibold">
+              {strokePhase.camDegNormalized.toFixed(0)} degCam
+            </span>
+            <span className="px-1.5 py-0.2 rounded-[2px] bg-[#164E63] text-[#67E8F9] border border-[#06B6D4]/50 text-[9px] font-semibold">
+              {strokePhase.phaseName}
+            </span>
+            {strokePhase.isOverlap && (
+              <span className="px-1 py-0.2 rounded-[2px] bg-[#422006] text-[#FCD34D] border border-[#F59E0B]/50 text-[9px]">
+                OVERLAP
+              </span>
+            )}
+            {strokePhase.isValveFloatingNow && (
+              <span className="px-1 py-0.2 rounded-[2px] bg-[#7F1D1D] text-[#FECACA] border border-[#EF4444] text-[9px] font-bold">
+                FLOAT!
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-2 text-[9px] text-[#9CA3AF]">
+            <span>
+              IN Lift:{' '}
+              <strong className="text-[#38BDF8]">
+                {(strokePhase.intakeValveLiftMm * lenScale).toFixed(isImp ? 3 : 2)} {lenUnit}
+              </strong>
+            </span>
+            <span>
+              EX Lift:{' '}
+              <strong className="text-[#FB923C]">
+                {(strokePhase.exhaustValveLiftMm * lenScale).toFixed(isImp ? 3 : 2)} {lenUnit}
+              </strong>
+            </span>
+            <span>
+              Load: <strong className="text-[#28C78A]">{strokePhase.activeContactForceN} N</strong>
+            </span>
+          </div>
+        </div>
+
         {exportStatus && (
-          <div className="absolute top-2 right-2 bg-[#111111]/95 border border-[#28C78A]/70 px-2.5 py-1 rounded-[2px] text-[11px] font-mono-num text-[#28C78A] z-10">
+          <div className="absolute bottom-2 right-2 bg-[#111111]/95 border border-[#28C78A]/70 px-2.5 py-1 rounded-[2px] text-[11px] font-mono-num text-[#28C78A] z-10">
             {exportStatus}
           </div>
         )}
       </div>
 
       {/* Bottom Synchronization, Crank Angle Scrubber, Speed & Explode Control Dock */}
-      <div className="shrink-0 bg-[#111111] border-t border-[#292929] px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs z-20">
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="shrink-0 bg-[#111111] border-t border-[#292929] px-2.5 py-2 space-y-2 md:space-y-0 md:flex md:flex-wrap md:items-center md:justify-between md:gap-1.5 text-xs z-20">
+        <div className="grid grid-cols-2 md:flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             onClick={toggleEngine}
             aria-pressed={viewport.engineRunning}
-            className={`min-h-[30px] inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[2px] border font-medium ${
+            className={`min-h-[36px] md:min-h-[28px] inline-flex items-center justify-center gap-1.5 px-3 py-1 rounded-[2px] border font-semibold w-full md:w-auto ${
               viewport.engineRunning
-                ? 'bg-[#FF9B45] text-[#080808] border-[#FF9B45] font-semibold'
-                : 'bg-[#171717] text-[#F5F5F5] border-[#292929] hover:border-[#00D9FF]'
+                ? 'bg-[#FF9B45] text-[#080808] border-[#FF9B45]'
+                : 'bg-[#28C78A] text-[#05120C] border-[#28C78A] hover:bg-[#34D399]'
             }`}
           >
             {viewport.engineRunning ? (
               <Pause className="w-3.5 h-3.5" aria-hidden="true" />
             ) : (
-              <Play className="w-3.5 h-3.5 text-[#00D9FF]" aria-hidden="true" />
+              <Play className="w-3.5 h-3.5" aria-hidden="true" />
             )}
-            <span>{viewport.engineRunning ? 'Pause Cam' : 'Animate 2:1'}</span>
+            <span>{viewport.engineRunning ? 'Stop Cam' : 'Start 2:1'}</span>
           </button>
 
           <CadDropdown
             ariaLabel="Animation Speed Multiplier"
             prefix="Speed"
+            menuAlign="right"
             value={speedMultiplier}
             options={[
               { value: 0.1, label: '0.1x Inspection' },
@@ -336,31 +471,49 @@ export function CamshaftViewport({
               { value: 2.0, label: '2.0x High' },
             ]}
             onChange={(val) => setSpeedMultiplier(val)}
-            className="w-[125px]"
+            className="relative z-30 w-full md:w-[136px]"
           />
-
-          <div className="flex items-center gap-1.5 bg-[#0D0D0D] border border-[#292929] rounded-[2px] px-2 py-1">
-            <label htmlFor="cam-crank-deg" className="text-[11px] text-[#8A8A8A]">
-              Phase
-            </label>
-            <input
-              id="cam-crank-deg"
-              type="range"
-              min={0}
-              max={720}
-              step={2}
-              value={manualCrankDeg}
-              onChange={(e) => onChangeManualCrankDeg(Number(e.target.value))}
-              className="w-24 h-1.5 bg-[#292929] accent-[#FF9B45]"
-            />
-            <span className="font-mono-num text-[11px] text-[#FF9B45] w-28 text-right">
-              {manualCrankDeg}CA / {(manualCrankDeg * 0.5).toFixed(0)}Cam
-            </span>
-          </div>
         </div>
 
-        <div className="flex items-center gap-2 bg-[#0D0D0D] border border-[#292929] rounded-[2px] px-2 py-1">
-          <label htmlFor="cam-explode-slider" className="text-[11px] text-[#8A8A8A]">
+        <div className="flex items-center gap-2 bg-[#0D0D0D] border border-[#292929] rounded-[2px] px-2.5 py-1.5 w-full md:w-auto md:flex-1 md:min-w-[235px]">
+          <label htmlFor="cam-crank-deg" className="text-[11px] text-[#8A8A8A] shrink-0">
+            Phase
+          </label>
+          <input
+            id="cam-crank-deg"
+            type="range"
+            min={0}
+            max={720}
+            step={2}
+            value={manualCrankDeg}
+            onChange={(e) => onChangeManualCrankDeg(Number(e.target.value))}
+            className="flex-1 min-w-[64px] h-1.5 bg-[#292929] accent-[#FF9B45]"
+          />
+          <span className="font-mono-num text-[11px] text-[#FF9B45] shrink-0 whitespace-nowrap text-right">
+            {manualCrankDeg}CA / {(manualCrankDeg * 0.5).toFixed(0)}Cam
+          </span>
+        </div>
+
+        <div className="grid grid-cols-4 md:flex items-center gap-1 w-full md:w-auto shrink-0">
+          {[
+            { label: 'TDC 0', deg: 0 },
+            { label: 'Overlap', deg: 360 },
+            { label: 'Peak In', deg: peakInDegCA },
+            { label: 'BDC 540', deg: 540 },
+          ].map((snap) => (
+            <button
+              key={snap.label}
+              type="button"
+              onClick={() => onChangeManualCrankDeg(snap.deg)}
+              className="min-h-[32px] md:min-h-[28px] px-2 text-[10px] font-mono-num rounded-[2px] border border-[#292929] bg-[#141414] text-[#CBD5E1] hover:border-[#FF9B45] hover:text-[#FF9B45] text-center whitespace-nowrap"
+            >
+              {snap.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex items-center gap-2 bg-[#0D0D0D] border border-[#292929] rounded-[2px] px-2.5 py-1.5 w-full md:w-auto shrink-0">
+          <label htmlFor="cam-explode-slider" className="text-[11px] text-[#8A8A8A] shrink-0">
             Explode
           </label>
           <input
@@ -371,9 +524,9 @@ export function CamshaftViewport({
             step={1}
             value={explodePct}
             onChange={(e) => setAssemblyProgress(Number(e.target.value) / 100)}
-            className="w-24 h-1.5 bg-[#292929] accent-[#00D9FF]"
+            className="flex-1 md:w-20 h-1.5 bg-[#292929] accent-[#00D9FF]"
           />
-          <span className="font-mono-num text-[11px] text-[#00D9FF] w-8 text-right">
+          <span className="font-mono-num text-[11px] text-[#00D9FF] w-9 shrink-0 text-right">
             {explodePct}%
           </span>
         </div>

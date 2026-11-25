@@ -1,5 +1,7 @@
 import type {
   CamCyclePoint720,
+  CamDangerItem,
+  CamDangerReport,
   CamDynamicsSummary,
   CamFollowerType,
   CamFuelTypeId,
@@ -7,6 +9,8 @@ import type {
   CamMotionLawId,
   CamOilGradeId,
   CamProfileSample,
+  CamRegrindReport,
+  CamRegrindSample,
   CamshaftAnalysisResult,
   CamshaftDesignParams,
   CamTimingCard,
@@ -806,6 +810,40 @@ export function computeCamshaftAnalysis(params: CamshaftDesignParams): CamshaftA
   const maxAbsVth = Math.max(...intakeProfile.map((s) => Math.abs(s.camVelMmPerRad)));
   const requiredTappetFaceDiaMm = Number((2 * maxAbsVth + 4.0).toFixed(1));
 
+  // Camshaft Torsional Stiffness & Hollow Gun-Drilled Bore Analysis (Shigley Ch. 3 / Norton Eq. 11.12)
+  const outerD = Math.max(12, params.shaftDiameterMm);
+  const coreBore = Math.max(0, Math.min(outerD - 2.0, params.shaftCoreBoreMm ?? 0));
+  const shaftWallThicknessMm = Number(((outerD - coreBore) * 0.5).toFixed(2));
+  const shaftPolarMomentMm4 = Number(
+    ((Math.PI / 32) * (Math.pow(outerD, 4) - Math.pow(coreBore, 4))).toFixed(0)
+  );
+  const shearModulusMPa =
+    params.camMaterialId === 'sae_4140_nitrided' ||
+    params.camMaterialId === 'billet_8620_carburized'
+      ? 79300
+      : 64000;
+  let peakCamTorqueNm = 0;
+  for (const s of intakeProfile) {
+    peakCamTorqueNm = Math.max(peakCamTorqueNm, Math.abs(s.contactForceN * s.camVelMmPerRad * 0.001));
+  }
+  for (const s of exhaustProfile) {
+    peakCamTorqueNm = Math.max(peakCamTorqueNm, Math.abs(s.contactForceN * s.camVelMmPerRad * 0.001));
+  }
+  peakCamTorqueNm = Number(peakCamTorqueNm.toFixed(2));
+  const perBankCyls =
+    params.engineConfig === 'single_1' || params.engineConfig.startsWith('inline')
+      ? params.cylinderCount
+      : Math.max(1, Math.ceil(params.cylinderCount / 2));
+  const activeSpanMm = Math.max(
+    75,
+    perBankCyls * Math.max(params.boreMm * 1.15, params.lobeSpacingMm * 3.0)
+  );
+  const twistRad =
+    (peakCamTorqueNm * 1000 * activeSpanMm) /
+    Math.max(1e6, shearModulusMPa * Math.max(500, shaftPolarMomentMm4));
+  const shaftTwistDeg = Number((twistRad * RAD2DEG).toFixed(3));
+  const hollowWeightSavingsPct = Number((((coreBore * coreBore) / (outerD * outerD)) * 100).toFixed(1));
+
   const dynamics: CamDynamicsSummary = {
     maxIntakeVelMmPerDeg: Number(maxInVel.toFixed(4)),
     maxIntakeValveVelMs: Number(maxInValveVelMs.toFixed(2)),
@@ -836,7 +874,14 @@ export function computeCamshaftAnalysis(params: CamshaftDesignParams): CamshaftA
     hasAccelerationDiscontinuity: params.motionLaw === 'shm',
     maxDiffVelErrorPct: Number(maxVelErrPct.toFixed(3)),
     undercutDetected,
+    peakCamTorqueNm,
+    shaftPolarMomentMm4,
+    shaftTwistDeg,
+    shaftWallThicknessMm,
+    hollowWeightSavingsPct,
   };
+
+  const dangers = buildCamDangerReport(params, timingCard, dynamics, mat.allowableHertzMPa, isFlat);
 
   return {
     timingCard,
@@ -844,6 +889,309 @@ export function computeCamshaftAnalysis(params: CamshaftDesignParams): CamshaftA
     exhaustProfile,
     cycleSeries720,
     dynamics,
+    dangers,
+  };
+}
+
+function buildCamDangerReport(
+  params: CamshaftDesignParams,
+  tc: CamTimingCard,
+  d: CamDynamicsSummary,
+  allowableHertzMPa: number,
+  isFlat: boolean
+): CamDangerReport {
+  const flags: CamDangerItem[] = [];
+
+  if (d.undercutDetected) {
+    flags.push({
+      id: 'undercut',
+      severity: 'danger',
+      title: 'Concave Undercut / Cusp Failure',
+      measuredText: `rho_min = ${d.minCamCurvatureRadiusMm.toFixed(2)} mm`,
+      limitText: isFlat ? '>= 3.0 mm' : `rho_pitch > ${params.rollerRadiusMm} mm`,
+      formulaRef: 'Norton Eq. 8.27/8.35 Conjugate Curvature Envelope',
+      remedy: 'Increase Base Circle Diameter, lengthen duration, or reduce nose lift/acceleration.',
+    });
+  }
+
+  if (d.predictedValveFloatRpm < params.designRpm) {
+    flags.push({
+      id: 'valve_float',
+      severity: 'danger',
+      title: 'High-RPM Valve Float / Lofting',
+      measuredText: `Float @ ${d.predictedValveFloatRpm} RPM (< ${params.designRpm} RPM)`,
+      limitText: `>= ${Math.round(params.designRpm * 1.1)} RPM`,
+      formulaRef: 'Blair Ch. 8 Nose Deceleration vs Spring Control',
+      remedy: 'Increase Spring Seat Force / Rate, lighten valvetrain mass, or soften nose deceleration.',
+    });
+  } else if (d.predictedValveFloatRpm < params.designRpm * 1.08) {
+    flags.push({
+      id: 'valve_float',
+      severity: 'warning',
+      title: 'Tight Valve Float Safety Margin',
+      measuredText: `Float @ ${d.predictedValveFloatRpm} RPM`,
+      limitText: `>= ${Math.round(params.designRpm * 1.1)} RPM`,
+      formulaRef: 'Blair Ch. 8 Spring Control Margin',
+      remedy: 'Raise spring seat pressure by ~15% for missed-shift over-rev protection.',
+    });
+  }
+
+  if (d.peakHertzStressMPa > allowableHertzMPa * 1.12) {
+    flags.push({
+      id: 'hertz_scuffing',
+      severity: 'danger',
+      title: 'Hertzian Contact Pitting & Scuffing',
+      measuredText: `${d.peakHertzStressMPa} MPa`,
+      limitText: `<= ${allowableHertzMPa} MPa`,
+      formulaRef: 'Shigley Hertzian Line Contact Formula',
+      remedy: 'Widen cam lobe, upgrade cam alloy (4140/8620), or enlarge nose radius / base circle.',
+    });
+  } else if (d.peakHertzStressMPa > allowableHertzMPa) {
+    flags.push({
+      id: 'hertz_scuffing',
+      severity: 'warning',
+      title: 'Elevated Contact Surface Stress',
+      measuredText: `${d.peakHertzStressMPa} MPa`,
+      limitText: `<= ${allowableHertzMPa} MPa`,
+      formulaRef: 'Shigley Line Contact Fatigue Limit',
+      remedy: 'Monitor nose wear or increase lobe width by 1-2 mm.',
+    });
+  }
+
+  if (!isFlat && d.maxPressureAngleDeg > 33) {
+    flags.push({
+      id: 'pressure_angle',
+      severity: 'danger',
+      title: 'Excessive Side-Thrust Pressure Angle',
+      measuredText: `phi = ${d.maxPressureAngleDeg.toFixed(1)} deg`,
+      limitText: '<= 30.0 deg',
+      formulaRef: 'Norton Follower Guide Side-Load Limit',
+      remedy: 'Enlarge Base Circle Diameter or decrease ramp velocity.',
+    });
+  } else if (!isFlat && d.maxPressureAngleDeg > 28) {
+    flags.push({
+      id: 'pressure_angle',
+      severity: 'warning',
+      title: 'High Flank Pressure Angle',
+      measuredText: `phi = ${d.maxPressureAngleDeg.toFixed(1)} deg`,
+      limitText: '<= 30.0 deg',
+      formulaRef: 'Norton Flank Geometry Guideline',
+      remedy: 'Slightly expand base circle for reduced guide friction.',
+    });
+  }
+
+  if (params.springCoilBindClearanceMm < 1.0) {
+    flags.push({
+      id: 'coil_bind',
+      severity: 'danger',
+      title: 'Valve Spring Coil Bind Hazard',
+      measuredText: `${params.springCoilBindClearanceMm.toFixed(2)} mm clearance`,
+      limitText: '>= 1.50 mm',
+      formulaRef: 'Spring Solid Height & Surge Margin Standard',
+      remedy: 'Switch to higher-travel spring retainer/pocket or reduce valve lift.',
+    });
+  } else if (params.springCoilBindClearanceMm < 1.5) {
+    flags.push({
+      id: 'coil_bind',
+      severity: 'warning',
+      title: 'Marginal Coil Bind Clearance',
+      measuredText: `${params.springCoilBindClearanceMm.toFixed(2)} mm`,
+      limitText: '>= 1.50 mm',
+      formulaRef: 'Coil Surge Impact Margin',
+      remedy: 'Verify retainer-to-seal clearance at full valve lift.',
+    });
+  }
+
+  if (d.shaftTwistDeg > 0.65) {
+    flags.push({
+      id: 'torsional_twist',
+      severity: 'danger',
+      title: 'Excessive Camshaft Torsional Wind-Up',
+      measuredText: `${d.shaftTwistDeg.toFixed(3)} deg`,
+      limitText: '<= 0.350 deg',
+      formulaRef: 'Shigley Eq. 3-37 Hollow Shaft Torsion',
+      remedy: 'Increase Shaft Outer Diameter or reduce Hollow Core Bore diameter.',
+    });
+  } else if (d.shaftTwistDeg > 0.35) {
+    flags.push({
+      id: 'torsional_twist',
+      severity: 'warning',
+      title: 'Noticeable Shaft Torsional Deflection',
+      measuredText: `${d.shaftTwistDeg.toFixed(3)} deg`,
+      limitText: '<= 0.350 deg',
+      formulaRef: 'Torsional Timing Phase Lag Across Rear Cylinders',
+      remedy: 'Increase shaft OD by 1-2 mm for tighter rear-cylinder phase accuracy.',
+    });
+  }
+
+  const coreBore = Math.max(0, params.shaftCoreBoreMm ?? 0);
+  if (coreBore > 0.5 && d.shaftWallThicknessMm < 2.2) {
+    flags.push({
+      id: 'shaft_wall_thin',
+      severity: 'danger',
+      title: 'Thin Camshaft Core Wall Fracture Risk',
+      measuredText: `${d.shaftWallThicknessMm.toFixed(2)} mm wall`,
+      limitText: '>= 3.20 mm',
+      formulaRef: 'Hollow Core Bending & Shear Stress Margin',
+      remedy: 'Reduce Hollow Core Bore or increase Shaft Core Diameter.',
+    });
+  } else if (coreBore > 0.5 && d.shaftWallThicknessMm < 3.2) {
+    flags.push({
+      id: 'shaft_wall_thin',
+      severity: 'warning',
+      title: 'Reduced Hollow Shaft Wall Thickness',
+      measuredText: `${d.shaftWallThicknessMm.toFixed(2)} mm wall`,
+      limitText: '>= 3.20 mm',
+      formulaRef: 'Cam Core Mechanical Margin',
+      remedy: 'Confirm cross-drilled oil hole chamfer stress concentration factor.',
+    });
+  }
+
+  if (d.ehlFilmThicknessUm < 0.08 || (isFlat && params.zddpPpm < 1000)) {
+    flags.push({
+      id: 'ehl_starvation',
+      severity: 'warning',
+      title: 'Boundary Lubrication / ZDDP Starvation',
+      measuredText: `${d.ehlFilmThicknessUm} um | ZDDP ${params.zddpPpm} ppm`,
+      limitText: `>= 0.12 um | ZDDP >= ${d.zddpRequiredPpm} ppm`,
+      formulaRef: 'Dowson-Higginson Isothermal EHL + ZDDP Film',
+      remedy: 'Use higher-viscosity racing oil (10W-40/15W-50) or Zn/P anti-wear package.',
+    });
+  }
+
+  if (tc.overlapAtCheckDegCA > 65 || tc.intakePeakValveLiftMm > params.boreMm * 0.24) {
+    flags.push({
+      id: 'ptv_overlap_risk',
+      severity: 'warning',
+      title: 'Piston-to-Valve Overlap Clearance Check',
+      measuredText: `OVL ${tc.overlapAtCheckDegCA.toFixed(1)} CA | Lift ${tc.intakePeakValveLiftMm.toFixed(1)} mm`,
+      limitText: 'Clay check >= 1.5 mm In / 2.0 mm Ex',
+      formulaRef: 'Heywood TDC Overlap Valve Pocket Guideline',
+      remedy: 'Cut deeper piston valve reliefs (coak piston) & clay-check before firing.',
+    });
+  }
+
+  const dangerCount = flags.filter((f) => f.severity === 'danger').length;
+  const warningCount = flags.filter((f) => f.severity === 'warning').length;
+  const severity = dangerCount > 0 ? 'danger' : warningCount > 0 ? 'warning' : 'safe';
+
+  return {
+    severity,
+    dangerCount,
+    warningCount,
+    hasValveFloat: d.predictedValveFloatRpm < params.designRpm,
+    hasUndercut: d.undercutDetected,
+    hasHertzDanger: d.peakHertzStressMPa > allowableHertzMPa * 1.12,
+    hasCoilBind: params.springCoilBindClearanceMm < 1.0,
+    hasPressureAngleDanger: !isFlat && d.maxPressureAngleDeg > 33,
+    flags,
+  };
+}
+
+/**
+ * Compare custom modified profile against baseline OEM blank (papas/regrind vs weld-up analysis).
+ */
+export function computeOemRegrindReport(
+  customAnalysis: CamshaftAnalysisResult,
+  baselineAnalysis: CamshaftAnalysisResult
+): CamRegrindReport {
+  const samples: CamRegrindSample[] = [];
+  let maxGrindRemovalMm = 0;
+  let maxWeldUpNeededMm = 0;
+
+  for (let i = 0; i < customAnalysis.intakeProfile.length; i += 2) {
+    const s = customAnalysis.intakeProfile[i];
+    const b = baselineAnalysis.intakeProfile[i] ?? s;
+    const customRadiusMm = Number(Math.hypot(s.camXMm, s.camYMm).toFixed(3));
+    const oemRadiusMm = Number(Math.hypot(b.camXMm, b.camYMm).toFixed(3));
+    const deltaRadiusMm = Number((customRadiusMm - oemRadiusMm).toFixed(3));
+    if (deltaRadiusMm < 0) {
+      maxGrindRemovalMm = Math.max(maxGrindRemovalMm, Math.abs(deltaRadiusMm));
+    } else if (deltaRadiusMm > 0) {
+      maxWeldUpNeededMm = Math.max(maxWeldUpNeededMm, deltaRadiusMm);
+    }
+    const status: CamRegrindSample['status'] =
+      s.camCurvatureRadiusMm <= 0 || Math.abs(s.pressureAngleDeg) > 33
+        ? 'danger'
+        : deltaRadiusMm > 0.025
+          ? 'weld_needed'
+          : 'grind';
+    samples.push({
+      camAngleDeg: s.camAngleDeg,
+      crankAngleDeg: s.crankAngleDeg,
+      customRadiusMm,
+      oemRadiusMm,
+      deltaRadiusMm,
+      camLiftMm: Number(s.camLiftMm.toFixed(3)),
+      curvatureRadiusMm: Number(s.camCurvatureRadiusMm.toFixed(2)),
+      pressureAngleDeg: Number(s.pressureAngleDeg.toFixed(1)),
+      status,
+    });
+  }
+
+  const canRegrindWithoutWeld = maxWeldUpNeededMm <= 0.025;
+  const recommendedBaseCircleDropMm = canRegrindWithoutWeld
+    ? 0
+    : Number((maxWeldUpNeededMm * 2 + 0.1).toFixed(2));
+
+  return {
+    canRegrindWithoutWeld,
+    maxGrindRemovalMm: Number(maxGrindRemovalMm.toFixed(3)),
+    maxWeldUpNeededMm: Number(maxWeldUpNeededMm.toFixed(3)),
+    recommendedBaseCircleDropMm,
+    samples,
+  };
+}
+
+/**
+ * Evaluate exact 4-stroke piston phase & live intake/exhaust lift at a given crankshaft degree (0..720 degCA).
+ */
+export function getFourStrokePhaseAtCrankDeg(
+  crankDeg: number,
+  analysis: CamshaftAnalysisResult
+): {
+  crankDegNormalized: number;
+  camDegNormalized: number;
+  phaseName: 'POWER' | 'EXHAUST' | 'INTAKE' | 'COMPRESSION';
+  isOverlap: boolean;
+  intakeValveLiftMm: number;
+  exhaustValveLiftMm: number;
+  intakeCamLiftMm: number;
+  exhaustCamLiftMm: number;
+  activeContactForceN: number;
+  isValveFloatingNow: boolean;
+} {
+  const ca = ((crankDeg % 720) + 720) % 720;
+  const idx = Math.min(
+    analysis.cycleSeries720.length - 1,
+    Math.max(0, Math.round(ca / 2))
+  );
+  const pt = analysis.cycleSeries720[idx] ?? analysis.cycleSeries720[0];
+  let phaseName: 'POWER' | 'EXHAUST' | 'INTAKE' | 'COMPRESSION' = 'POWER';
+  if (ca >= 540) phaseName = 'COMPRESSION';
+  else if (ca >= 360) phaseName = 'INTAKE';
+  else if (ca >= 180) phaseName = 'EXHAUST';
+
+  const isOverlap = pt.intakeValveLiftMm > 0.15 && pt.exhaustValveLiftMm > 0.15;
+  const localInCamDeg = ca - (360 + analysis.timingCard.iclDegCA);
+  const wrappedIn = ((((localInCamDeg * 0.5 + 180) % 360) + 360) % 360);
+  const sIdx = Math.min(analysis.intakeProfile.length - 1, Math.max(0, Math.round(wrappedIn)));
+  const sample = analysis.intakeProfile[sIdx];
+  const activeContactForceN = Math.round(sample?.contactForceN ?? 0);
+  const isValveFloatingNow =
+    analysis.dangers.hasValveFloat && pt.intakeValveLiftMm > analysis.timingCard.intakePeakValveLiftMm * 0.45;
+
+  return {
+    crankDegNormalized: Number(ca.toFixed(1)),
+    camDegNormalized: Number((ca * 0.5).toFixed(1)),
+    phaseName,
+    isOverlap,
+    intakeValveLiftMm: pt.intakeValveLiftMm,
+    exhaustValveLiftMm: pt.exhaustValveLiftMm,
+    intakeCamLiftMm: pt.intakeCamLiftMm,
+    exhaustCamLiftMm: pt.exhaustCamLiftMm,
+    activeContactForceN,
+    isValveFloatingNow,
   };
 }
 

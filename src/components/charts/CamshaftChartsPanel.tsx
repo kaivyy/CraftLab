@@ -13,23 +13,33 @@ import {
   YAxis,
 } from 'recharts';
 import { RotateCcw } from 'lucide-react';
+import { computeOemRegrindReport } from '@/modules/camshaft/camMath';
 import { DEFAULT_CUSTOM_SPLINE_POINTS } from '@/modules/camshaft/presets';
 import type {
   CamMotionLawId,
   CamshaftAnalysisResult,
+  CamshaftAssemblySpec,
   CamshaftDesignParams,
   CamUnitSystem,
   CustomSplineControlPoint,
 } from '@/modules/camshaft/types';
 
-type ChartTabId = 'valve_lift' | 'cam_lift' | 'kinematics' | 'timing_wheel' | 'custom_spline';
+type ChartTabId =
+  | 'valve_lift'
+  | 'cam_lift'
+  | 'kinematics'
+  | 'timing_wheel'
+  | 'mechanic_blueprint'
+  | 'custom_spline';
 
 function PolarTimingWheelSvg({
   params,
   analysis,
+  activeCrankDeg,
 }: {
   params: CamshaftDesignParams;
   analysis: CamshaftAnalysisResult;
+  activeCrankDeg: number;
 }) {
   const tc = analysis.timingCard;
   const cx = 140;
@@ -132,6 +142,17 @@ function PolarTimingWheelSvg({
         <text x={cx} y={cy + 10} fill="#94A3B8" fontSize="9" textAnchor="middle">
           LCA {tc.lobeCenterAngleDegCA} CA
         </text>
+
+        {/* Live Rotating Crank Indicator Needle */}
+        {(() => {
+          const [nx, ny] = ptAtDeg(activeCrankDeg, 114);
+          return (
+            <g>
+              <line x1={cx} y1={cy} x2={nx} y2={ny} stroke="#28C78A" strokeWidth={1.8} />
+              <circle cx={nx} cy={ny} r={3.5} fill="#28C78A" />
+            </g>
+          );
+        })()}
       </svg>
 
       <div className="flex-1 w-full grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] font-mono-num">
@@ -235,21 +256,35 @@ function LobeCrossSectionPreviewSvg({
 export function CamshaftChartsPanel({
   params,
   analysis,
+  baselineAnalysis,
+  assembly,
   unitSystem,
   activeCrankDeg,
+  selectedShaftId,
+  onSelectShaftId,
   onChangeMotionLaw,
   onChangeSplinePoints,
 }: {
   params: CamshaftDesignParams;
   analysis: CamshaftAnalysisResult;
+  baselineAnalysis: CamshaftAnalysisResult;
+  assembly: CamshaftAssemblySpec;
   unitSystem: CamUnitSystem;
   activeCrankDeg: number;
+  selectedShaftId: string;
+  onSelectShaftId: (shaftId: string) => void;
   onChangeMotionLaw: (law: CamMotionLawId) => void;
   onChangeSplinePoints: (pts: CustomSplineControlPoint[]) => void;
 }) {
   const [tab, setTab] = useState<ChartTabId>('valve_lift');
 
-  const lenScale = unitSystem === 'imperial' ? 1 / 25.4 : 1;
+  const regrindReport = useMemo(
+    () => computeOemRegrindReport(analysis, baselineAnalysis),
+    [analysis, baselineAnalysis]
+  );
+
+  const isImp = unitSystem === 'imperial';
+  const lenScale = isImp ? 1 / 25.4 : 1;
   const lenUnit = unitSystem === 'imperial' ? 'in' : 'mm';
   const velScale = unitSystem === 'imperial' ? 3.28084 : 1;
   const velUnit = unitSystem === 'imperial' ? 'ft/s' : 'm/s';
@@ -307,6 +342,7 @@ export function CamshaftChartsPanel({
               { id: 'cam_lift', label: 'Cam Lift & Pressure Angle' },
               { id: 'kinematics', label: 'Velocity / Accel / Jerk' },
               { id: 'timing_wheel', label: 'Intake & Exhaust Timing Wheel' },
+              { id: 'mechanic_blueprint', label: 'Per-Shaft & Mechanic Blueprint' },
               { id: 'custom_spline', label: 'Custom Spline Editor' },
             ] as const
           ).map((t) => (
@@ -451,7 +487,186 @@ export function CamshaftChartsPanel({
         </div>
       )}
 
-      {tab === 'timing_wheel' && <PolarTimingWheelSvg params={params} analysis={analysis} />}
+      {tab === 'timing_wheel' && (
+        <PolarTimingWheelSvg
+          params={params}
+          analysis={analysis}
+          activeCrankDeg={activeCrankDeg}
+        />
+      )}
+
+      {tab === 'mechanic_blueprint' && (
+        <div className="border border-[#292929] bg-[#080808] rounded-[2px] p-3 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="text-xs font-semibold text-[#F5F5F5]">
+                Mechanic Workshop Lobe Curvature &amp; OEM Regrind (Papas) Blueprint
+              </div>
+              <div className="text-[11px] text-[#8A8A8A]">
+                Overlay compares Modified Lobe vs OEM Blank curvature radius rho_cam and dial-indicator lift table.
+              </div>
+            </div>
+            <div
+              className={`px-2 py-1 text-[11px] font-mono-num rounded-[2px] border ${
+                regrindReport.canRegrindWithoutWeld
+                  ? 'border-[#28C78A]/60 bg-[#28C78A]/10 text-[#28C78A]'
+                  : 'border-[#F2B84B]/60 bg-[#F2B84B]/10 text-[#F2B84B]'
+              }`}
+            >
+              {regrindReport.canRegrindWithoutWeld
+                ? `REGRINDABLE FROM OEM BLANK (Max Grind -${regrindReport.maxGrindRemovalMm.toFixed(2)} mm)`
+                : `EXCEEDS OEM BLANK (+${regrindReport.maxWeldUpNeededMm.toFixed(2)} mm) | Drop Base Circle -${regrindReport.recommendedBaseCircleDropMm.toFixed(2)} mm or Weld`}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-[248px_1fr] gap-3 items-start">
+            {/* Zoomed 2D Lobe Curvature & OEM Regrind Overlay SVG + Compact Legend */}
+            <div className="w-60 mx-auto space-y-1">
+              <svg
+                viewBox="0 0 240 240"
+                className="w-60 h-60 bg-[#0A0A0A] border border-[#292929] rounded-[2px]"
+                role="img"
+                aria-label="Zoomed Lobe Curvature and OEM Regrind Comparison"
+              >
+                {(() => {
+                  const cx = 120;
+                  const cy = 120;
+                  const maxR = Math.max(
+                    ...analysis.intakeProfile.map((p) => Math.hypot(p.camXMm, p.camYMm)),
+                    ...baselineAnalysis.intakeProfile.map((p) => Math.hypot(p.camXMm, p.camYMm)),
+                    params.baseCircleDiameterMm * 0.55
+                  );
+                  const sc = 92 / Math.max(10, maxR);
+                  const oemPts = baselineAnalysis.intakeProfile
+                    .filter((_, idx) => idx % 2 === 0)
+                    .map((p) => `${(cx + p.camYMm * sc).toFixed(1)},${(cy - p.camXMm * sc).toFixed(1)}`)
+                    .join(' ');
+                  const rBasePx = params.baseCircleDiameterMm * 0.5 * sc;
+                  const activeLocalCamDeg = ((((activeCrankDeg - (360 + analysis.timingCard.iclDegCA)) * 0.5 + 180) % 360) + 360) % 360;
+                  const liveS = analysis.intakeProfile[Math.min(analysis.intakeProfile.length - 1, Math.round(activeLocalCamDeg))];
+                  const lx = liveS ? cx + liveS.camYMm * sc : cx;
+                  const ly = liveS ? cy - liveS.camXMm * sc : cy;
+
+                  return (
+                    <>
+                      <circle cx={cx} cy={cy} r={rBasePx} fill="none" stroke="#334155" strokeDasharray="3 3" />
+                      <line x1={cx} y1={12} x2={cx} y2={228} stroke="#1F2937" />
+                      <line x1={12} y1={cy} x2={228} y2={cy} stroke="#1F2937" />
+                      <polygon points={oemPts} fill="none" stroke="#94A3B8" strokeDasharray="4 3" strokeWidth={1.3} />
+                      {analysis.intakeProfile.slice(0, -1).map((p, idx) => {
+                        const n = analysis.intakeProfile[idx + 1];
+                        if (!n || idx % 2 !== 0) return null;
+                        const n2 = analysis.intakeProfile[Math.min(analysis.intakeProfile.length - 1, idx + 2)];
+                        const col =
+                          p.camCurvatureRadiusMm <= 0
+                            ? '#EF4444'
+                            : Math.abs(p.pressureAngleDeg) > 28
+                              ? '#F2B84B'
+                              : '#00D9FF';
+                        return (
+                          <line
+                            key={idx}
+                            x1={cx + p.camYMm * sc}
+                            y1={cy - p.camXMm * sc}
+                            x2={cx + n2.camYMm * sc}
+                            y2={cy - n2.camXMm * sc}
+                            stroke={col}
+                            strokeWidth={2}
+                          />
+                        );
+                      })}
+                      <line x1={cx} y1={cy} x2={lx} y2={ly} stroke="#28C78A" strokeWidth={1.2} />
+                      <circle cx={lx} cy={ly} r={4} fill="#28C78A" stroke="#080808" strokeWidth={1} />
+                    </>
+                  );
+                })()}
+              </svg>
+              <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 text-[9px] font-mono-num text-[#94A3B8]">
+                <span>Dashed: OEM</span>
+                <span className="text-[#00D9FF]">Cyan: Safe</span>
+                <span className="text-[#F2B84B]">Amber: Phi&gt;28</span>
+                <span className="text-[#EF4444]">Red: Undercut</span>
+              </div>
+            </div>
+
+            <div className="space-y-2.5 min-w-0">
+              {/* Per-Shaft Selector Cards */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2">
+                {assembly.shafts.map((sh) => {
+                  const isSel = selectedShaftId === sh.id;
+                  return (
+                    <button
+                      key={sh.id}
+                      type="button"
+                      onClick={() => onSelectShaftId(isSel ? 'all' : sh.id)}
+                      className={`text-left p-2 rounded-[2px] border font-mono-num text-[10px] space-y-0.5 transition-colors ${
+                        isSel
+                          ? 'border-[#00D9FF] bg-[#00D9FF]/12 text-[#F5F5F5]'
+                          : 'border-[#292929] bg-[#111111] text-[#D4D4D4] hover:border-[#00D9FF]/60'
+                      }`}
+                    >
+                      <div className="font-semibold text-[#00D9FF] truncate">
+                        {sh.label} {isSel ? '(Isolated 3D)' : ''}
+                      </div>
+                      <div>Len: {sh.lengthMm.toFixed(1)} mm | Lobes: {sh.lobes.length}</div>
+                      <div>
+                        Wall: {analysis.dynamics.shaftWallThicknessMm.toFixed(1)} mm | Twist: {analysis.dynamics.shaftTwistDeg.toFixed(3)} deg
+                      </div>
+                      <div className="text-[#8A8A8A] truncate">
+                        Torque: {analysis.dynamics.peakCamTorqueNm.toFixed(1)} Nm | J: {analysis.dynamics.shaftPolarMomentMm4.toLocaleString()} mm^4
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Workshop Dial-Indicator Lift & Radius Table */}
+              <div className="border border-[#292929] bg-[#0B0B0B] rounded-[2px] max-h-[155px] overflow-y-auto">
+                <table className="w-full text-left border-collapse font-mono-num text-[10px]">
+                  <thead className="sticky top-0 bg-[#141414] text-[#8A8A8A] border-b border-[#292929]">
+                    <tr>
+                      <th className="px-2 py-1">Cam deg</th>
+                      <th className="px-2 py-1">Crank deg</th>
+                      <th className="px-2 py-1">Cam Lift</th>
+                      <th className="px-2 py-1">Profile R</th>
+                      <th className="px-2 py-1">Curv R</th>
+                      <th className="px-2 py-1">Phi</th>
+                      <th className="px-2 py-1">Delta OEM</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {regrindReport.samples
+                      .filter((s) => Math.abs(s.camAngleDeg) <= 80 && Math.round(s.camAngleDeg) % 10 === 0)
+                      .map((s) => (
+                        <tr key={s.camAngleDeg} className="border-b border-[#1A1A1A] text-[#D4D4D4]">
+                          <td className="px-2 py-0.5 text-[#00D9FF]">{s.camAngleDeg.toFixed(0)}</td>
+                          <td className="px-2 py-0.5 text-[#FF9B45]">{s.crankAngleDeg.toFixed(0)}</td>
+                          <td className="px-2 py-0.5">{(s.camLiftMm * lenScale).toFixed(isImp ? 3 : 2)} {lenUnit}</td>
+                          <td className="px-2 py-0.5">{(s.customRadiusMm * lenScale).toFixed(isImp ? 3 : 2)}</td>
+                          <td className={`px-2 py-0.5 ${s.curvatureRadiusMm <= 0 ? 'text-[#EF4444] font-bold' : 'text-[#28C78A]'}`}>
+                            {(s.curvatureRadiusMm * lenScale).toFixed(2)}
+                          </td>
+                          <td className="px-2 py-0.5">{s.pressureAngleDeg.toFixed(1)}</td>
+                          <td
+                            className={`px-2 py-0.5 ${
+                              s.status === 'danger'
+                                ? 'text-[#EF4444]'
+                                : s.status === 'weld_needed'
+                                  ? 'text-[#F2B84B]'
+                                  : 'text-[#28C78A]'
+                            }`}
+                          >
+                            {s.deltaRadiusMm >= 0 ? `+${s.deltaRadiusMm.toFixed(2)}` : s.deltaRadiusMm.toFixed(2)}
+                          </td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {tab === 'custom_spline' && (
         <div className="border border-[#292929] bg-[#080808] rounded-[2px] p-3 flex flex-col lg:flex-row gap-4 items-center">

@@ -21,13 +21,21 @@ export function describeCamEngineConfig(
   customBankDeg?: number
 ): EngineLayoutDescriptor {
   switch (config) {
+    case 'single_1':
+      return {
+        isVOrBoxer: false,
+        isBoxer: false,
+        bankAngleDeg: 0,
+        firingPhasesDeg: [0],
+        firingOrder: '1 (Single-Cylinder 720 degCA)',
+      };
     case 'inline_2':
       return {
         isVOrBoxer: false,
         isBoxer: false,
         bankAngleDeg: 0,
-        firingPhasesDeg: [0, 360],
-        firingOrder: '1-2 (360 deg)',
+        firingPhasesDeg: [0, 180],
+        firingOrder: '1-2 (180 deg Parallel-Twin)',
       };
     case 'inline_4':
       return {
@@ -114,6 +122,8 @@ export function describeCamEngineConfig(
 
 export function getCylinderCountForConfig(config: CamEngineConfigId): number {
   switch (config) {
+    case 'single_1':
+      return 1;
     case 'inline_2':
     case 'v_twin':
       return 2;
@@ -186,7 +196,7 @@ export function buildCamshaftAssemblySpec(params: CamshaftDesignParams): Camshaf
 
   const xMin = Math.min(...cylinders.map((c) => c.xMm)) - params.lobeSpacingMm * 1.4;
   const xMax = Math.max(...cylinders.map((c) => c.xMm)) + params.lobeSpacingMm * 1.8;
-  const lengthMm = Math.max(90, xMax - xMin);
+  const lengthMm = Math.max(params.engineConfig === 'single_1' ? 72 : 90, xMax - xMin);
   const bankSpreadDeg = desc.isBoxer ? 180 : desc.bankAngleDeg;
   const halfBankRad = ((bankSpreadDeg * 0.5) * Math.PI) / 180;
   const headHeightAboveCrankMm = Math.max(145, params.strokeMm * 0.5 + params.conRodLengthMm * 1.15);
@@ -352,8 +362,15 @@ export function applyPistonPresetToCamParams(
     vt === 'ohv_pushrod' ? 'ohv' : vt === 'sohc' ? 'sohc' : 'dohc';
 
   let engineConfig: CamEngineConfigId = 'v8';
-  if (p.layout === 'inline') {
-    engineConfig = p.cylinderCount <= 2 ? 'inline_2' : p.cylinderCount >= 6 ? 'inline_6' : 'inline_4';
+  if (p.layout === 'single' || p.cylinderCount === 1) {
+    engineConfig = 'single_1';
+  } else if (p.layout === 'inline') {
+    engineConfig =
+      p.cylinderCount === 2
+        ? 'inline_2'
+        : p.cylinderCount >= 6
+          ? 'inline_6'
+          : 'inline_4';
   } else if (p.layout === 'boxer') {
     engineConfig = p.cylinderCount <= 4 ? 'boxer_4' : 'boxer_6';
   } else if (p.layout === 'v_angle') {

@@ -435,12 +435,31 @@ test.describe('CRAFTLAB Desktop, Tablet & Mobile Verification', () => {
     await expect(page.getByText(/Camshaft Designer & Valvetrain Engineering/)).toBeVisible();
     await expect(page.getByText(/Camshaft Kinematic & Dynamic Health/)).toBeVisible();
 
-    // Switch chart tabs (Valve Lift -> Velocity/Accel/Jerk -> Timing Wheel -> Custom Spline)
+    // Select 1-Cyl Suzuki Satria F150 FI & Inline-2 Honda CBR250RR MC51
+    await page.locator('button[title="Camshaft Workshop Preset"]').click();
+    await page
+      .getByRole('listbox', { name: 'Camshaft Workshop Preset' })
+      .locator('button', { hasText: 'Suzuki Satria F150 FI' })
+      .first()
+      .click();
+    await expect(page.getByText(/Layout: 2x Camshaft\(s\) \| 2 Lobes/)).toBeVisible();
+
+    await page.locator('button[title="Camshaft Workshop Preset"]').click();
+    await page
+      .getByRole('listbox', { name: 'Camshaft Workshop Preset' })
+      .locator('button', { hasText: 'Honda CBR250RR SP QS' })
+      .first()
+      .click();
+    await expect(page.getByText(/Layout: 2x Camshaft\(s\) \| 4 Lobes/)).toBeVisible();
+
+    // Switch chart tabs (Velocity -> Timing Wheel -> Per-Shaft Blueprint -> Custom Spline)
     const chartTabs = page.getByRole('tablist', { name: 'Camshaft Engineering Charts' });
     await chartTabs.getByRole('tab', { name: 'Velocity / Accel / Jerk' }).click();
     await expect(page.getByText('Velocity vs Cam Angle (m/s)')).toBeVisible();
     await chartTabs.getByRole('tab', { name: 'Intake & Exhaust Timing Wheel' }).click();
     await expect(page.getByRole('img', { name: '4-Stroke Polar Cam Timing Diagram' })).toBeVisible();
+    await chartTabs.getByRole('tab', { name: 'Per-Shaft & Mechanic Blueprint' }).click();
+    await expect(page.getByText(/Mechanic Workshop Lobe Curvature/)).toBeVisible();
     await chartTabs.getByRole('tab', { name: 'Custom Spline Editor' }).click();
     await expect(page.getByText('Monotone Cubic Hermite Custom Cam Profile Editor')).toBeVisible();
 
@@ -454,10 +473,12 @@ test.describe('CRAFTLAB Desktop, Tablet & Mobile Verification', () => {
       await expect(page.getByRole('button', { name: fmt, exact: true })).toBeVisible();
     }
 
-    // Animate 2:1 toggle & mobile 390px overflow check
-    await page.getByRole('button', { name: 'Animate 2:1' }).click();
-    await expect(page.getByRole('button', { name: 'Pause Cam' })).toBeVisible();
-    await page.getByRole('button', { name: 'Pause Cam' }).click();
+    // Start 2:1 rotation & Stop Cam + Lobe Focus toggle
+    await page.getByRole('button', { name: 'Start 2:1' }).click();
+    await expect(page.getByRole('button', { name: 'Stop Cam' })).toBeVisible();
+    await page.getByRole('button', { name: 'Stop Cam' }).click();
+    await page.getByRole('button', { name: /Lobe Focus/i }).click();
+    await page.getByRole('button', { name: /Lobe Focus/i }).click();
 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.waitForTimeout(200);

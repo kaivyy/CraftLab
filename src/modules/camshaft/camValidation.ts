@@ -98,6 +98,11 @@ export function evaluateCamshaftHealth(
 
   const fields: Record<string, ParameterHealthCheck> = {};
 
+  const maxSafeDcrAdjusted =
+    params.boreMm <= 66 && params.fuelType === 'pump_98'
+      ? Number((fuel.maxSafeDcr + 0.85).toFixed(2))
+      : fuel.maxSafeDcr;
+
   fields.baseCircleDiameterMm = camRangeCheck({
     key: 'baseCircleDiameterMm',
     label: 'Base Circle Diameter',
@@ -110,6 +115,21 @@ export function evaluateCamshaftHealth(
     overMsg: 'Oversized base circle increases surface rubbing speed and rocker geometry height.',
     reference: 'Norton Ch. 8 Prime/Base Circle Wall & Undercut Envelope',
   });
+
+  if ((params.shaftCoreBoreMm ?? 0) > 0.5) {
+    fields.shaftCoreBoreMm = camRangeCheck({
+      key: 'shaftCoreBoreMm',
+      label: 'Hollow Core Bore',
+      value: params.shaftCoreBoreMm ?? 0,
+      unit: 'mm',
+      optMin: 0,
+      optMax: Number(Math.max(4, params.shaftDiameterMm - 6.4).toFixed(1)),
+      critMax: Number(Math.max(5, params.shaftDiameterMm - 4.4).toFixed(1)),
+      lowMsg: 'Solid core.',
+      overMsg: `Hollow bore leaves thin wall (${d.shaftWallThicknessMm.toFixed(2)} mm) raising torsional wind-up (${d.shaftTwistDeg.toFixed(3)} deg).`,
+      reference: 'Shigley Eq. 3-37 Hollow Camshaft Polar Moment & Wall Thickness',
+    });
+  }
 
   fields.lobeSpacingMm = camRangeCheck({
     key: 'lobeSpacingMm',
@@ -237,11 +257,23 @@ export function evaluateCamshaftHealth(
       value: Number(tc.dynamicCompressionRatio.toFixed(2)),
       unit: ':1',
       optMin: 6.2,
-      optMax: fuel.maxSafeDcr,
-      critMax: Number((fuel.maxSafeDcr + 1.0).toFixed(1)),
+      optMax: maxSafeDcrAdjusted,
+      critMax: Number((maxSafeDcrAdjusted + 1.0).toFixed(1)),
       lowMsg: 'Very late IVC reduces low-RPM cylinder trapping pressure.',
-      overMsg: `Dynamic CR ${tc.dynamicCompressionRatio.toFixed(2)}:1 exceeds ${fuel.label} knock ceiling (${fuel.maxSafeDcr}:1).`,
-      reference: 'Heywood Ch. 9 Effective Trapped Compression vs RON/E85',
+      overMsg: `Dynamic CR ${tc.dynamicCompressionRatio.toFixed(2)}:1 exceeds ${fuel.label} knock ceiling (${maxSafeDcrAdjusted}:1).`,
+      reference: 'Heywood Ch. 9 Effective Trapped Compression & Small-Bore Fast-Burn',
+    }),
+    camRangeCheck({
+      key: 'cam_torsion_twist',
+      label: 'Camshaft Torsional Wind-Up',
+      value: d.shaftTwistDeg,
+      unit: 'deg',
+      optMin: 0,
+      optMax: 0.35,
+      critMax: 0.65,
+      lowMsg: 'Rigid torsion.',
+      overMsg: `Shaft torsional deflection ${d.shaftTwistDeg.toFixed(3)} deg (wall ${d.shaftWallThicknessMm.toFixed(2)} mm) shifts rear-cylinder phase.`,
+      reference: 'Shigley Eq. 3-37 Torsional Stiffness J = pi/32*(D^4-d^4)',
     }),
   ];
 

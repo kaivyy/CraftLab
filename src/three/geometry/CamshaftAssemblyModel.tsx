@@ -22,10 +22,35 @@ interface CamshaftAssemblyModelProps {
   manualCrankDeg: number;
   showDimensions: boolean;
   unitSystem: CamUnitSystem;
+  selectedShaftId: string;
+  lobeFocusMode: boolean;
   onLiveCrankDegChange?: (degCA: number) => void;
 }
 
 const MM_TO_SCENE = 0.0042;
+
+function createHollowShaftGeometry(
+  outerR: number,
+  innerR: number,
+  lengthX: number
+): THREE.ExtrudeGeometry {
+  const s = new THREE.Shape();
+  s.absarc(0, 0, Math.max(0.006, outerR), 0, Math.PI * 2, false);
+  if (innerR > 0.002 && innerR < outerR * 0.9) {
+    const hole = new THREE.Path();
+    hole.absarc(0, 0, innerR, 0, Math.PI * 2, true);
+    s.holes.push(hole);
+  }
+  const g = new THREE.ExtrudeGeometry(s, {
+    depth: lengthX,
+    bevelEnabled: false,
+    curveSegments: 24,
+  });
+  g.translate(0, 0, -lengthX * 0.5);
+  g.rotateY(Math.PI / 2);
+  g.computeVertexNormals();
+  return g;
+}
 
 function createHelicalValveSpringGeometry(
   coilR: number,
@@ -131,6 +156,8 @@ export function CamshaftAssemblyModel({
   manualCrankDeg,
   showDimensions,
   unitSystem,
+  selectedShaftId,
+  lobeFocusMode,
   onLiveCrankDegChange,
 }: CamshaftAssemblyModelProps) {
   const shaftRefs = useRef<Array<THREE.Group | null>>([]);
@@ -145,6 +172,9 @@ export function CamshaftAssemblyModel({
   const exValveRef = useRef<THREE.Group>(null);
   const inSpringRef = useRef<THREE.Group>(null);
   const exSpringRef = useRef<THREE.Group>(null);
+  const dangerPulseMatRefs = useRef<Array<THREE.MeshStandardMaterial | null>>([]);
+  const hertzMatRefs = useRef<Array<THREE.MeshStandardMaterial | null>>([]);
+  const springMatRefs = useRef<Array<THREE.MeshStandardMaterial | null>>([]);
 
   const liveCrankDegRef = useRef(manualCrankDeg);
   const uiEmitTimerRef = useRef(0);
@@ -157,19 +187,26 @@ export function CamshaftAssemblyModel({
 
   const clipPlane = useMemo(() => new THREE.Plane(new THREE.Vector3(0, 0, -1), 0), []);
 
+  const visibleShafts = useMemo(() => {
+    if (!selectedShaftId || selectedShaftId === 'all') return assembly.shafts;
+    const match = assembly.shafts.filter((s) => s.id === selectedShaftId);
+    return match.length > 0 ? match : assembly.shafts;
+  }, [assembly.shafts, selectedShaftId]);
+
   const rBase = params.baseCircleDiameterMm * 0.5 * MM_TO_SCENE;
   const rShaft = params.shaftDiameterMm * 0.5 * MM_TO_SCENE;
+  const rShaftCore = Math.max(0, Math.min(params.shaftDiameterMm - 2, params.shaftCoreBoreMm ?? 0)) * 0.5 * MM_TO_SCENE;
   const rJournal = params.journalDiameterMm * 0.5 * MM_TO_SCENE;
   const journalW = params.journalWidthMm * MM_TO_SCENE;
   const lobeW = params.lobeWidthMm * MM_TO_SCENE;
   const rRoller = params.rollerRadiusMm * MM_TO_SCENE;
   const rTappetFace = params.tappetFaceDiameterMm * 0.5 * MM_TO_SCENE;
   const inMaxLift = analysis.timingCard.intakePeakValveLiftMm * MM_TO_SCENE;
-  const exMaxLift = analysis.timingCard.exhaustPeakValveLiftMm * MM_TO_SCENE;
   const springRestH = Math.max(0.08, inMaxLift * 3.1 + 0.03);
   const valveStemLen = springRestH * 1.45;
   const rInValve = Math.max(0.024, params.intakeValveDiaMm * 0.5 * MM_TO_SCENE);
   const rExValve = Math.max(0.022, params.exhaustValveDiaMm * 0.5 * MM_TO_SCENE);
+  const primaryLenScene = (visibleShafts[0]?.lengthMm ?? 120) * MM_TO_SCENE + 0.06;
 
   // Build Three.js geometries scaled cleanly in scene units
   const geoms = useMemo(() => {
@@ -181,6 +218,7 @@ export function CamshaftAssemblyModel({
     exLobe.scale(MM_TO_SCENE, MM_TO_SCENE, MM_TO_SCENE);
     exLobe.computeVertexNormals();
 
+    const shaftCore = createHollowShaftGeometry(rShaft, rShaftCore, primaryLenScene);
     const camGear = createCamGearWheelGeometry(Math.max(rJournal * 1.45, rBase * 1.65), rShaft * 0.72, lobeW * 0.9, 40);
     const crankGear = createCamGearWheelGeometry(Math.max(rJournal * 0.75, rBase * 0.85), rShaft * 0.65, lobeW * 0.9, 20);
     const spring = createHelicalValveSpringGeometry(rInValve * 0.52, springRestH, Math.max(0.004, rInValve * 0.095));
@@ -190,13 +228,27 @@ export function CamshaftAssemblyModel({
       lobeW * 0.9
     );
 
-    return { inLobe, exLobe, camGear, crankGear, spring, lever };
-  }, [analysis.intakeProfile, analysis.exhaustProfile, params.lobeWidthMm, params.fingerPivotLengthMm, rBase, rJournal, rShaft, lobeW, rInValve, springRestH]);
+    return { inLobe, exLobe, shaftCore, camGear, crankGear, spring, lever };
+  }, [
+    analysis.intakeProfile,
+    analysis.exhaustProfile,
+    params.lobeWidthMm,
+    params.fingerPivotLengthMm,
+    rBase,
+    rJournal,
+    rShaft,
+    rShaftCore,
+    primaryLenScene,
+    lobeW,
+    rInValve,
+    springRestH,
+  ]);
 
   useEffect(() => {
     return () => {
       geoms.inLobe.dispose();
       geoms.exLobe.dispose();
+      geoms.shaftCore.dispose();
       geoms.camGear.dispose();
       geoms.crankGear.dispose();
       geoms.spring.dispose();
@@ -204,15 +256,51 @@ export function CamshaftAssemblyModel({
     };
   }, [geoms]);
 
-  // Compute global fit scale so every engine (Inline-2 up to V12) fits inside viewport uncropped
-  const { fitScale, centerOffsetY } = useMemo(() => {
+  // Curvature outline points on Cylinder #1 Intake lobe so mechanics see curvature safety right on 3D lobe
+  const inLobeOutlinePts = useMemo(() => {
+    const pts: Array<[number, number, number]> = [];
+    for (let i = 0; i < analysis.intakeProfile.length; i += 2) {
+      const p = analysis.intakeProfile[i];
+      pts.push([lobeW * 0.53, p.camXMm * MM_TO_SCENE, p.camYMm * MM_TO_SCENE]);
+    }
+    if (pts.length > 0) pts.push(pts[0]);
+    return pts;
+  }, [analysis.intakeProfile, lobeW]);
+
+  const primaryShaft = visibleShafts[0];
+  const intakeShaft =
+    visibleShafts.find((s) => s.role === 'intake') ??
+    visibleShafts.find((s) => s.role === 'combined');
+  const exhaustShaft =
+    visibleShafts.find((s) => s.role === 'exhaust') ??
+    visibleShafts.find((s) => s.role === 'combined');
+  const inSampleLobe =
+    intakeShaft?.lobes.find((l) => l.kind === 'intake');
+  const exSampleLobe =
+    exhaustShaft?.lobes.find((l) => l.kind === 'exhaust');
+
+  // Compute global or per-shaft/lobe-focus fit scale so every configuration (1-cyl to V12) frames sharply
+  const { fitScale, centerOffsetX, centerOffsetY, centerOffsetZ } = useMemo(() => {
+    if (lobeFocusMode && intakeShaft && inSampleLobe) {
+      const sy = intakeShaft.positionOffsetMm[1] * MM_TO_SCENE;
+      const sz = intakeShaft.positionOffsetMm[2] * MM_TO_SCENE;
+      const lx = inSampleLobe.axialXMm * MM_TO_SCENE;
+      const focusScale = Math.max(1.4, Math.min(3.2, 0.72 / Math.max(0.08, rBase + inMaxLift)));
+      return {
+        fitScale: focusScale,
+        centerOffsetX: -lx * focusScale,
+        centerOffsetY: -(sy + rBase * 0.9) * focusScale,
+        centerOffsetZ: -sz * focusScale,
+      };
+    }
+
     let minX = Infinity;
     let maxX = -Infinity;
     let minY = Infinity;
     let maxY = -Infinity;
     let minZ = Infinity;
     let maxZ = -Infinity;
-    for (const sh of assembly.shafts) {
+    for (const sh of visibleShafts) {
       minX = Math.min(minX, sh.xStartMm * MM_TO_SCENE);
       maxX = Math.max(maxX, sh.xEndMm * MM_TO_SCENE);
       const sy = sh.positionOffsetMm[1] * MM_TO_SCENE;
@@ -222,23 +310,22 @@ export function CamshaftAssemblyModel({
       minZ = Math.min(minZ, sz - 0.18);
       maxZ = Math.max(maxZ, sz + 0.18);
     }
-    const spanX = Math.max(0.45, maxX - minX + 0.32);
-    const spanY = Math.max(0.35, maxY - Math.min(minY, -0.05) + 0.18);
-    const spanZ = Math.max(0.35, maxZ - minZ + 0.2);
-    const scale = Math.max(0.32, Math.min(1.15, 1.75 / Math.max(spanX, spanY * 1.15, spanZ)));
+    const spanX = Math.max(0.32, maxX - minX + 0.28);
+    const spanY = Math.max(0.32, maxY - Math.min(minY, -0.05) + 0.18);
+    const spanZ = Math.max(0.32, maxZ - minZ + 0.2);
+    const scale = Math.max(0.32, Math.min(1.65, 1.78 / Math.max(spanX, spanY * 1.15, spanZ)));
+    const midX = (maxX + minX) * 0.5;
     const midY = (maxY + Math.min(minY, -0.04)) * 0.5;
-    return { fitScale: scale, centerOffsetY: -midY * scale };
-  }, [assembly]);
+    const midZ = (maxZ + minZ) * 0.5;
+    return {
+      fitScale: scale,
+      centerOffsetX: -midX * scale,
+      centerOffsetY: -midY * scale,
+      centerOffsetZ: -midZ * scale,
+    };
+  }, [visibleShafts, lobeFocusMode, intakeShaft, inSampleLobe, rBase, inMaxLift]);
 
-  const primaryShaft = assembly.shafts[0];
-  const intakeShaft = assembly.shafts.find((s) => s.role === 'intake') ?? primaryShaft;
-  const exhaustShaft = assembly.shafts.find((s) => s.role === 'exhaust') ?? primaryShaft;
-  const inSampleLobe =
-    intakeShaft?.lobes.find((l) => l.cylinderIndex === 0 && l.kind === 'intake') ?? intakeShaft?.lobes[0];
-  const exSampleLobe =
-    exhaustShaft?.lobes.find((l) => l.cylinderIndex === 0 && l.kind === 'exhaust') ?? exhaustShaft?.lobes[0];
-
-  useFrame((_, delta) => {
+  useFrame((state, delta) => {
     const dt = Math.min(0.05, delta);
     if (running) {
       const degPerSec = 95 * speedMultiplier * Math.max(0.35, params.designRpm / 6000);
@@ -256,7 +343,7 @@ export function CamshaftAssemblyModel({
     const degCam = degCA * 0.5;
 
     // 4-Stroke Camshafts turn at exactly 0.5x Crankshaft speed
-    for (let i = 0; i < assembly.shafts.length; i++) {
+    for (let i = 0; i < visibleShafts.length; i++) {
       const g = shaftRefs.current[i];
       if (g) g.rotation.x = -(degCam * Math.PI) / 180;
     }
@@ -272,16 +359,26 @@ export function CamshaftAssemblyModel({
     const pt = analysis.cycleSeries720[idx];
     if (!pt) return;
 
+    // Valve float separation physics when RPM exceeds predicted float limit
+    const floatInLoft =
+      analysis.dangers.hasValveFloat && pt.intakeValveLiftMm > analysis.timingCard.intakePeakValveLiftMm * 0.35
+        ? (running ? 0.015 * Math.abs(Math.sin(state.clock.elapsedTime * 20)) + 0.004 : 0.008)
+        : 0;
+    const floatExLoft =
+      analysis.dangers.hasValveFloat && pt.exhaustValveLiftMm > analysis.timingCard.exhaustPeakValveLiftMm * 0.35
+        ? (running ? 0.015 * Math.abs(Math.sin(state.clock.elapsedTime * 20 + 1.2)) + 0.004 : 0.008)
+        : 0;
+
     const inCamY = pt.intakeCamLiftMm * MM_TO_SCENE;
     const exCamY = pt.exhaustCamLiftMm * MM_TO_SCENE;
-    const inValY = pt.intakeValveLiftMm * MM_TO_SCENE;
-    const exValY = pt.exhaustValveLiftMm * MM_TO_SCENE;
+    const inValY = pt.intakeValveLiftMm * MM_TO_SCENE + floatInLoft;
+    const exValY = pt.exhaustValveLiftMm * MM_TO_SCENE + floatExLoft;
 
     if (inFollowerRef.current) {
-      inFollowerRef.current.position.y = rBase + inCamY + explodeProgress * 0.14;
+      inFollowerRef.current.position.y = rBase + inCamY + floatInLoft + explodeProgress * 0.14;
     }
     if (exFollowerRef.current) {
-      exFollowerRef.current.position.y = rBase + exCamY + explodeProgress * 0.14;
+      exFollowerRef.current.position.y = rBase + exCamY + floatExLoft + explodeProgress * 0.14;
     }
     if (inRollerRef.current && running) {
       inRollerRef.current.rotation.x += dt * 12 * speedMultiplier;
@@ -309,6 +406,22 @@ export function CamshaftAssemblyModel({
     }
     if (exSpringRef.current) {
       exSpringRef.current.scale.y = Math.max(0.32, (springRestH - exValY) / springRestH);
+    }
+
+    // Pulse emissive red/orange danger materials
+    const pulse = 0.45 + 0.55 * Math.abs(Math.sin(state.clock.elapsedTime * 7.5));
+    const hasLobeDanger = analysis.dangers.hasUndercut;
+    for (const mat of dangerPulseMatRefs.current) {
+      if (mat) mat.emissiveIntensity = hasLobeDanger ? pulse * 1.15 : 0;
+    }
+    for (const mat of hertzMatRefs.current) {
+      if (mat) mat.emissiveIntensity = analysis.dangers.hasHertzDanger ? pulse * 1.1 : 0;
+    }
+    for (const mat of springMatRefs.current) {
+      if (mat) {
+        mat.emissiveIntensity =
+          analysis.dangers.hasValveFloat || analysis.dangers.hasCoilBind ? pulse * 1.25 : 0;
+      }
     }
   });
 
@@ -370,7 +483,16 @@ export function CamshaftAssemblyModel({
               >
                 <mesh rotation={[0, 0, Math.PI / 2]}>
                   <cylinderGeometry args={[rRoller, rRoller, lobeW * 0.92, 24]} />
-                  <meshStandardMaterial color="#E2E8F0" metalness={0.94} roughness={0.14} />
+                  <meshStandardMaterial
+                    ref={(m) => {
+                      hertzMatRefs.current[isIn ? 0 : 1] = m;
+                    }}
+                    color={analysis.dangers.hasHertzDanger ? '#FCA5A5' : '#E2E8F0'}
+                    emissive="#EF4444"
+                    emissiveIntensity={0}
+                    metalness={0.94}
+                    roughness={0.14}
+                  />
                 </mesh>
               </group>
               <mesh rotation={[0, 0, Math.PI / 2]}>
@@ -394,7 +516,16 @@ export function CamshaftAssemblyModel({
                     24,
                   ]}
                 />
-                <meshStandardMaterial color="#CBD5E1" metalness={0.92} roughness={0.16} />
+                <meshStandardMaterial
+                  ref={(m) => {
+                    hertzMatRefs.current[isIn ? 0 : 1] = m;
+                  }}
+                  color={analysis.dangers.hasHertzDanger ? '#FCA5A5' : '#CBD5E1'}
+                  emissive="#EF4444"
+                  emissiveIntensity={0}
+                  metalness={0.92}
+                  roughness={0.16}
+                />
               </mesh>
               <mesh position={[0, 0.036, 0]}>
                 <cylinderGeometry
@@ -429,7 +560,18 @@ export function CamshaftAssemblyModel({
             position={[0, springRestH * 0.15 + explodeProgress * 0.2, 0]}
           >
             <mesh geometry={geoms.spring}>
-              <meshStandardMaterial color="#94A3B8" metalness={0.9} roughness={0.22} />
+              <meshStandardMaterial
+                ref={(m) => {
+                  springMatRefs.current[isIn ? 0 : 1] = m;
+                }}
+                color={
+                  analysis.dangers.hasValveFloat || analysis.dangers.hasCoilBind ? '#F87171' : '#94A3B8'
+                }
+                emissive="#DC2626"
+                emissiveIntensity={0}
+                metalness={0.9}
+                roughness={0.22}
+              />
             </mesh>
           </group>
           <group
@@ -455,8 +597,14 @@ export function CamshaftAssemblyModel({
     );
   };
 
+  const outlineColor = analysis.dangers.hasUndercut
+    ? '#EF4444'
+    : analysis.dangers.hasPressureAngleDanger
+      ? '#F2B84B'
+      : '#28C78A';
+
   return (
-    <group position={[0, centerOffsetY, 0]} scale={fitScale}>
+    <group position={[centerOffsetX, centerOffsetY, centerOffsetZ]} scale={fitScale}>
       {/* Synchronized 2x-Speed Crankshaft Timing Reference Gear */}
       {primaryShaft && (
         <group
@@ -485,12 +633,12 @@ export function CamshaftAssemblyModel({
         </group>
       )}
 
-      {/* Multi-Camshaft Assembly (1..4 Shafts + Bearings + Spoked Timing Gears + Conjugate Lobes) */}
-      {assembly.shafts.map((sh, sIdx) => {
+      {/* Multi-Camshaft Assembly (1..4 Shafts or Per-Shaft Isolation + Hollow Bore + TDC Pointer + Conjugate Lobes) */}
+      {visibleShafts.map((sh, sIdx) => {
         const shCenterX = ((sh.xStartMm + sh.xEndMm) * 0.5) * MM_TO_SCENE;
-        const shLen = sh.lengthMm * MM_TO_SCENE;
         const pos = sh.positionOffsetMm;
         const explodeY = (sh.role === 'combined' ? 0 : shIdxExplodeSign(sh)) * explodeProgress * 0.08;
+        const camGearR = Math.max(rJournal * 1.45, rBase * 1.65);
         return (
           <group
             key={sh.id}
@@ -501,16 +649,27 @@ export function CamshaftAssemblyModel({
             ]}
             rotation={[sh.bankAngleRad, 0, 0]}
           >
+            {/* Stationary 12-o'clock TDC Index Reference Pointer above Cam Sprocket */}
+            <group position={[(sh.xEndMm + 22) * MM_TO_SCENE + explodeProgress * 0.24, camGearR + 0.022, 0]}>
+              <mesh rotation={[Math.PI, 0, 0]}>
+                <coneGeometry args={[0.011, 0.024, 12]} />
+                <meshStandardMaterial color="#F59E0B" metalness={0.6} roughness={0.25} />
+              </mesh>
+            </group>
+
             <group
               ref={(el) => {
                 shaftRefs.current[sIdx] = el;
               }}
             >
-              {/* Machined Hollow Alloy Camshaft Core */}
-              <mesh position={[shCenterX, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
-                <cylinderGeometry args={[rShaft, rShaft, shLen + 0.06, 24]} />
+              {/* Dynamic Hollow or Solid Machined Alloy Camshaft Core */}
+              <mesh position={[shCenterX, 0, 0]} geometry={geoms.shaftCore}>
                 <meshStandardMaterial
-                  color="#94A3B8"
+                  color={
+                    analysis.dynamics.shaftWallThicknessMm < 2.2 && (params.shaftCoreBoreMm ?? 0) > 0.5
+                      ? '#FCA5A5'
+                      : '#94A3B8'
+                  }
                   metalness={0.9}
                   roughness={0.22}
                   wireframe={wireframe}
@@ -540,7 +699,7 @@ export function CamshaftAssemblyModel({
                 </mesh>
               ))}
 
-              {/* 40-Tooth 2:1 Camshaft Timing Sprocket at Front Nose */}
+              {/* 40-Tooth 2:1 Camshaft Timing Sprocket + Rotating TDC Timing Pin at Front Nose */}
               <group position={[(sh.xEndMm + 22) * MM_TO_SCENE + explodeProgress * 0.24, 0, 0]}>
                 <mesh geometry={geoms.camGear}>
                   <meshStandardMaterial
@@ -552,35 +711,58 @@ export function CamshaftAssemblyModel({
                     opacity={opacity}
                   />
                 </mesh>
-                <mesh position={[0, rJournal * 1.1, lobeW * 0.55]} rotation={[0, 0, Math.PI / 2]}>
-                  <cylinderGeometry args={[0.0055, 0.0055, 0.009, 10]} />
-                  <meshStandardMaterial color="#00D9FF" metalness={0.5} roughness={0.25} />
+                <mesh position={[0, camGearR * 0.78, lobeW * 0.58]} rotation={[0, 0, Math.PI / 2]}>
+                  <cylinderGeometry args={[0.007, 0.007, 0.012, 12]} />
+                  <meshStandardMaterial color="#00D9FF" emissive="#00D9FF" emissiveIntensity={0.45} metalness={0.4} roughness={0.2} />
                 </mesh>
               </group>
 
-              {/* Conjugate Cam Lobes (Exact Follower-Compensated Geometry) */}
-              {sh.lobes.map((lb) => (
-                <mesh
-                  key={lb.id}
-                  position={[
-                    lb.axialXMm * MM_TO_SCENE,
-                    0,
-                    0,
-                  ]}
-                  rotation={[(lb.camPhaseDeg * Math.PI) / 180, 0, 0]}
-                  geometry={lb.kind === 'intake' ? geoms.inLobe : geoms.exLobe}
-                >
-                  <meshStandardMaterial
-                    color={lb.kind === 'intake' ? '#38BDF8' : '#FB923C'}
-                    metalness={0.82}
-                    roughness={0.2}
-                    wireframe={wireframe}
-                    transparent={transparent}
-                    opacity={opacity}
-                    clippingPlanes={clipPlanes}
-                  />
-                </mesh>
-              ))}
+              {/* Conjugate Cam Lobes (Exact Follower-Compensated Geometry + Curvature Ring) */}
+              {sh.lobes.map((lb, lIdx) => {
+                const isSampleIn = inSampleLobe && lb.id === inSampleLobe.id;
+                return (
+                  <group
+                    key={lb.id}
+                    position={[lb.axialXMm * MM_TO_SCENE, 0, 0]}
+                    rotation={[(lb.camPhaseDeg * Math.PI) / 180, 0, 0]}
+                  >
+                    <mesh geometry={lb.kind === 'intake' ? geoms.inLobe : geoms.exLobe}>
+                      <meshStandardMaterial
+                        ref={(m) => {
+                          if (sIdx === 0 && lIdx < 2) {
+                            dangerPulseMatRefs.current[lIdx] = m;
+                          }
+                        }}
+                        color={
+                          analysis.dangers.hasUndercut
+                            ? '#EF4444'
+                            : lb.kind === 'intake'
+                              ? '#38BDF8'
+                              : '#FB923C'
+                        }
+                        emissive="#DC2626"
+                        emissiveIntensity={0}
+                        metalness={0.82}
+                        roughness={0.2}
+                        wireframe={wireframe}
+                        transparent={transparent}
+                        opacity={opacity}
+                        clippingPlanes={clipPlanes}
+                      />
+                    </mesh>
+                    {isSampleIn && inLobeOutlinePts.length > 2 && (
+                      <Line points={inLobeOutlinePts} color={outlineColor} lineWidth={2} />
+                    )}
+                    {showDimensions && (selectedShaftId !== 'all' || lobeFocusMode) && (
+                      <Html position={[0, -(rBase + 0.03), 0]} center>
+                        <div className="pointer-events-none whitespace-nowrap bg-[#0D0D0D]/90 border border-[#292929] px-1 py-0.5 text-[8px] font-mono-num text-[#CBD5E1] rounded-[2px]">
+                          #{lb.cylinderIndex + 1} {lb.kind === 'intake' ? 'IN' : 'EX'} ({lb.camPhaseDeg.toFixed(0)}C)
+                        </div>
+                      </Html>
+                    )}
+                  </group>
+                );
+              })}
             </group>
           </group>
         );
@@ -610,7 +792,20 @@ export function CamshaftAssemblyModel({
         rExValve
       )}
 
-      {/* 3D Dimension Lines & Callouts */}
+      {showDimensions && inSampleLobe && analysis.dangers.hasUndercut && (
+        <Html
+          position={[
+            inSampleLobe.axialXMm * MM_TO_SCENE,
+            (intakeShaft?.positionOffsetMm[1] ?? 0) * MM_TO_SCENE + rBase + 0.08,
+            (intakeShaft?.positionOffsetMm[2] ?? 0) * MM_TO_SCENE,
+          ]}
+          center
+        >
+          <div className="pointer-events-none whitespace-nowrap bg-[#7F1D1D]/95 border border-[#EF4444] px-1.5 py-0.5 text-[9px] font-mono-num text-[#FEE2E2] rounded-[2px]">
+            DANGER: UNDERCUT FLANK ({analysis.dynamics.minCamCurvatureRadiusMm.toFixed(2)} mm)
+          </div>
+        </Html>
+      )}
       {showDimensions && primaryShaft && (
         <group>
           <Line
@@ -637,7 +832,7 @@ export function CamshaftAssemblyModel({
             <Html
               position={[
                 inSampleLobe.axialXMm * MM_TO_SCENE,
-                primaryShaft.positionOffsetMm[1] * MM_TO_SCENE + rBase + params.intakeCamLiftMm * MM_TO_SCENE + 0.44,
+                primaryShaft.positionOffsetMm[1] * MM_TO_SCENE + rBase + springRestH * 1.45 + 0.14,
                 primaryShaft.positionOffsetMm[2] * MM_TO_SCENE,
               ]}
               center
