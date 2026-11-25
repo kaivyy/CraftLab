@@ -28,6 +28,7 @@ import {
 import {
   applyPistonPresetToCamParams,
   buildPistonParamsFromCamParams,
+  syncCamParamsFromLivePistonParams,
 } from '@/modules/camshaft/camEngineLayout';
 import { CAMSHAFT_PRESETS, DEFAULT_CAMSHAFT_PARAMS } from '@/modules/camshaft/presets';
 import type { CamshaftDesignParams } from '@/modules/camshaft/types';
@@ -1327,9 +1328,9 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
 
   syncCamshaftFromPistonEngine: () =>
     set((s) => {
-      const synced = applyPistonPresetToCamParams(
+      const synced = syncCamParamsFromLivePistonParams(
         s.camshaftParams,
-        s.pistonEngineParams.presetId
+        s.pistonEngineParams
       );
       saveCamshaftParams(synced);
       const projectsPatch = persistActiveWorkshopBuildIfApplicable(

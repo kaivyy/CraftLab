@@ -301,7 +301,13 @@ export function PistonEngineStudioView() {
                   { value: 'otto_2s', label: '2-Stroke Otto' },
                   { value: 'diesel_4s', label: '4-Stroke Diesel' },
                 ]}
-                onChange={(val) => updatePistonEngineParam('cycleType', val as PistonCycleType)}
+                onChange={(val) => {
+                  const nextCycle = val as PistonCycleType;
+                  updatePistonEngineParam('cycleType', nextCycle);
+                  if (nextCycle === 'diesel_4s' || pistonEngineParams.cycleType === 'diesel_4s') {
+                    updatePistonEngineParam('valveIncludedAngleDeg', undefined);
+                  }
+                }}
               />
             </div>
           </div>
@@ -451,6 +457,8 @@ export function PistonEngineStudioView() {
                 updatePistonEngineParam('valvesPerCyl', nextIn + nextEx);
                 updatePistonEngineParam('intakeValvesPerCyl', nextIn);
                 updatePistonEngineParam('exhaustValvesPerCyl', nextEx);
+                updatePistonEngineParam('valveIncludedAngleDeg', undefined);
+                updatePistonEngineParam('followerStyle', undefined);
               }}
             />
           </div>
@@ -464,47 +472,103 @@ export function PistonEngineStudioView() {
             const valveMode: '2v' | '3v' | '4v' =
               curIn === 2 && curEx === 1 ? '3v' : curIn === 2 && curEx === 2 ? '4v' : '2v';
             return (
-              <div className="grid grid-cols-2 gap-1.5 min-w-0">
-                <div className="min-w-0">
-                  <span className="block text-[10px] text-[#8A8A8A] mb-1">Valve Count</span>
-                  <CadDropdown
-                    ariaLabel="Valve Count"
-                    className="[&>button]:cursor-pointer"
-                    value={valveMode}
-                    options={[
-                      { value: '2v' as const, label: '2V (1 In / 1 Ex)' },
-                      { value: '3v' as const, label: '3V (2 In / 1 Ex)' },
-                      { value: '4v' as const, label: '4V (2 In / 2 Ex)' },
-                    ]}
-                    onChange={(mode) => {
-                      const nextIn: 1 | 2 = mode === '2v' ? 1 : 2;
-                      const nextEx: 1 | 2 = mode === '4v' ? 2 : 1;
-                      const nextVt: ValvetrainArchitectureId =
-                        mode === '2v'
-                          ? activeVt === 'ohv_pushrod'
-                            ? 'ohv_pushrod'
-                            : 'sohc'
-                          : mode === '3v'
-                            ? 'sohc'
-                            : 'dohc';
-                      updatePistonEngineParam('intakeValvesPerCyl', nextIn);
-                      updatePistonEngineParam('exhaustValvesPerCyl', nextEx);
-                      updatePistonEngineParam('valvesPerCyl', nextIn + nextEx);
-                      updatePistonEngineParam('valvetrainArchitecture', nextVt);
-                    }}
-                  />
+              <div className="space-y-2">
+                <div className="grid grid-cols-2 gap-1.5 min-w-0">
+                  <div className="min-w-0">
+                    <span className="block text-[10px] text-[#8A8A8A] mb-1">Valve Count</span>
+                    <CadDropdown
+                      ariaLabel="Valve Count"
+                      className="[&>button]:cursor-pointer"
+                      value={valveMode}
+                      options={[
+                        { value: '2v' as const, label: '2V (1 In / 1 Ex)' },
+                        { value: '3v' as const, label: '3V (2 In / 1 Ex)' },
+                        { value: '4v' as const, label: '4V (2 In / 2 Ex)' },
+                      ]}
+                      onChange={(mode) => {
+                        const nextIn: 1 | 2 = mode === '2v' ? 1 : 2;
+                        const nextEx: 1 | 2 = mode === '4v' ? 2 : 1;
+                        const nextVt: ValvetrainArchitectureId =
+                          mode === '2v'
+                            ? activeVt === 'ohv_pushrod'
+                              ? 'ohv_pushrod'
+                              : 'sohc'
+                            : mode === '3v'
+                              ? 'sohc'
+                              : 'dohc';
+                        updatePistonEngineParam('intakeValvesPerCyl', nextIn);
+                        updatePistonEngineParam('exhaustValvesPerCyl', nextEx);
+                        updatePistonEngineParam('valvesPerCyl', nextIn + nextEx);
+                        updatePistonEngineParam('valvetrainArchitecture', nextVt);
+                        updatePistonEngineParam('valveIncludedAngleDeg', undefined);
+                        updatePistonEngineParam('followerStyle', undefined);
+                      }}
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="block text-[10px] text-[#8A8A8A] mb-1">Cooling Architecture</span>
+                    <CadDropdown
+                      ariaLabel="Cooling Architecture"
+                      className="[&>button]:cursor-pointer"
+                      value={pistonEngineParams.coolingStyle ?? 'liquid'}
+                      options={[
+                        { value: 'liquid' as const, label: 'Liquid Jacket' },
+                        { value: 'air_finned' as const, label: 'Air-Cooled Fins' },
+                      ]}
+                      onChange={(style) => updatePistonEngineParam('coolingStyle', style)}
+                    />
+                  </div>
                 </div>
-                <div className="min-w-0">
-                  <span className="block text-[10px] text-[#8A8A8A] mb-1">Cooling Architecture</span>
-                  <CadDropdown
-                    ariaLabel="Cooling Architecture"
-                    className="[&>button]:cursor-pointer"
-                    value={pistonEngineParams.coolingStyle ?? 'liquid'}
-                    options={[
-                      { value: 'liquid' as const, label: 'Liquid Jacket' },
-                      { value: 'air_finned' as const, label: 'Air-Cooled Fins' },
-                    ]}
-                    onChange={(style) => updatePistonEngineParam('coolingStyle', style)}
+
+                <NumberInputRow
+                  id="ice-valve-angle"
+                  label="Valve Included Angle"
+                  value={activeCycle.partDimensions.valveIncludedAngleDeg}
+                  defaultValue={activePreset.params.valveIncludedAngleDeg ?? (pistonEngineParams.cycleType === 'diesel_4s' ? 0 : activeVt === 'ohv_pushrod' ? 24 : activeVt === 'sohc' ? 38 : 28)}
+                  unit="deg"
+                  min={0}
+                  max={62}
+                  step={0.5}
+                  onChange={(v) =>
+                    updatePistonEngineParam(
+                      'valveIncludedAngleDeg',
+                      Number(Math.max(0, Math.min(62, v)).toFixed(1))
+                    )
+                  }
+                />
+
+                <div className="grid grid-cols-2 gap-1.5">
+                  <NumberInputRow
+                    id="ice-in-valve-dia"
+                    label="Intake Valve Dia"
+                    value={activeCycle.partDimensions.intakeValveDiaMm}
+                    defaultValue={Number((pistonEngineParams.boreMm * (activeVt === 'dohc' && curIn === 2 ? 0.405 : 0.46)).toFixed(1))}
+                    unit="mm"
+                    min={12}
+                    max={68}
+                    step={0.5}
+                    onChange={(v) =>
+                      updatePistonEngineParam(
+                        'intakeValveDiaMm',
+                        Number(Math.max(12, Math.min(68, v)).toFixed(1))
+                      )
+                    }
+                  />
+                  <NumberInputRow
+                    id="ice-ex-valve-dia"
+                    label="Exhaust Valve Dia"
+                    value={activeCycle.partDimensions.exhaustValveDiaMm}
+                    defaultValue={Number((pistonEngineParams.boreMm * (activeVt === 'dohc' && curEx === 2 ? 0.345 : 0.39)).toFixed(1))}
+                    unit="mm"
+                    min={10}
+                    max={60}
+                    step={0.5}
+                    onChange={(v) =>
+                      updatePistonEngineParam(
+                        'exhaustValveDiaMm',
+                        Number(Math.max(10, Math.min(60, v)).toFixed(1))
+                      )
+                    }
                   />
                 </div>
               </div>

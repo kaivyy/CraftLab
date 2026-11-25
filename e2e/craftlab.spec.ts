@@ -908,6 +908,13 @@ test.describe('CRAFTLAB Desktop, Tablet & Mobile Verification', () => {
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
 
+    // Switch back to Desktop Piston Studio, verify custom Valve Included Angle & Valve Dia controls sync live
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const iceValveAngle = page.locator('#ice-valve-angle');
+    await iceValveAngle.scrollIntoViewIfNeeded();
+    await iceValveAngle.fill('32');
+    await expect(page.getByText(/Ang 32 deg/).first()).toBeVisible();
+
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.getByRole('button', { name: 'Electric Motors', exact: true }).click();
     const motorStage = page.getByTestId('motor-canvas-stage');

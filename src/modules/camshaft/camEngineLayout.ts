@@ -1575,6 +1575,15 @@ export function buildPistonParamsFromCamParams(
   const valvesPerCyl = intakeValvesPerCyl + exhaustValvesPerCyl;
 
   const resolvedAnalysis = analysis ?? computeCamshaftAnalysis(camParams);
+  const blueprint = resolveValvetrainBlueprint(camParams);
+  const followerStyle =
+    blueprint.rockerStyle === 'ohv_pushrod_rocker'
+      ? ('ohv_pushrod' as const)
+      : blueprint.rockerStyle === 'direct_bucket'
+        ? ('direct_bucket' as const)
+        : blueprint.rockerStyle === 'finger_follower'
+          ? ('finger_follower' as const)
+          : ('rocker_arm' as const);
   const snap = resolvedAnalysis.valveTiming.snapshot;
   const tc = resolvedAnalysis.timingCard;
 
@@ -1648,6 +1657,10 @@ export function buildPistonParamsFromCamParams(
     valvetrainArchitecture,
     intakeValvesPerCyl,
     exhaustValvesPerCyl,
+    valveIncludedAngleDeg: blueprint.valveIncludedAngleDeg,
+    intakeValveDiaMm: camParams.intakeValveDiaMm,
+    exhaustValveDiaMm: camParams.exhaustValveDiaMm,
+    followerStyle,
     coolingStyle: inferCoolingStyleFromCam(camParams),
     cylinderOrientation: inferCylinderOrientationFromCam(camParams),
     camCoupling: {
@@ -1661,7 +1674,108 @@ export function buildPistonParamsFromCamParams(
       intakeValveDiaMm: camParams.intakeValveDiaMm,
       exhaustValveDiaMm: camParams.exhaustValveDiaMm,
       intakeValvesPerCyl,
+      valveIncludedAngleDeg: blueprint.valveIncludedAngleDeg,
+      followerType: camParams.followerType,
+      rockerArmRatio: camParams.rockerArmRatio,
+      baseCircleDiameterMm: camParams.baseCircleDiameterMm,
+      intakeCamLiftMm: camParams.intakeCamLiftMm,
+      exhaustCamLiftMm: camParams.exhaustCamLiftMm,
+      rollerRadiusMm: camParams.rollerRadiusMm,
     },
     dryMassKg,
+  };
+}
+
+/**
+ * Sync live (including customized) Piston Engine Studio parameters back into Camshaft Designer
+ * without losing custom bore, stroke, con-rod, compression, valve angle, or valve diameters.
+ */
+export function syncCamParamsFromLivePistonParams(
+  currentCam: CamshaftDesignParams,
+  piston: PistonEngineParams
+): CamshaftDesignParams {
+  const fromPreset = applyPistonPresetToCamParams(currentCam, piston.presetId);
+  const engineConfig = mapPistonPresetLayout(piston.layout, piston.cylinderCount);
+  const cylCount = getCylinderCountForConfig(engineConfig);
+  const valvetrainArch: CamValvetrainArch =
+    piston.valvetrainArchitecture === 'ohv_pushrod'
+      ? 'ohv'
+      : piston.valvetrainArchitecture ?? fromPreset.valvetrainArch;
+  const inV: 1 | 2 =
+    piston.intakeValvesPerCyl ?? (valvetrainArch === 'dohc' ? 2 : 1);
+  const exV: 1 | 2 =
+    piston.exhaustValvesPerCyl ?? (valvetrainArch === 'dohc' ? 2 : inV);
+  const isDiesel = piston.cycleType === 'diesel_4s';
+  const resolvedAngle =
+    isDiesel
+      ? 0
+      : piston.valveIncludedAngleDeg ??
+        fromPreset.valveIncludedAngleDeg ??
+        (valvetrainArch === 'ohv' ? 15 : valvetrainArch === 'dohc' ? 28 : inV === 2 ? 38 : 52);
+  const resolvedFollower =
+    valvetrainArch === 'ohv'
+      ? 'roller_follower'
+      : valvetrainArch === 'sohc'
+        ? 'rocker_arm'
+        : piston.followerStyle === 'direct_bucket'
+          ? 'flat_tappet'
+          : piston.followerStyle === 'finger_follower'
+            ? 'finger_follower'
+            : fromPreset.followerType;
+  const inDia = Number(
+    (
+      piston.intakeValveDiaMm ??
+      Math.max(12, piston.boreMm * (valvetrainArch === 'dohc' && inV === 2 ? 0.405 : 0.46))
+    ).toFixed(1)
+  );
+  const exDia = Number(
+    (
+      piston.exhaustValveDiaMm ??
+      Math.max(10, piston.boreMm * (valvetrainArch === 'dohc' && exV === 2 ? 0.345 : 0.39))
+    ).toFixed(1)
+  );
+  const isCustomBlock =
+    Math.abs(fromPreset.boreMm - piston.boreMm) > 0.05 ||
+    Math.abs(fromPreset.strokeMm - piston.strokeMm) > 0.05 ||
+    fromPreset.engineConfig !== engineConfig ||
+    fromPreset.valvetrainArch !== valvetrainArch ||
+    piston.valveIncludedAngleDeg !== undefined ||
+    piston.intakeValveDiaMm !== undefined ||
+    piston.exhaustValveDiaMm !== undefined;
+
+  return {
+    ...fromPreset,
+    targetEnginePresetId: isCustomBlock
+      ? 'custom_target_engine'
+      : fromPreset.targetEnginePresetId,
+    engineConfig,
+    valvetrainArch,
+    cylinderCount: cylCount,
+    bankAngleDeg:
+      piston.layout === 'single' || piston.layout === 'inline'
+        ? 0
+        : piston.layout === 'boxer'
+          ? 180
+          : piston.bankAngleDeg,
+    boreMm: piston.boreMm,
+    strokeMm: piston.strokeMm,
+    conRodLengthMm: piston.conRodLengthMm,
+    staticCompressionRatio: piston.compressionRatio,
+    designRpm: piston.redlineRpm,
+    intakeValvesPerCyl: inV,
+    exhaustValvesPerCyl: exV,
+    valveIncludedAngleDeg: Number(Math.max(0, Math.min(62, resolvedAngle)).toFixed(1)),
+    intakeValveDiaMm: inDia,
+    exhaustValveDiaMm: exDia,
+    followerType: resolvedFollower,
+    rockerArmRatio:
+      resolvedFollower === 'flat_tappet'
+        ? 1.0
+        : fromPreset.rockerArmRatio,
+    fuelType: isDiesel
+      ? 'diesel_cetane51'
+      : fromPreset.fuelType === 'diesel_cetane51'
+        ? 'pump_98'
+        : fromPreset.fuelType,
   };
 }

@@ -21,6 +21,7 @@ import {
   computeCylinder1ValveClearanceMm,
   computeEngineDisplacementCc,
   getCylinderCountForConfig,
+  syncCamParamsFromLivePistonParams,
   verifyCamshaftJournalClearanceMm,
   verifyValvetrainEnvelopeClearanceMm,
 } from '@/modules/camshaft/camEngineLayout';
@@ -1836,5 +1837,79 @@ describe('CRAFTLAB Camshaft Designer & Valvetrain Engineering Module', () => {
     expect(restoredProj.versions[0].label).toBe('v1.0 Stage 2');
     expect(restoredProj.versions[0].camshaftData?.intakeCamLiftMm).toBeCloseTo(7.35, 3);
     expect(restoredProj.versions[0].pistonEngineData?.boreMm).toBe(60);
+  });
+
+  it('aligns V-valve pentroof geometry, direct bucket vs finger follower topology, and bidirectional Piston <-> Camshaft custom valve sync', () => {
+    const ninja250 = CAMSHAFT_PRESETS.find((p) => p.id === 'kawasaki_ninja_250_ex250p')!.params;
+    const zx25r = CAMSHAFT_PRESETS.find((p) => p.id === 'kawasaki_ninja_zx25r_i4')!.params;
+    const cbr250rr = CAMSHAFT_PRESETS.find((p) => p.id === 'honda_cbr250rr_mc51')!.params;
+    const cb150r = CAMSHAFT_PRESETS.find((p) => p.id === 'honda_cb150r_cbr150r_k56')!.params;
+    const diesel2gd = CAMSHAFT_PRESETS.find((p) => p.id === 'toyota_2gdftv_innova_fortuner')!.params;
+
+    expect(cb150r.followerType).toBe('finger_follower');
+
+    const checkSynced = (
+      cam: typeof ninja250,
+      expAngle: number,
+      expStyle: 'direct_bucket' | 'finger_follower',
+      expRatio: number,
+      expFead: string
+    ) => {
+      const syncedPiston = buildPistonParamsFromCamParams(cam, DEFAULT_PISTON_ENGINE_PARAMS);
+      const dims = computePistonPartDimensions(syncedPiston);
+      const head = verifyPiston3DHeadGeometry(syncedPiston);
+      const halfRad = ((dims.valveIncludedAngleDeg * 0.5) * Math.PI) / 180;
+      const tipSpreadMm = 2 * dims.valveLengthMm * Math.sin(halfRad);
+
+      expect(dims.valveIncludedAngleDeg).toBe(expAngle);
+      expect(dims.followerStyle).toBe(expStyle);
+      expect(dims.rockerArmRatio).toBeCloseTo(expRatio, 2);
+      expect(dims.intakeValveDiaMm).toBeCloseTo(cam.intakeValveDiaMm, 1);
+      expect(dims.exhaustValveDiaMm).toBeCloseTo(cam.exhaustValveDiaMm, 1);
+      expect(dims.layout.feadArchitecture).toBe(expFead);
+      expect(dims.layout.camGearGapMm).toBeGreaterThan(2);
+      expect(head.allValvesInsideBore).toBe(true);
+      if (expAngle > 0) {
+        expect(tipSpreadMm).toBeGreaterThan(15);
+      } else {
+        expect(tipSpreadMm).toBe(0);
+      }
+    };
+
+    checkSynced(ninja250, 28, 'direct_bucket', 1.0, 'moto_internal');
+    checkSynced(zx25r, 24, 'finger_follower', 1.35, 'moto_internal');
+    checkSynced(cbr250rr, 26, 'direct_bucket', 1.0, 'moto_internal');
+    checkSynced(cb150r, 26, 'finger_follower', 1.25, 'moto_internal');
+    checkSynced(diesel2gd, 0, 'finger_follower', diesel2gd.rockerArmRatio, 'i4_transverse');
+
+    // Verify bidirectional custom valve angle & diameter edits sync from Piston Studio back to Camshaft Studio
+    const baseI2 = PISTON_ENGINE_PRESETS.find((p) => p.id === 'inline_2_650')!.params;
+    const baseDims = computePistonPartDimensions(baseI2);
+    expect(baseDims.valveIncludedAngleDeg).toBe(28);
+    expect(baseDims.followerStyle).toBe('direct_bucket');
+    expect(baseDims.layout.feadArchitecture).toBe('moto_internal');
+
+    const customI2 = {
+      ...baseI2,
+      boreMm: 78,
+      valveIncludedAngleDeg: 34.5,
+      intakeValveDiaMm: 30.0,
+      exhaustValveDiaMm: 25.0,
+    };
+    const customDims = computePistonPartDimensions(customI2);
+    const customOp = computePistonEngineOperatingPoint(customI2, 100);
+    const baseOp = computePistonEngineOperatingPoint(baseI2, 100);
+    expect(customDims.valveIncludedAngleDeg).toBe(34.5);
+    expect(customDims.intakeValveDiaMm).toBe(30.0);
+    expect(customOp.peakPowerHp).not.toBeCloseTo(baseOp.peakPowerHp, 1);
+
+    const syncedBackToCam = syncCamParamsFromLivePistonParams(ninja250, customI2);
+    const backAsm = buildCamshaftAssemblySpec(syncedBackToCam);
+    expect(syncedBackToCam.boreMm).toBe(78);
+    expect(syncedBackToCam.intakeValveDiaMm).toBe(30.0);
+    expect(syncedBackToCam.exhaustValveDiaMm).toBe(25.0);
+    expect(backAsm.valvetrainBlueprint.valveIncludedAngleDeg).toBe(34.5);
+    expect(backAsm.valvetrainBlueprint.intakeValveTiltDeg).toBeCloseTo(17.25, 2);
+    expect(backAsm.valvetrainBlueprint.exhaustValveTiltDeg).toBeCloseTo(-17.25, 2);
   });
 });

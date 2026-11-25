@@ -32,6 +32,12 @@ export type TimingDriveArchitectureId =
 
 export type ValvetrainArchitectureId = 'dohc' | 'sohc' | 'ohv_pushrod';
 
+export type PistonFollowerStyleId =
+  | 'direct_bucket'
+  | 'finger_follower'
+  | 'rocker_arm'
+  | 'ohv_pushrod';
+
 export interface PistonCamCoupling {
   sourcePresetId: string;
   intakeDurationDegCA: number;
@@ -43,6 +49,18 @@ export interface PistonCamCoupling {
   intakeValveDiaMm: number;
   exhaustValveDiaMm: number;
   intakeValvesPerCyl: 1 | 2;
+  valveIncludedAngleDeg?: number;
+  followerType?:
+    | 'flat_tappet'
+    | 'roller_follower'
+    | 'mushroom_tappet'
+    | 'finger_follower'
+    | 'rocker_arm';
+  rockerArmRatio?: number;
+  baseCircleDiameterMm?: number;
+  intakeCamLiftMm?: number;
+  exhaustCamLiftMm?: number;
+  rollerRadiusMm?: number;
 }
 
 export interface PistonEngineParams {
@@ -61,6 +79,10 @@ export interface PistonEngineParams {
   valvetrainArchitecture?: ValvetrainArchitectureId;
   intakeValvesPerCyl?: 1 | 2;
   exhaustValvesPerCyl?: 1 | 2;
+  valveIncludedAngleDeg?: number;
+  intakeValveDiaMm?: number;
+  exhaustValveDiaMm?: number;
+  followerStyle?: PistonFollowerStyleId;
   coolingStyle?: 'liquid' | 'air_finned';
   cylinderOrientation?: 'vertical' | 'horizontal';
   camCoupling?: PistonCamCoupling;
@@ -233,6 +255,7 @@ export interface PistonPartDimensions {
   camLobeLiftMm: number;
   rockerArmRatio: number;
   rollerFollowerDiaMm: number;
+  followerStyle: PistonFollowerStyleId;
   valvetrainType: string;
   camshaftJournalDiaMm: number;
   crankMainJournalDiaMm: number;
@@ -1048,7 +1071,149 @@ export function computePistonPartDimensions(params: PistonEngineParams): PistonP
     timingElementCount = 3;
   }
 
-  // Real OEM & Engine-Atlas / K20A / 2JZ-GTE / Ducati timing gear, pulley & belt/chain dimensions (mm)
+  const isRadial = params.layout === 'radial';
+  const isDiesel = params.cycleType === 'diesel_4s';
+  const inCount: 1 | 2 = isRadial
+    ? 1
+    : (params.intakeValvesPerCyl ?? (params.valvesPerCyl >= 3 ? 2 : 1));
+  const exCount: 1 | 2 = isRadial
+    ? 1
+    : (params.exhaustValvesPerCyl ?? (params.valvesPerCyl >= 4 ? 2 : 1));
+  const totalValvesResolved = inCount + exCount;
+  const isFourValve = vtArch === 'dohc' && totalValvesResolved >= 4;
+
+  // Resolve exact follower style (honoring Camshaft link/preset or architecture convention)
+  let followerStyle: PistonFollowerStyleId;
+  if (isRadial || vtArch === 'ohv_pushrod') {
+    followerStyle = 'ohv_pushrod';
+  } else if (vtArch === 'sohc') {
+    followerStyle = 'rocker_arm';
+  } else if (params.followerStyle) {
+    followerStyle = params.followerStyle;
+  } else if (params.camCoupling?.followerType) {
+    followerStyle =
+      params.camCoupling.followerType === 'finger_follower' ||
+      params.camCoupling.followerType === 'rocker_arm'
+        ? 'finger_follower'
+        : 'direct_bucket';
+  } else {
+    followerStyle =
+      params.presetId === 'inline_2_650' || params.presetId === 'inline_6_2jz'
+        ? 'direct_bucket'
+        : 'finger_follower';
+  }
+
+  // Resolve exact valve included angle (deg), valve diameters & valvetrain lift/rocker ratio
+  const defaultIncludedAngleDeg = isDiesel
+    ? 0
+    : isRadial
+      ? 46
+      : vtArch === 'ohv_pushrod'
+        ? 24
+        : vtArch === 'sohc'
+          ? totalValvesResolved >= 3
+            ? 38
+            : 50
+          : isFourValve
+            ? params.redlineRpm >= 10000 || bore <= 76
+              ? 26
+              : 28
+            : 42;
+  const rawIncludedAngle =
+    params.valveIncludedAngleDeg ??
+    params.camCoupling?.valveIncludedAngleDeg ??
+    defaultIncludedAngleDeg;
+  const valveIncludedAngleDeg = Number(
+    Math.max(0, Math.min(62, Number.isFinite(rawIncludedAngle) ? rawIncludedAngle : defaultIncludedAngleDeg)).toFixed(1)
+  );
+
+  const fallbackInValveDia = bore * (isFourValve ? 0.405 : 0.46);
+  const fallbackExValveDia = bore * (isFourValve ? 0.345 : 0.39);
+  const intakeValveDiaMm = Number(
+    Math.max(
+      10,
+      Math.min(
+        bore * 0.65,
+        params.intakeValveDiaMm ?? params.camCoupling?.intakeValveDiaMm ?? fallbackInValveDia
+      )
+    ).toFixed(2)
+  );
+  const exhaustValveDiaMm = Number(
+    Math.max(
+      9,
+      Math.min(
+        bore * 0.6,
+        params.exhaustValveDiaMm ?? params.camCoupling?.exhaustValveDiaMm ?? fallbackExValveDia
+      )
+    ).toFixed(2)
+  );
+
+  const isHighRpmNa = params.boostBar <= 0.05 && params.redlineRpm >= 8500;
+  const defaultRockerRatio = isRadial
+    ? 1.5
+    : vtArch === 'ohv_pushrod'
+      ? 1.6
+      : vtArch === 'sohc'
+        ? 1.55
+        : followerStyle === 'direct_bucket'
+          ? 1.0
+          : isHighRpmNa
+            ? 1.45
+            : 1.48;
+  const rockerArmRatio = Number(
+    Math.max(
+      1.0,
+      Math.min(2.2, params.camCoupling?.rockerArmRatio ?? defaultRockerRatio)
+    ).toFixed(2)
+  );
+  const camBaseCircleDiaMm =
+    Math.round(
+      Math.max(
+        20,
+        params.camCoupling?.baseCircleDiameterMm ?? Math.max(26, bore * 0.38)
+      ) * 10
+    ) / 10;
+  const maxValveLiftMm = Number(
+    Math.max(
+      3.5,
+      Math.min(
+        intakeValveDiaMm * 0.42,
+        params.camCoupling?.peakValveLiftMm ??
+          Math.min(intakeValveDiaMm * 0.31, Math.max(7.5, stroke * 0.135))
+      )
+    ).toFixed(2)
+  );
+  const camLobeLiftMm = Number(
+    Math.max(
+      2.5,
+      params.camCoupling?.intakeCamLiftMm ?? maxValveLiftMm / Math.max(1.0, rockerArmRatio)
+    ).toFixed(2)
+  );
+  const rollerFollowerDiaMm =
+    Math.round(
+      Math.max(
+        10,
+        params.camCoupling?.rollerRadiusMm !== undefined
+          ? params.camCoupling.rollerRadiusMm * 2
+          : Math.max(14, bore * 0.21)
+      ) * 10
+    ) / 10;
+  const valvetrainType = isRadial
+    ? 'OHV Pushrod Rocker (2V)'
+    : vtArch === 'ohv_pushrod'
+      ? 'OHV Cam-in-Block Pushrod Rocker (2V)'
+      : vtArch === 'sohc'
+        ? totalValvesResolved >= 3
+          ? `SOHC ${totalValvesResolved}V Y-Fork Roller Rocker`
+          : 'SOHC Single-Cam Roller Rocker'
+        : followerStyle === 'direct_bucket'
+          ? `DOHC ${totalValvesResolved}V Direct Bucket (Shim-Under)`
+          : `DOHC ${totalValvesResolved}V Roller Finger Follower`;
+
+  const valveLengthMm =
+    Math.round(Math.max(46, bore * (isFourValve ? 1.12 : 1.18)) * 10) / 10;
+  const camshaftJournalDiaMm = Math.max(18, bore * 0.31);
+
   const bankCountForCam =
     params.layout === 'v_angle' || params.layout === 'boxer'
       ? 2
@@ -1062,9 +1227,23 @@ export function computePistonPartDimensions(params: PistonEngineParams): PistonP
       : vtArch === 'ohv_pushrod'
         ? 1
         : bankCountForCam * camSprocketsPerBank;
-  const fullCamCenterSpacingMm = Math.round(bore * 1.46 * 10) / 10;
+  const halfTiltRadForCam =
+    (isDiesel || valveIncludedAngleDeg <= 0.5 ? 0 : valveIncludedAngleDeg * 0.5) *
+    (Math.PI / 180);
+  const zSeatEstMm = bore * 0.22;
+  const zCamSideMm =
+    followerStyle === 'direct_bucket'
+      ? zSeatEstMm + (valveLengthMm + camBaseCircleDiaMm * 0.5 + 8) * Math.sin(halfTiltRadForCam)
+      : zSeatEstMm +
+        valveLengthMm * Math.sin(halfTiltRadForCam) +
+        Math.min(11, Math.max(5.5, bore * 0.13));
+  const minDohcCamSpanMm = Math.max(camBaseCircleDiaMm + 16, bore * 0.84);
+  const fullCamCenterSpacingMm =
+    Math.round(
+      Math.max(minDohcCamSpanMm, Math.min(bore * 1.48, zCamSideMm * 2)) * 10
+    ) / 10;
   const camSprocketDiaMm = Math.round(
-    Math.min(bore * 1.24, fullCamCenterSpacingMm - Math.max(14, bore * 0.18))
+    Math.min(bore * 1.18, fullCamCenterSpacingMm - Math.max(14, bore * 0.18))
   );
   const camCenterSpacingMm = vtArch === 'dohc' ? fullCamCenterSpacingMm : 0;
   const camGearGapMm =
@@ -1091,6 +1270,11 @@ export function computePistonPartDimensions(params: PistonEngineParams): PistonP
   const idlerPulleyDiaMm = Math.round(Math.max(48, crankPulleyDiaMm * 0.4));
   const tensionerPulleyDiaMm = Math.round(Math.max(50, crankPulleyDiaMm * 0.42));
 
+  const isMotoMultiCyl =
+    params.layout === 'inline' &&
+    params.cylinderCount <= 4 &&
+    bore <= 76 &&
+    params.redlineRpm >= 11500;
   let feadArchitecture: FeadArchitectureId = 'i4_transverse';
   let feadLabel = 'Transverse I4 7PK (Crk/AC/Alt/Tens/PS/Idl)';
   let feadBeltCount = 1;
@@ -1100,7 +1284,11 @@ export function computePistonPartDimensions(params: PistonEngineParams): PistonP
     feadLabel = 'Aero Nose Reduction + Rear Dual Magnetos';
     feadBeltCount = 0;
     feadPulleyCount = 0;
-  } else if (params.layout === 'single' || (params.cylinderCount <= 2 && bore <= 105)) {
+  } else if (
+    params.layout === 'single' ||
+    (params.cylinderCount <= 2 && bore <= 105) ||
+    isMotoMultiCyl
+  ) {
     feadArchitecture = 'moto_internal';
     feadLabel = 'Moto Internal Magneto + Gear Water Pump';
     feadBeltCount = 0;
@@ -1222,44 +1410,6 @@ export function computePistonPartDimensions(params: PistonEngineParams): PistonP
         : vtArch === 'sohc'
           ? Math.max(32, bore * 0.44)
           : Math.max(38, bore * 0.54);
-  const isFourValve = vtArch === 'dohc' && params.valvesPerCyl >= 4;
-  const intakeValveDiaMm = bore * (isFourValve ? 0.405 : 0.46);
-  const exhaustValveDiaMm = bore * (isFourValve ? 0.345 : 0.39);
-  const maxValveLiftMm = Math.min(intakeValveDiaMm * 0.31, Math.max(7.5, stroke * 0.135));
-  const isRadial = params.layout === 'radial';
-  const isHighRpmNa = params.boostBar <= 0.05 && params.redlineRpm >= 8500;
-  const valvetrainType = isRadial
-    ? 'OHV Pushrod Rocker (2V)'
-    : vtArch === 'ohv_pushrod'
-      ? 'OHV Cam-in-Block Pushrod Rocker (2V)'
-      : vtArch === 'sohc'
-        ? 'SOHC Single-Cam Roller Rocker'
-        : isFourValve
-          ? 'DOHC 4V Roller Finger Follower'
-          : 'DOHC 2V Rocker Arm';
-  const rockerArmRatio = isRadial
-    ? 1.5
-    : vtArch === 'ohv_pushrod'
-      ? 1.6
-      : vtArch === 'sohc'
-        ? 1.55
-        : isHighRpmNa
-          ? 1.58
-          : 1.52;
-  const valveIncludedAngleDeg = isRadial
-    ? 46
-    : vtArch === 'ohv_pushrod'
-      ? 24
-      : vtArch === 'sohc'
-        ? 36
-        : isHighRpmNa
-          ? 44
-          : 40;
-  const valveLengthMm = Math.round(bore * (isFourValve ? 1.12 : 1.18) * 10) / 10;
-  const camBaseCircleDiaMm = Math.round(Math.max(26, bore * 0.38) * 10) / 10;
-  const camLobeLiftMm = Math.round((maxValveLiftMm / rockerArmRatio) * 100) / 100;
-  const rollerFollowerDiaMm = Math.round(Math.max(14, bore * 0.21) * 10) / 10;
-  const camshaftJournalDiaMm = Math.max(22, bore * 0.31);
 
   const crankMainJournalDiaMm = Math.max(
     38,
@@ -1323,6 +1473,7 @@ export function computePistonPartDimensions(params: PistonEngineParams): PistonP
     camLobeLiftMm,
     rockerArmRatio,
     rollerFollowerDiaMm,
+    followerStyle,
     valvetrainType,
     camshaftJournalDiaMm,
     crankMainJournalDiaMm,
@@ -1520,7 +1671,7 @@ function evaluatePistonStateAtRpm(
     const curtainAreaMm2 =
       cc.intakeValvesPerCyl *
       Math.PI *
-      Math.max(8, cc.intakeValveDiaMm) *
+      Math.max(8, params.intakeValveDiaMm ?? cc.intakeValveDiaMm) *
       Math.max(0.5, cc.meanValveLiftMm);
     const curtainRatio = curtainAreaMm2 / Math.max(100, boreAreaMm2);
     const curtainScale = Math.max(
@@ -1540,7 +1691,12 @@ function evaluatePistonStateAtRpm(
       lowRpmFrac *
       lowRpmFrac;
 
-    effectiveBaseVe = baseVe * curtainScale - reversionPenalty;
+    const pentroofCompactFactor =
+      params.cycleType !== 'diesel_4s' && vtMode === 'dohc' && params.valveIncludedAngleDeg !== undefined
+        ? Math.max(0.985, Math.min(1.015, 1.012 - Math.abs(params.valveIncludedAngleDeg - 26) * 0.0008))
+        : 1.0;
+
+    effectiveBaseVe = baseVe * curtainScale * pentroofCompactFactor - reversionPenalty;
 
     const taperStart = Math.max(
       0.8,
@@ -1555,6 +1711,21 @@ function evaluatePistonStateAtRpm(
     const zLive =
       (meanPistonSpeedMs * boreAreaMm2) / (Math.max(40, curtainAreaMm2) * 352 * 0.78);
     camMachChoke = zLive > 0.54 ? 0.36 * Math.pow(zLive - 0.54, 1.4) : 0;
+  } else if (
+    params.intakeValveDiaMm !== undefined ||
+    params.valveIncludedAngleDeg !== undefined
+  ) {
+    const inCountResolved = params.intakeValvesPerCyl ?? (params.valvesPerCyl >= 3 ? 2 : 1);
+    const isFourV = vtMode === 'dohc' && inCountResolved === 2;
+    const baseDia = params.boreMm * (isFourV ? 0.405 : 0.46);
+    const actualDia = params.intakeValveDiaMm ?? baseDia;
+    const diaRatio = actualDia / Math.max(10, baseDia);
+    const curtainAdj = Math.max(0.93, Math.min(1.07, 1.0 + (diaRatio - 1.0) * 0.35));
+    const pentroofCompactFactor =
+      params.cycleType !== 'diesel_4s' && vtMode === 'dohc' && params.valveIncludedAngleDeg !== undefined
+        ? Math.max(0.985, Math.min(1.015, 1.012 - Math.abs(params.valveIncludedAngleDeg - 26) * 0.0008))
+        : 1.0;
+    effectiveBaseVe = baseVe * curtainAdj * pentroofCompactFactor;
   }
 
   const veDrop = rpmRatio - vePeak;
@@ -2171,11 +2342,11 @@ export function verifyPiston3DHeadGeometry(params: PistonEngineParams): Piston3D
   } else {
     const rInBase = Math.min(
       dims.intakeValveDiaMm * 0.5,
-      rBoreMm * (inCount === 2 ? 0.37 : isDiesel ? 0.38 : 0.43)
+      rBoreMm * (inCount === 2 ? 0.39 : isDiesel ? 0.38 : 0.44)
     );
     const rExBase = Math.min(
       dims.exhaustValveDiaMm * 0.5,
-      rBoreMm * (exCount === 2 ? 0.32 : isDiesel ? 0.34 : 0.38)
+      rBoreMm * (exCount === 2 ? 0.34 : isDiesel ? 0.34 : 0.39)
     );
     const isCenteredCrossflow =
       inCount === 2 || exCount === 2 || isDohc || isDiesel || isRadial;

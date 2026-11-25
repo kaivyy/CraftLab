@@ -900,8 +900,36 @@ export function CamshaftStudioView() {
                   { value: 'boxer_6' as CamEngineConfigId, label: 'Boxer Flat-6' },
                 ]}
                 onChange={(cfg) => {
-                  updateCamshaftParam('engineConfig', cfg);
-                  updateCamshaftParam('cylinderCount', getCylinderCountForConfig(cfg));
+                  const nextCylCount = getCylinderCountForConfig(cfg);
+                  const isInlineOrSingle =
+                    cfg === 'single_1' ||
+                    cfg === 'inline_2' ||
+                    cfg === 'inline_4' ||
+                    cfg === 'inline_6';
+                  if (isInlineOrSingle && camshaftParams.valvetrainArch === 'ohv') {
+                    const isDiesel = camshaftParams.fuelType === 'diesel_cetane51';
+                    const isSingle = cfg === 'single_1';
+                    const nextVt: CamValvetrainArch = isSingle ? 'sohc' : 'dohc';
+                    const nextIn: 1 | 2 = nextVt === 'dohc' ? 2 : 1;
+                    const nextEx: 1 | 2 = nextVt === 'dohc' ? 2 : 1;
+                    const nextAngle = isDiesel ? 0 : nextVt === 'dohc' ? 28 : 52;
+                    applyCamshaftPreset({
+                      ...camshaftParams,
+                      engineConfig: cfg,
+                      cylinderCount: nextCylCount,
+                      bankAngleDeg: 0,
+                      valvetrainArch: nextVt,
+                      intakeValvesPerCyl: nextIn,
+                      exhaustValvesPerCyl: nextEx,
+                      valveIncludedAngleDeg: nextAngle,
+                      followerType: nextVt === 'dohc' ? 'finger_follower' : 'rocker_arm',
+                      rockerArmRatio: nextVt === 'dohc' ? 1.35 : 1.15,
+                      targetEnginePresetId: 'custom_target_engine',
+                    });
+                  } else {
+                    updateCamshaftParam('engineConfig', cfg);
+                    updateCamshaftParam('cylinderCount', nextCylCount);
+                  }
                 }}
               />
             </div>
