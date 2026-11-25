@@ -29,6 +29,7 @@ interface CamshaftAssemblyModelProps {
 }
 
 const MM_TO_SCENE = 0.0042;
+const DEG_TO_RAD = Math.PI / 180;
 
 function createHollowShaftGeometry(
   outerR: number,
@@ -121,18 +122,20 @@ function createCamGearWheelGeometry(
 }
 
 function createLeverFollowerGeometry(
-  zStart: number,
-  zEnd: number,
+  zA: number,
+  zB: number,
   height: number,
   widthX: number
 ): THREE.ExtrudeGeometry {
+  const zMin = Math.min(zA, zB);
+  const zMax = Math.max(zA, zB);
+  const zMid = (zMin + zMax) * 0.5;
   const s = new THREE.Shape();
-  const zMid = (zStart + zEnd) * 0.5;
-  s.moveTo(zStart, -height * 0.42);
-  s.lineTo(zStart, height * 0.45);
-  s.quadraticCurveTo(zMid, height * 0.72, zEnd, height * 0.35);
-  s.lineTo(zEnd, -height * 0.45);
-  s.quadraticCurveTo(zMid, -height * 0.25, zStart, -height * 0.42);
+  s.moveTo(zMin, -height * 0.42);
+  s.lineTo(zMin, height * 0.45);
+  s.quadraticCurveTo(zMid, height * 0.72, zMax, height * 0.38);
+  s.lineTo(zMax, -height * 0.44);
+  s.quadraticCurveTo(zMid, -height * 0.24, zMin, -height * 0.42);
   s.closePath();
 
   const g = new THREE.ExtrudeGeometry(s, {
@@ -146,6 +149,117 @@ function createLeverFollowerGeometry(
   g.rotateY(-Math.PI / 2); // Map shapeX -> +Z in pivot-local coordinates
   g.computeVertexNormals();
   return g;
+}
+
+/** Create curved prong geometry connecting central rocker hub at z=0 out to a forked valve tip. */
+function createForkProngTubeGeometry(
+  dx: number,
+  dz: number,
+  radius: number
+): THREE.TubeGeometry {
+  const pts = [
+    new THREE.Vector3(0, 0, dz * 0.12),
+    new THREE.Vector3(dx * 0.55, 0, dz * 0.52),
+    new THREE.Vector3(dx, 0, dz),
+  ];
+  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 14, radius, 8, false);
+}
+
+interface ValveAndSpringUnitProps {
+  valveOffsetsX: number[];
+  valveStemLen: number;
+  springRestH: number;
+  rValve: number;
+  springGeom: THREE.TubeGeometry;
+  isIn: boolean;
+  explodeYOffset: number;
+  isSpringAlert: boolean;
+  sRef: React.MutableRefObject<THREE.Group | null>;
+  vRef: React.MutableRefObject<THREE.Group | null>;
+  springMatRefCb: (m: THREE.MeshStandardMaterial | null) => void;
+}
+
+/**
+ * Downward-opening poppet valve(s) and stationary-bottom-seat helical spring(s).
+ * Origin (0,0,0) sits at the closed valve stem tip; valves open along -Y into the chamber.
+ */
+function ValveAndSpringUnit({
+  valveOffsetsX,
+  valveStemLen,
+  springRestH,
+  rValve,
+  springGeom,
+  isIn,
+  explodeYOffset,
+  isSpringAlert,
+  sRef,
+  vRef,
+  springMatRefCb,
+}: ValveAndSpringUnitProps) {
+  return (
+    <group>
+      {/* Stationary Lower Cylinder Head Spring Seat Washer(s) */}
+      {valveOffsetsX.map((vx, idx) => (
+        <mesh key={`seat_${idx}`} position={[vx, -springRestH - 0.004, 0]}>
+          <cylinderGeometry args={[rValve * 0.62, rValve * 0.68, 0.008, 18]} />
+          <meshStandardMaterial color="#475569" metalness={0.86} roughness={0.28} />
+        </mesh>
+      ))}
+
+      {/* Helical Spring(s): bottom pinned at y = -springRestH, top compresses downward */}
+      <group
+        ref={(el) => {
+          sRef.current = el;
+        }}
+        position={[0, -springRestH + explodeYOffset, 0]}
+      >
+        {valveOffsetsX.map((vx, idx) => (
+          <mesh key={`spr_${idx}`} position={[vx, 0, 0]} geometry={springGeom}>
+            <meshStandardMaterial
+              ref={idx === 0 ? springMatRefCb : undefined}
+              color={isSpringAlert ? '#F87171' : '#94A3B8'}
+              emissive="#DC2626"
+              emissiveIntensity={0}
+              metalness={0.9}
+              roughness={0.22}
+            />
+          </mesh>
+        ))}
+      </group>
+
+      {/* Moving Poppet Valve Stem(s), Upper Retainer(s) & Combustion-Facing Head(s) */}
+      <group
+        ref={(el) => {
+          vRef.current = el;
+        }}
+      >
+        {valveOffsetsX.map((vx, idx) => (
+          <group key={`vlv_${idx}`} position={[vx, 0, 0]}>
+            <mesh position={[0, -valveStemLen * 0.5, 0]}>
+              <cylinderGeometry args={[rValve * 0.14, rValve * 0.14, valveStemLen, 12]} />
+              <meshStandardMaterial color="#E2E8F0" metalness={0.94} roughness={0.14} />
+            </mesh>
+            <mesh position={[0, -0.006, 0]}>
+              <cylinderGeometry args={[rValve * 0.56, rValve * 0.42, 0.012, 18]} />
+              <meshStandardMaterial
+                color={isIn ? '#0284C7' : '#EA580C'}
+                metalness={0.86}
+                roughness={0.22}
+              />
+            </mesh>
+            <mesh position={[0, -valveStemLen, 0]}>
+              <cylinderGeometry args={[rValve * 0.28, rValve, 0.012, 22]} />
+              <meshStandardMaterial
+                color={isIn ? '#38BDF8' : '#FB923C'}
+                metalness={0.88}
+                roughness={0.2}
+              />
+            </mesh>
+          </group>
+        ))}
+      </group>
+    </group>
+  );
 }
 
 export function CamshaftAssemblyModel({
@@ -189,6 +303,8 @@ export function CamshaftAssemblyModel({
   }, [manualCrankDeg, running]);
 
   const clipPlane = useMemo(() => new THREE.Plane(new THREE.Vector3(0, 0, -1), 0), []);
+  const blueprint = assembly.valvetrainBlueprint;
+  const rockerStyle = blueprint.rockerStyle;
 
   const visibleShafts = useMemo(() => {
     if (!selectedShaftId || selectedShaftId === 'all') return assembly.shafts;
@@ -198,12 +314,16 @@ export function CamshaftAssemblyModel({
 
   const rBase = params.baseCircleDiameterMm * 0.5 * MM_TO_SCENE;
   const rShaft = params.shaftDiameterMm * 0.5 * MM_TO_SCENE;
-  const rShaftCore = Math.max(0, Math.min(params.shaftDiameterMm - 2, params.shaftCoreBoreMm ?? 0)) * 0.5 * MM_TO_SCENE;
+  const rShaftCore =
+    Math.max(0, Math.min(params.shaftDiameterMm - 2, params.shaftCoreBoreMm ?? 0)) *
+    0.5 *
+    MM_TO_SCENE;
   const rJournal = params.journalDiameterMm * 0.5 * MM_TO_SCENE;
   const journalW = params.journalWidthMm * MM_TO_SCENE;
   const lobeW = params.lobeWidthMm * MM_TO_SCENE;
   const rRoller = params.rollerRadiusMm * MM_TO_SCENE;
   const rTappetFace = params.tappetFaceDiameterMm * 0.5 * MM_TO_SCENE;
+  const rBore = params.boreMm * 0.5 * MM_TO_SCENE;
   const inMaxLift = analysis.timingCard.intakePeakValveLiftMm * MM_TO_SCENE;
   const springRestH = Math.max(0.08, inMaxLift * 3.1 + 0.03);
   const valveStemLen = springRestH * 1.45;
@@ -211,14 +331,28 @@ export function CamshaftAssemblyModel({
   const rExValve = Math.max(0.022, params.exhaustValveDiaMm * 0.5 * MM_TO_SCENE);
   const primaryLenScene = (visibleShafts[0]?.lengthMm ?? 120) * MM_TO_SCENE + 0.06;
 
-  const isFinger = params.followerType === 'finger_follower';
-  const isRocker = params.followerType === 'rocker_arm';
+  // Dual-valve transverse pair half-spacing inside Cylinder #1 bore
+  const inPairHalfX =
+    blueprint.intakeValvesPerCyl === 2 ? Math.max(rInValve * 1.18, rBore * 0.34) : 0;
+  const exPairHalfX =
+    blueprint.exhaustValvesPerCyl === 2 ? Math.max(rExValve * 1.18, rBore * 0.34) : 0;
+
+  const isFinger = rockerStyle === 'finger_follower';
+  const isOhv = rockerStyle === 'ohv_pushrod_rocker';
+  const isSeesawOrFork =
+    rockerStyle === 'seesaw_rocker' || rockerStyle === 'forked_y_rocker';
+  const isLeverStyle = isFinger || isOhv || isSeesawOrFork;
+
   const dCamLever = Math.max(
     0.055,
-    params.fingerPivotLengthMm * MM_TO_SCENE * (isRocker ? 0.52 : 0.55)
+    params.fingerPivotLengthMm * MM_TO_SCENE * (isFinger ? 0.55 : 0.52)
   );
   const dValveLever =
-    dCamLever * Math.max(isFinger ? 1.05 : 1.0, params.rockerArmRatio);
+    dCamLever * Math.max(isFinger ? 1.12 : 1.0, params.rockerArmRatio);
+  const ohvHeadLiftH = Math.max(
+    0.26,
+    (params.strokeMm * 0.45 + params.conRodLengthMm * 0.62) * MM_TO_SCENE
+  );
 
   // Build Three.js geometries scaled cleanly in scene units
   const geoms = useMemo(() => {
@@ -231,26 +365,62 @@ export function CamshaftAssemblyModel({
     exLobe.computeVertexNormals();
 
     const shaftCore = createHollowShaftGeometry(rShaft, rShaftCore, primaryLenScene);
-    const camGear = createCamGearWheelGeometry(Math.max(rJournal * 1.45, rBase * 1.65), rShaft * 0.72, lobeW * 0.9, 40);
-    const crankGear = createCamGearWheelGeometry(Math.max(rJournal * 0.75, rBase * 0.85), rShaft * 0.65, lobeW * 0.9, 20);
-    const spring = createHelicalValveSpringGeometry(rInValve * 0.52, springRestH, Math.max(0.004, rInValve * 0.095));
-    const leverZStart = isRocker ? -dCamLever - rRoller * 0.35 : -rRoller * 0.45;
-    const leverZEnd = dValveLever + rRoller * 0.35;
-    const lever = createLeverFollowerGeometry(
-      leverZStart,
-      leverZEnd,
-      Math.max(0.018, rBase * 0.42),
-      lobeW * 0.9
+    const camGear = createCamGearWheelGeometry(
+      Math.max(rJournal * 1.45, rBase * 1.65),
+      rShaft * 0.72,
+      lobeW * 0.9,
+      40
+    );
+    const crankGear = createCamGearWheelGeometry(
+      Math.max(rJournal * 0.75, rBase * 0.85),
+      rShaft * 0.65,
+      lobeW * 0.9,
+      20
+    );
+    const spring = createHelicalValveSpringGeometry(
+      rInValve * 0.52,
+      springRestH,
+      Math.max(0.004, rInValve * 0.095)
     );
 
-    return { inLobe, exLobe, shaftCore, camGear, crankGear, spring, lever };
+    const leverH = Math.max(0.018, rBase * 0.42);
+    const leverW = lobeW * 0.86;
+    const inLever = isFinger
+      ? createLeverFollowerGeometry(rRoller * 0.45, -(dValveLever + rRoller * 0.35), leverH, leverW)
+      : createLeverFollowerGeometry(-(dCamLever + rRoller * 0.35), dValveLever + rRoller * 0.35, leverH, leverW);
+    const exLever = isFinger
+      ? createLeverFollowerGeometry(-rRoller * 0.45, dValveLever + rRoller * 0.35, leverH, leverW)
+      : createLeverFollowerGeometry(dCamLever + rRoller * 0.35, -(dValveLever + rRoller * 0.35), leverH, leverW);
+
+    const forkProngR = Math.max(0.006, leverH * 0.36);
+    const inForkLeft = createForkProngTubeGeometry(-inPairHalfX, dValveLever, forkProngR);
+    const inForkRight = createForkProngTubeGeometry(inPairHalfX, dValveLever, forkProngR);
+    const exForkLeft = createForkProngTubeGeometry(-exPairHalfX, -dValveLever, forkProngR);
+    const exForkRight = createForkProngTubeGeometry(exPairHalfX, -dValveLever, forkProngR);
+
+    return {
+      inLobe,
+      exLobe,
+      shaftCore,
+      camGear,
+      crankGear,
+      spring,
+      inLever,
+      exLever,
+      inForkLeft,
+      inForkRight,
+      exForkLeft,
+      exForkRight,
+    };
   }, [
     analysis.intakeProfile,
     analysis.exhaustProfile,
     params.lobeWidthMm,
-    isRocker,
+    isFinger,
     dCamLever,
     dValveLever,
+    inPairHalfX,
+    exPairHalfX,
     rRoller,
     rBase,
     rJournal,
@@ -270,7 +440,12 @@ export function CamshaftAssemblyModel({
       geoms.camGear.dispose();
       geoms.crankGear.dispose();
       geoms.spring.dispose();
-      geoms.lever.dispose();
+      geoms.inLever.dispose();
+      geoms.exLever.dispose();
+      geoms.inForkLeft.dispose();
+      geoms.inForkRight.dispose();
+      geoms.exForkLeft.dispose();
+      geoms.exForkRight.dispose();
     };
   }, [geoms]);
 
@@ -292,10 +467,8 @@ export function CamshaftAssemblyModel({
   const exhaustShaft =
     visibleShafts.find((s) => s.role === 'exhaust') ??
     visibleShafts.find((s) => s.role === 'combined');
-  const inSampleLobe =
-    intakeShaft?.lobes.find((l) => l.kind === 'intake');
-  const exSampleLobe =
-    exhaustShaft?.lobes.find((l) => l.kind === 'exhaust');
+  const inSampleLobe = intakeShaft?.lobes.find((l) => l.kind === 'intake');
+  const exSampleLobe = exhaustShaft?.lobes.find((l) => l.kind === 'exhaust');
 
   // Compute global or per-shaft/lobe-focus fit scale so every configuration (1-cyl to V12) frames sharply
   const { fitScale, centerOffsetX, centerOffsetY, centerOffsetZ } = useMemo(() => {
@@ -303,11 +476,11 @@ export function CamshaftAssemblyModel({
       const sy = intakeShaft.positionOffsetMm[1] * MM_TO_SCENE;
       const sz = intakeShaft.positionOffsetMm[2] * MM_TO_SCENE;
       const lx = inSampleLobe.axialXMm * MM_TO_SCENE;
-      const focusScale = Math.max(1.4, Math.min(3.2, 0.72 / Math.max(0.08, rBase + inMaxLift)));
+      const focusScale = Math.max(1.35, Math.min(3.0, 0.72 / Math.max(0.08, rBase + inMaxLift)));
       return {
         fitScale: focusScale,
         centerOffsetX: -lx * focusScale,
-        centerOffsetY: -(sy + rBase * 0.9) * focusScale,
+        centerOffsetY: -(sy - springRestH * 0.3) * focusScale,
         centerOffsetZ: -sz * focusScale,
       };
     }
@@ -323,14 +496,14 @@ export function CamshaftAssemblyModel({
       maxX = Math.max(maxX, sh.xEndMm * MM_TO_SCENE);
       const sy = sh.positionOffsetMm[1] * MM_TO_SCENE;
       const sz = sh.positionOffsetMm[2] * MM_TO_SCENE;
-      minY = Math.min(minY, sy - 0.14);
-      maxY = Math.max(maxY, sy + 0.34);
-      minZ = Math.min(minZ, sz - 0.18);
-      maxZ = Math.max(maxZ, sz + 0.18);
+      minY = Math.min(minY, sy - valveStemLen - 0.12);
+      maxY = Math.max(maxY, sy + (isOhv ? ohvHeadLiftH + 0.16 : 0.24));
+      minZ = Math.min(minZ, sz - rBore * 1.15 - 0.12);
+      maxZ = Math.max(maxZ, sz + rBore * 1.15 + 0.12);
     }
-    const spanX = Math.max(0.32, maxX - minX + 0.28);
-    const spanY = Math.max(0.32, maxY - Math.min(minY, -0.05) + 0.18);
-    const spanZ = Math.max(0.32, maxZ - minZ + 0.2);
+    const spanX = Math.max(0.34, maxX - minX + 0.28);
+    const spanY = Math.max(0.36, maxY - Math.min(minY, -0.05) + 0.18);
+    const spanZ = Math.max(0.34, maxZ - minZ + 0.2);
     const scale = Math.max(0.32, Math.min(1.65, 1.78 / Math.max(spanX, spanY * 1.15, spanZ)));
     const midX = (maxX + minX) * 0.5;
     const midY = (maxY + Math.min(minY, -0.04)) * 0.5;
@@ -341,7 +514,19 @@ export function CamshaftAssemblyModel({
       centerOffsetY: -midY * scale,
       centerOffsetZ: -midZ * scale,
     };
-  }, [visibleShafts, lobeFocusMode, intakeShaft, inSampleLobe, rBase, inMaxLift]);
+  }, [
+    visibleShafts,
+    lobeFocusMode,
+    intakeShaft,
+    inSampleLobe,
+    rBase,
+    inMaxLift,
+    springRestH,
+    valveStemLen,
+    isOhv,
+    ohvHeadLiftH,
+    rBore,
+  ]);
 
   useFrame((state, delta) => {
     const dt = Math.min(0.05, delta);
@@ -363,10 +548,10 @@ export function CamshaftAssemblyModel({
     // 4-Stroke Camshafts turn at exactly 0.5x Crankshaft speed
     for (let i = 0; i < visibleShafts.length; i++) {
       const g = shaftRefs.current[i];
-      if (g) g.rotation.x = -(degCam * Math.PI) / 180;
+      if (g) g.rotation.x = -degCam * DEG_TO_RAD;
     }
     if (crankGearRef.current) {
-      crankGearRef.current.rotation.x = -(degCA * Math.PI) / 180;
+      crankGearRef.current.rotation.x = -degCA * DEG_TO_RAD;
     }
 
     // Sample exact continuous cam lift directly from each rendered 3D lobe's phase angle!
@@ -396,72 +581,72 @@ export function CamshaftAssemblyModel({
 
     const inCamY = inCamRawY + floatInLoft;
     const exCamY = exCamRawY + floatExLoft;
-
-    // Exact rigid-body lever kinematics vs direct-acting follower
     const inSinAlpha = Math.min(0.85, Math.max(-0.1, inCamY / dCamLever));
     const exSinAlpha = Math.min(0.85, Math.max(-0.1, exCamY / dCamLever));
     const inLeverValY = dValveLever * inSinAlpha;
     const exLeverValY = dValveLever * exSinAlpha;
+    const rollerRollRad = (degCam * DEG_TO_RAD * rBase) / Math.max(0.005, rRoller);
 
-    if (isRocker || isFinger) {
-      if (inRockerRef.current) {
-        inRockerRef.current.rotation.x = isRocker
-          ? Math.asin(inSinAlpha)
-          : -Math.asin(inSinAlpha);
+    if (isLeverStyle) {
+      if (isFinger) {
+        // Finger Follower sits UNDERNEATH cam: intake (zSign=+1) pivots negative; exhaust (zSign=-1) pivots positive
+        if (inRockerRef.current) inRockerRef.current.rotation.x = -Math.asin(inSinAlpha);
+        if (exRockerRef.current) exRockerRef.current.rotation.x = Math.asin(exSinAlpha);
+      } else if (isOhv) {
+        // OHV seesaw rocker pushed UP by pushrod on z = -dCam, pushing valve DOWN on z = +dValve
+        if (inRockerRef.current) inRockerRef.current.rotation.x = Math.asin(inSinAlpha);
+        if (exRockerRef.current) exRockerRef.current.rotation.x = Math.asin(exSinAlpha);
+        if (inFollowerRef.current) {
+          inFollowerRef.current.position.y = rBase + inCamY + explodeProgress * 0.08;
+        }
+        if (exFollowerRef.current) {
+          exFollowerRef.current.position.y = rBase + exCamY + explodeProgress * 0.08;
+        }
+      } else {
+        // Mirrored SOHC / DOHC Seesaw or Y-Forked Rocker: cam at z=0 pushes roller UP, valve tip pushes DOWN
+        if (inRockerRef.current) inRockerRef.current.rotation.x = Math.asin(inSinAlpha);
+        if (exRockerRef.current) exRockerRef.current.rotation.x = -Math.asin(exSinAlpha);
       }
-      if (exRockerRef.current) {
-        exRockerRef.current.rotation.x = isRocker
-          ? Math.asin(exSinAlpha)
-          : -Math.asin(exSinAlpha);
-      }
-      const rollerRollRad = (degCam * Math.PI) / 180 * (rBase / Math.max(0.005, rRoller));
+
       if (inRollerRef.current) inRollerRef.current.rotation.x = rollerRollRad;
       if (exRollerRef.current) exRollerRef.current.rotation.x = rollerRollRad;
 
-      const inValShift = isRocker ? -inLeverValY : inLeverValY;
-      const exValShift = isRocker ? -exLeverValY : exLeverValY;
       if (inValveRef.current) {
-        inValveRef.current.position.y = inValShift + explodeProgress * (isRocker ? -0.18 : 0.24);
+        inValveRef.current.position.y = -inLeverValY - explodeProgress * 0.16;
       }
       if (exValveRef.current) {
-        exValveRef.current.position.y = exValShift + explodeProgress * (isRocker ? -0.18 : 0.24);
+        exValveRef.current.position.y = -exLeverValY - explodeProgress * 0.16;
       }
       if (inSpringRef.current) {
-        inSpringRef.current.scale.y = Math.max(0.32, (springRestH - inLeverValY) / springRestH);
-        if (!isRocker) {
-          inSpringRef.current.position.y = inLeverValY + explodeProgress * 0.2;
-        }
+        inSpringRef.current.scale.y = Math.max(0.3, (springRestH - inLeverValY) / springRestH);
       }
       if (exSpringRef.current) {
-        exSpringRef.current.scale.y = Math.max(0.32, (springRestH - exLeverValY) / springRestH);
-        if (!isRocker) {
-          exSpringRef.current.position.y = exLeverValY + explodeProgress * 0.2;
-        }
+        exSpringRef.current.scale.y = Math.max(0.3, (springRestH - exLeverValY) / springRestH);
       }
     } else {
+      // Direct-Acting OHC Bucket / Mushroom / Direct Roller: cam pushes DOWNWARD directly on follower
+      const directInLift = inCamY * params.rockerArmRatio;
+      const directExLift = exCamY * params.rockerArmRatio;
       if (inFollowerRef.current) {
-        inFollowerRef.current.position.y = rBase + inCamY + explodeProgress * 0.14;
+        inFollowerRef.current.position.y = -(rBase + inCamY) - explodeProgress * 0.09;
       }
       if (exFollowerRef.current) {
-        exFollowerRef.current.position.y = rBase + exCamY + explodeProgress * 0.14;
+        exFollowerRef.current.position.y = -(rBase + exCamY) - explodeProgress * 0.09;
       }
-      const rollerRollRad = (degCam * Math.PI) / 180 * (rBase / Math.max(0.005, rRoller));
-      if (inRollerRef.current) inRollerRef.current.rotation.x = rollerRollRad;
-      if (exRollerRef.current) exRollerRef.current.rotation.x = rollerRollRad;
+      if (inRollerRef.current) inRollerRef.current.rotation.x = -rollerRollRad;
+      if (exRollerRef.current) exRollerRef.current.rotation.x = -rollerRollRad;
 
       if (inValveRef.current) {
-        inValveRef.current.position.y = inCamY + explodeProgress * 0.24;
+        inValveRef.current.position.y = -directInLift - explodeProgress * 0.18;
       }
       if (exValveRef.current) {
-        exValveRef.current.position.y = exCamY + explodeProgress * 0.24;
+        exValveRef.current.position.y = -directExLift - explodeProgress * 0.18;
       }
       if (inSpringRef.current) {
-        inSpringRef.current.scale.y = Math.max(0.32, (springRestH - inCamY) / springRestH);
-        inSpringRef.current.position.y = inCamY + explodeProgress * 0.2;
+        inSpringRef.current.scale.y = Math.max(0.3, (springRestH - directInLift) / springRestH);
       }
       if (exSpringRef.current) {
-        exSpringRef.current.scale.y = Math.max(0.32, (springRestH - exCamY) / springRestH);
-        exSpringRef.current.position.y = exCamY + explodeProgress * 0.2;
+        exSpringRef.current.scale.y = Math.max(0.3, (springRestH - directExLift) / springRestH);
       }
     }
 
@@ -485,8 +670,10 @@ export function CamshaftAssemblyModel({
   const isSection = visualizationMode === 'section';
   const wireframe = visualizationMode === 'wireframe';
   const transparent = visualizationMode === 'transparent' || visualizationMode === 'xray';
-  const opacity = visualizationMode === 'xray' ? 0.38 : visualizationMode === 'transparent' ? 0.58 : 1;
+  const opacity =
+    visualizationMode === 'xray' ? 0.38 : visualizationMode === 'transparent' ? 0.58 : 1;
   const clipPlanes = isSection ? [clipPlane] : [];
+  const isSpringAlert = analysis.dangers.hasValveFloat || analysis.dangers.hasCoilBind;
 
   const fmtDim = (mm: number) =>
     unitSystem === 'imperial' ? `${(mm / 25.4).toFixed(3)} in` : `${mm.toFixed(1)} mm`;
@@ -506,237 +693,34 @@ export function CamshaftAssemblyModel({
     const isIn = role === 'intake';
     const xPos = lobe.axialXMm * MM_TO_SCENE;
     const shPos = shaft.positionOffsetMm;
-    const leverPivotZ = isRocker ? dCamLever : -dCamLever;
-    const rollerLocalZ = isRocker ? -dCamLever : dCamLever;
-    const valveWorldZ = isRocker ? dCamLever + dValveLever : -dCamLever + dValveLever;
-    const yPivot = rBase + rRoller;
-    const isDirectRoller = !isRocker && !isFinger && params.followerType === 'roller_follower';
+    const pairHalfX = isIn ? inPairHalfX : exPairHalfX;
+    const valveCount = isIn ? blueprint.intakeValvesPerCyl : blueprint.exhaustValvesPerCyl;
+    const valveOffsetsX = valveCount === 2 ? [-pairHalfX, pairHalfX] : [0];
+    const valveTiltDeg = isIn ? blueprint.intakeValveTiltDeg : blueprint.exhaustValveTiltDeg;
+    const valveTiltRad = valveTiltDeg * DEG_TO_RAD;
+    const zSign = isIn ? 1 : -1;
+    const isDirectRoller =
+      !isOhv && !isFinger && !isSeesawOrFork && params.followerType === 'roller_follower';
     const isMushroom = params.followerType === 'mushroom_tappet';
-    const directValveYBase = rBase + (isDirectRoller ? rRoller * 2.15 : 0.056);
 
-    if (isRocker) {
-      // Center-Pivot Seesaw Rocker Arm: Cam roller (-dCam) rides lobe top; valve side (+dValve) pushes valve downward
+    // 1. OHV Pushrod + Overhead Seesaw Rocker + Downward Canted/Vertical Valve
+    if (isOhv) {
+      const ohvBankRad = lobe.contactAngleDeg * DEG_TO_RAD;
+      const yRockerPivot = ohvHeadLiftH + rRoller * 1.1;
+      const pushrodLen = ohvHeadLiftH - rBase - rRoller * 0.5;
       return (
         <group
           key={`station_${role}`}
           position={[xPos, shPos[1] * MM_TO_SCENE, shPos[2] * MM_TO_SCENE]}
-          rotation={[shaft.bankAngleRad, 0, 0]}
+          rotation={[ohvBankRad, 0, 0]}
         >
-          {/* Stationary Rocker Fulcrum Shaft Pin */}
-          <mesh position={[0, yPivot + explodeProgress * 0.14, leverPivotZ]} rotation={[0, 0, Math.PI / 2]}>
-            <cylinderGeometry args={[rRoller * 0.44, rRoller * 0.44, lobeW * 1.45, 16]} />
-            <meshStandardMaterial color="#64748B" metalness={0.88} roughness={0.22} />
-          </mesh>
-
-          {/* Rigid Seesaw Rocker Assembly (Arm + Cam Roller + Tappet Screw Pad) */}
+          {/* Cam Lifter & Steel Tubular Pushrod riding upward from Cam Lobe top (+Y) */}
           <group
             ref={(el) => {
-              rkRef.current = el;
+              fRef.current = el;
             }}
-            position={[0, yPivot + explodeProgress * 0.14, leverPivotZ]}
+            position={[0, rBase, params.followerOffsetMm * MM_TO_SCENE]}
           >
-            <mesh geometry={geoms.lever}>
-              <meshStandardMaterial color="#94A3B8" metalness={0.88} roughness={0.22} />
-            </mesh>
-            <group position={[0, 0, rollerLocalZ]}>
-              <group
-                ref={(el) => {
-                  rlRef.current = el;
-                }}
-              >
-                <mesh rotation={[0, 0, Math.PI / 2]}>
-                  <cylinderGeometry args={[rRoller, rRoller, lobeW * 0.92, 24]} />
-                  <meshStandardMaterial
-                    ref={(m) => {
-                      hertzMatRefs.current[isIn ? 0 : 1] = m;
-                    }}
-                    color={analysis.dangers.hasHertzDanger ? '#FCA5A5' : '#E2E8F0'}
-                    emissive="#EF4444"
-                    emissiveIntensity={0}
-                    metalness={0.94}
-                    roughness={0.14}
-                  />
-                </mesh>
-              </group>
-              <mesh rotation={[0, 0, Math.PI / 2]}>
-                <cylinderGeometry args={[rRoller * 0.36, rRoller * 0.36, lobeW * 1.15, 12]} />
-                <meshStandardMaterial color="#D97706" metalness={0.9} roughness={0.22} />
-              </mesh>
-            </group>
-            {/* Tappet Adjuster Elephant Foot kissing Valve Tip */}
-            <mesh position={[0, -rRoller * 0.25, dValveLever]}>
-              <cylinderGeometry args={[rValve * 0.16, rValve * 0.22, rRoller * 0.5, 12]} />
-              <meshStandardMaterial color="#CBD5E1" metalness={0.9} roughness={0.18} />
-            </mesh>
-          </group>
-
-          {/* Downward-Opening Poppet Valve & Compressing Spring */}
-          <group position={[0, yPivot - rRoller * 0.5, valveWorldZ]}>
-            <group
-              ref={(el) => {
-                sRef.current = el;
-              }}
-              position={[0, -springRestH + explodeProgress * 0.12, 0]}
-            >
-              <mesh geometry={geoms.spring}>
-                <meshStandardMaterial
-                  ref={(m) => {
-                    springMatRefs.current[isIn ? 0 : 1] = m;
-                  }}
-                  color={
-                    analysis.dangers.hasValveFloat || analysis.dangers.hasCoilBind ? '#F87171' : '#94A3B8'
-                  }
-                  emissive="#DC2626"
-                  emissiveIntensity={0}
-                  metalness={0.9}
-                  roughness={0.22}
-                />
-              </mesh>
-            </group>
-            <group
-              ref={(el) => {
-                vRef.current = el;
-              }}
-            >
-              <mesh position={[0, -valveStemLen * 0.5, 0]}>
-                <cylinderGeometry args={[rValve * 0.14, rValve * 0.14, valveStemLen, 12]} />
-                <meshStandardMaterial color="#E2E8F0" metalness={0.94} roughness={0.14} />
-              </mesh>
-              <mesh position={[0, -0.006, 0]}>
-                <cylinderGeometry args={[rValve * 0.42, rValve * 0.6, 0.012, 18]} />
-                <meshStandardMaterial color={isIn ? '#0284C7' : '#EA580C'} metalness={0.86} roughness={0.22} />
-              </mesh>
-              <mesh position={[0, -valveStemLen, 0]}>
-                <cylinderGeometry args={[rValve, rValve * 0.28, 0.012, 22]} />
-                <meshStandardMaterial color={isIn ? '#38BDF8' : '#FB923C'} metalness={0.88} roughness={0.2} />
-              </mesh>
-            </group>
-          </group>
-        </group>
-      );
-    }
-
-    if (isFinger) {
-      // DOHC Finger Follower: Stationary HLA Pivot (-dCam), Cam Roller (world z=0), Valve Tip (-dCam+dValve)
-      return (
-        <group
-          key={`station_${role}`}
-          position={[xPos, shPos[1] * MM_TO_SCENE, shPos[2] * MM_TO_SCENE]}
-          rotation={[shaft.bankAngleRad, 0, 0]}
-        >
-          {/* Stationary HLA Pivot Ball Post */}
-          <mesh position={[0, yPivot * 0.72, leverPivotZ]}>
-            <cylinderGeometry args={[rRoller * 0.42, rRoller * 0.48, yPivot * 0.56, 14]} />
-            <meshStandardMaterial color="#475569" metalness={0.86} roughness={0.26} />
-          </mesh>
-
-          {/* Pivoting Rigid Finger Follower + Attached Roller Wheel */}
-          <group
-            ref={(el) => {
-              rkRef.current = el;
-            }}
-            position={[0, yPivot + explodeProgress * 0.14, leverPivotZ]}
-          >
-            <mesh geometry={geoms.lever}>
-              <meshStandardMaterial color="#94A3B8" metalness={0.88} roughness={0.22} />
-            </mesh>
-            <group position={[0, 0, rollerLocalZ]}>
-              <group
-                ref={(el) => {
-                  rlRef.current = el;
-                }}
-              >
-                <mesh rotation={[0, 0, Math.PI / 2]}>
-                  <cylinderGeometry args={[rRoller, rRoller, lobeW * 0.92, 24]} />
-                  <meshStandardMaterial
-                    ref={(m) => {
-                      hertzMatRefs.current[isIn ? 0 : 1] = m;
-                    }}
-                    color={analysis.dangers.hasHertzDanger ? '#FCA5A5' : '#E2E8F0'}
-                    emissive="#EF4444"
-                    emissiveIntensity={0}
-                    metalness={0.94}
-                    roughness={0.14}
-                  />
-                </mesh>
-              </group>
-              <mesh rotation={[0, 0, Math.PI / 2]}>
-                <cylinderGeometry args={[rRoller * 0.36, rRoller * 0.36, lobeW * 1.15, 12]} />
-                <meshStandardMaterial color="#D97706" metalness={0.9} roughness={0.22} />
-              </mesh>
-            </group>
-            {/* Contact Pad under Finger Tip pushing Valve */}
-            <mesh position={[0, rRoller * 0.35, dValveLever]}>
-              <cylinderGeometry args={[rValve * 0.2, rValve * 0.16, rRoller * 0.45, 12]} />
-              <meshStandardMaterial color="#CBD5E1" metalness={0.9} roughness={0.18} />
-            </mesh>
-          </group>
-
-          {/* Synchronized Valve & Compressing Spring directly above Finger Tip */}
-          <group position={[0, yPivot + rRoller * 0.55, valveWorldZ]}>
-            <group
-              ref={(el) => {
-                sRef.current = el;
-              }}
-              position={[0, explodeProgress * 0.2, 0]}
-            >
-              <mesh geometry={geoms.spring}>
-                <meshStandardMaterial
-                  ref={(m) => {
-                    springMatRefs.current[isIn ? 0 : 1] = m;
-                  }}
-                  color={
-                    analysis.dangers.hasValveFloat || analysis.dangers.hasCoilBind ? '#F87171' : '#94A3B8'
-                  }
-                  emissive="#DC2626"
-                  emissiveIntensity={0}
-                  metalness={0.9}
-                  roughness={0.22}
-                />
-              </mesh>
-            </group>
-            <group
-              ref={(el) => {
-                vRef.current = el;
-              }}
-            >
-              <mesh position={[0, valveStemLen * 0.5, 0]}>
-                <cylinderGeometry args={[rValve * 0.14, rValve * 0.14, valveStemLen, 12]} />
-                <meshStandardMaterial color="#E2E8F0" metalness={0.94} roughness={0.14} />
-              </mesh>
-              <mesh position={[0, springRestH * 0.95, 0]}>
-                <cylinderGeometry args={[rValve * 0.6, rValve * 0.42, 0.012, 18]} />
-                <meshStandardMaterial color={isIn ? '#0284C7' : '#EA580C'} metalness={0.86} roughness={0.22} />
-              </mesh>
-              <mesh position={[0, valveStemLen, 0]}>
-                <cylinderGeometry args={[rValve * 0.28, rValve, 0.012, 22]} />
-                <meshStandardMaterial color={isIn ? '#38BDF8' : '#FB923C'} metalness={0.88} roughness={0.2} />
-              </mesh>
-            </group>
-          </group>
-        </group>
-      );
-    }
-
-    // Direct-Acting Bucket Tappet / Mushroom Tappet / Direct Roller Lifter
-    return (
-      <group
-        key={`station_${role}`}
-        position={[
-          xPos,
-          shPos[1] * MM_TO_SCENE,
-          shPos[2] * MM_TO_SCENE,
-        ]}
-        rotation={[shaft.bankAngleRad, 0, 0]}
-      >
-        {/* Follower Body Contacting Cam Surface at y = rBase + camLift */}
-        <group
-          ref={(el) => {
-            fRef.current = el;
-          }}
-          position={[0, rBase, params.followerOffsetMm * MM_TO_SCENE]}
-        >
-          {isDirectRoller ? (
             <group position={[0, rRoller, 0]}>
               <group
                 ref={(el) => {
@@ -744,6 +728,122 @@ export function CamshaftAssemblyModel({
                 }}
               >
                 <mesh rotation={[0, 0, Math.PI / 2]}>
+                  <cylinderGeometry args={[rRoller * 0.85, rRoller * 0.85, lobeW * 0.88, 20]} />
+                  <meshStandardMaterial
+                    ref={(m) => {
+                      hertzMatRefs.current[isIn ? 0 : 1] = m;
+                    }}
+                    color={analysis.dangers.hasHertzDanger ? '#FCA5A5' : '#E2E8F0'}
+                    emissive="#EF4444"
+                    emissiveIntensity={0}
+                    metalness={0.94}
+                    roughness={0.14}
+                  />
+                </mesh>
+              </group>
+              <mesh position={[0, rRoller * 0.9, 0]}>
+                <cylinderGeometry args={[rRoller * 0.65, rRoller * 0.65, rRoller * 1.1, 16]} />
+                <meshStandardMaterial color="#475569" metalness={0.85} roughness={0.26} />
+              </mesh>
+            </group>
+            {/* Long Steel Pushrod extending up to Cylinder Head Rocker Socket */}
+            <mesh position={[0, rRoller * 1.6 + pushrodLen * 0.5, 0]}>
+              <cylinderGeometry args={[rRoller * 0.24, rRoller * 0.24, pushrodLen, 12]} />
+              <meshStandardMaterial color="#CBD5E1" metalness={0.92} roughness={0.18} />
+            </mesh>
+          </group>
+
+          {/* Stationary Overhead OHV Rocker Shaft Pedestal */}
+          <mesh
+            position={[0, yRockerPivot + explodeProgress * 0.14, dCamLever]}
+            rotation={[0, 0, Math.PI / 2]}
+          >
+            <cylinderGeometry args={[rRoller * 0.44, rRoller * 0.44, lobeW * 1.45, 16]} />
+            <meshStandardMaterial color="#64748B" metalness={0.88} roughness={0.22} />
+          </mesh>
+
+          {/* Overhead Seesaw Rocker Arm driven at pushrod cup (-dCam) and pressing valve (+dValve) */}
+          <group
+            ref={(el) => {
+              rkRef.current = el;
+            }}
+            position={[0, yRockerPivot + explodeProgress * 0.14, dCamLever]}
+          >
+            <mesh geometry={geoms.inLever}>
+              <meshStandardMaterial color="#94A3B8" metalness={0.88} roughness={0.22} />
+            </mesh>
+            <mesh position={[0, -rRoller * 0.28, dValveLever]}>
+              <cylinderGeometry args={[rValve * 0.14, rValve * 0.18, rRoller * 0.42, 12]} />
+              <meshStandardMaterial color="#CBD5E1" metalness={0.9} roughness={0.18} />
+            </mesh>
+          </group>
+
+          {/* Downward-Opening Poppet Valve & Spring inside Cylinder Head (tilted by Wedge Angle) */}
+          <group
+            position={[0, yRockerPivot - rRoller * 0.52, dCamLever + dValveLever]}
+            rotation={[valveTiltRad, 0, 0]}
+          >
+            <ValveAndSpringUnit
+              valveOffsetsX={[0]}
+              valveStemLen={valveStemLen}
+              springRestH={springRestH}
+              rValve={rValve}
+              springGeom={geoms.spring}
+              isIn={isIn}
+              explodeYOffset={-explodeProgress * 0.14}
+              isSpringAlert={isSpringAlert}
+              sRef={sRef}
+              vRef={vRef}
+              springMatRefCb={(m) => {
+                springMatRefs.current[isIn ? 0 : 1] = m;
+              }}
+            />
+          </group>
+        </group>
+      );
+    }
+
+    // 2. DOHC Roller Finger Follower sitting UNDERNEATH overhead camshaft (downward-acting)
+    if (isFinger) {
+      const yPivot = -(rBase + rRoller);
+      const leverPivotZ = zSign * dCamLever;
+      const rollerLocalZ = -zSign * dCamLever;
+      const valvePivotZ = -zSign * dValveLever;
+      const valveWorldZ = leverPivotZ + valvePivotZ;
+
+      return (
+        <group
+          key={`station_${role}`}
+          position={[xPos, shPos[1] * MM_TO_SCENE, shPos[2] * MM_TO_SCENE]}
+          rotation={[shaft.bankAngleRad + valveTiltRad, 0, 0]}
+        >
+          {/* Stationary Hydraulic Lash Adjuster (HLA) Pivot Ball Post */}
+          <mesh position={[0, yPivot - rRoller * 0.72, leverPivotZ]}>
+            <cylinderGeometry args={[rRoller * 0.36, rRoller * 0.44, rRoller * 1.45, 14]} />
+            <meshStandardMaterial
+              color={blueprint.hasHydraulicLashAdjuster ? '#0EA5E9' : '#64748B'}
+              metalness={0.86}
+              roughness={0.24}
+            />
+          </mesh>
+
+          {/* Pivoting Finger Follower + Attached Needle Roller kissing cam lobe underside */}
+          <group
+            ref={(el) => {
+              rkRef.current = el;
+            }}
+            position={[0, yPivot - explodeProgress * 0.08, leverPivotZ]}
+          >
+            <mesh geometry={isIn ? geoms.inLever : geoms.exLever}>
+              <meshStandardMaterial color="#94A3B8" metalness={0.88} roughness={0.22} />
+            </mesh>
+            <group position={[0, 0, rollerLocalZ]}>
+              <group
+                ref={(el) => {
+                  rlRef.current = el;
+                }}
+              >
+                <mesh rotation={[0, 0, Math.PI / 2]}>
                   <cylinderGeometry args={[rRoller, rRoller, lobeW * 0.92, 24]} />
                   <meshStandardMaterial
                     ref={(m) => {
@@ -758,92 +858,289 @@ export function CamshaftAssemblyModel({
                 </mesh>
               </group>
               <mesh rotation={[0, 0, Math.PI / 2]}>
-                <cylinderGeometry args={[rRoller * 0.38, rRoller * 0.38, lobeW * 1.15, 12]} />
+                <cylinderGeometry args={[rRoller * 0.36, rRoller * 0.36, lobeW * 1.15, 12]} />
                 <meshStandardMaterial color="#D97706" metalness={0.9} roughness={0.22} />
               </mesh>
-              <mesh position={[0, rRoller * 1.15, 0]}>
-                <cylinderGeometry args={[rRoller * 0.72, rRoller * 0.72, rRoller * 1.4, 16]} />
-                <meshStandardMaterial color="#64748B" metalness={0.85} roughness={0.26} />
+            </group>
+
+            {/* Dual-Valve Finger Pads or Single Valve Contact Pad */}
+            {valveOffsetsX.map((vx, idx) => (
+              <mesh key={`fpad_${idx}`} position={[vx, -rRoller * 0.36, valvePivotZ]}>
+                <cylinderGeometry args={[rValve * 0.18, rValve * 0.14, rRoller * 0.38, 12]} />
+                <meshStandardMaterial color="#CBD5E1" metalness={0.9} roughness={0.18} />
+              </mesh>
+            ))}
+          </group>
+
+          {/* Downward-Opening Poppet Valve(s) & Spring(s) beneath Finger Tip */}
+          <group position={[0, yPivot - rRoller * 0.56, valveWorldZ]}>
+            <ValveAndSpringUnit
+              valveOffsetsX={valveOffsetsX}
+              valveStemLen={valveStemLen}
+              springRestH={springRestH}
+              rValve={rValve}
+              springGeom={geoms.spring}
+              isIn={isIn}
+              explodeYOffset={-explodeProgress * 0.16}
+              isSpringAlert={isSpringAlert}
+              sRef={sRef}
+              vRef={vRef}
+              springMatRefCb={(m) => {
+                springMatRefs.current[isIn ? 0 : 1] = m;
+              }}
+            />
+          </group>
+        </group>
+      );
+    }
+
+    // 3. SOHC / DOHC Seesaw Roller Rocker Arm or Y-Forked 4V/3V Rocker Arm
+    if (isSeesawOrFork) {
+      const yPivot = rBase + rRoller;
+      const leverPivotZ = zSign * dCamLever;
+      const rollerLocalZ = -zSign * dCamLever;
+      const valvePivotZ = zSign * dValveLever;
+      const valveWorldZ = leverPivotZ + valvePivotZ;
+      const hasForked = isIn ? blueprint.intakeHasForkedRocker : blueprint.exhaustHasForkedRocker;
+
+      return (
+        <group
+          key={`station_${role}`}
+          position={[xPos, shPos[1] * MM_TO_SCENE, shPos[2] * MM_TO_SCENE]}
+          rotation={[shaft.bankAngleRad, 0, 0]}
+        >
+          {/* Stationary Rocker Fulcrum Shaft Pin */}
+          <mesh
+            position={[0, yPivot + explodeProgress * 0.14, leverPivotZ]}
+            rotation={[0, 0, Math.PI / 2]}
+          >
+            <cylinderGeometry args={[rRoller * 0.44, rRoller * 0.44, lobeW * 1.45, 16]} />
+            <meshStandardMaterial color="#64748B" metalness={0.88} roughness={0.22} />
+          </mesh>
+
+          {/* Mirrored Seesaw or Y-Forked Rocker Assembly */}
+          <group
+            ref={(el) => {
+              rkRef.current = el;
+            }}
+            position={[0, yPivot + explodeProgress * 0.14, leverPivotZ]}
+          >
+            {hasForked ? (
+              <group>
+                {/* Central Cam-Side Hub + Twin Y-Fork Valve Arms */}
+                <mesh geometry={isIn ? geoms.inLever : geoms.exLever}>
+                  <meshStandardMaterial color="#94A3B8" metalness={0.88} roughness={0.22} />
+                </mesh>
+                <mesh geometry={isIn ? geoms.inForkLeft : geoms.exForkLeft}>
+                  <meshStandardMaterial color="#CBD5E1" metalness={0.88} roughness={0.22} />
+                </mesh>
+                <mesh geometry={isIn ? geoms.inForkRight : geoms.exForkRight}>
+                  <meshStandardMaterial color="#CBD5E1" metalness={0.88} roughness={0.22} />
+                </mesh>
+              </group>
+            ) : (
+              <mesh geometry={isIn ? geoms.inLever : geoms.exLever}>
+                <meshStandardMaterial color="#94A3B8" metalness={0.88} roughness={0.22} />
+              </mesh>
+            )}
+
+            {/* Low-Friction Cam Needle Roller Wheel */}
+            <group position={[0, 0, rollerLocalZ]}>
+              <group
+                ref={(el) => {
+                  rlRef.current = el;
+                }}
+              >
+                <mesh rotation={[0, 0, Math.PI / 2]}>
+                  <cylinderGeometry args={[rRoller, rRoller, lobeW * 0.92, 24]} />
+                  <meshStandardMaterial
+                    ref={(m) => {
+                      hertzMatRefs.current[isIn ? 0 : 1] = m;
+                    }}
+                    color={analysis.dangers.hasHertzDanger ? '#FCA5A5' : '#E2E8F0'}
+                    emissive="#EF4444"
+                    emissiveIntensity={0}
+                    metalness={0.94}
+                    roughness={0.14}
+                  />
+                </mesh>
+              </group>
+              <mesh rotation={[0, 0, Math.PI / 2]}>
+                <cylinderGeometry args={[rRoller * 0.36, rRoller * 0.36, lobeW * 1.15, 12]} />
+                <meshStandardMaterial color="#D97706" metalness={0.9} roughness={0.22} />
               </mesh>
             </group>
-          ) : (
-            <group>
-              {/* Flat / Mushroom Tappet Head & Cylindrical Body */}
-              <mesh position={[0, 0.008, 0]}>
-                <cylinderGeometry
-                  args={[
-                    rTappetFace * (isMushroom ? 1.16 : 1),
-                    rTappetFace * (isMushroom ? 1.16 : 1),
-                    0.016,
-                    24,
-                  ]}
-                />
-                <meshStandardMaterial
-                  ref={(m) => {
-                    hertzMatRefs.current[isIn ? 0 : 1] = m;
-                  }}
-                  color={analysis.dangers.hasHertzDanger ? '#FCA5A5' : '#CBD5E1'}
-                  emissive="#EF4444"
-                  emissiveIntensity={0}
-                  metalness={0.92}
-                  roughness={0.16}
-                />
-              </mesh>
-              <mesh position={[0, 0.036, 0]}>
-                <cylinderGeometry
-                  args={[rTappetFace * (isMushroom ? 0.65 : 0.92), rTappetFace * (isMushroom ? 0.65 : 0.92), 0.044, 20]}
-                />
-                <meshStandardMaterial color="#475569" metalness={0.82} roughness={0.28} />
-              </mesh>
-            </group>
+
+            {/* Tappet Adjuster Screw(s) + Locknut(s) pressing Valve Tip(s) */}
+            {valveOffsetsX.map((vx, idx) => (
+              <group key={`tapp_${idx}`} position={[vx, -rRoller * 0.25, valvePivotZ]}>
+                <mesh>
+                  <cylinderGeometry args={[rValve * 0.16, rValve * 0.2, rRoller * 0.48, 12]} />
+                  <meshStandardMaterial color="#CBD5E1" metalness={0.9} roughness={0.18} />
+                </mesh>
+                <mesh position={[0, rRoller * 0.24, 0]}>
+                  <cylinderGeometry args={[rValve * 0.28, rValve * 0.28, 0.008, 6]} />
+                  <meshStandardMaterial color="#D97706" metalness={0.86} roughness={0.24} />
+                </mesh>
+              </group>
+            ))}
+          </group>
+
+          {/* Tilted Downward-Opening Poppet Valve(s) & Spring(s) converging toward Bore Center */}
+          <group
+            position={[0, yPivot - rRoller * 0.48, valveWorldZ]}
+            rotation={[valveTiltRad, 0, 0]}
+          >
+            <ValveAndSpringUnit
+              valveOffsetsX={valveOffsetsX}
+              valveStemLen={valveStemLen}
+              springRestH={springRestH}
+              rValve={rValve}
+              springGeom={geoms.spring}
+              isIn={isIn}
+              explodeYOffset={-explodeProgress * 0.14}
+              isSpringAlert={isSpringAlert}
+              sRef={sRef}
+              vRef={vRef}
+              springMatRefCb={(m) => {
+                springMatRefs.current[isIn ? 0 : 1] = m;
+              }}
+            />
+          </group>
+        </group>
+      );
+    }
+
+    // 4. Direct-Acting OHC Bucket Tappet / Mushroom Tappet / Direct Roller (Cam sits ABOVE bucket)
+    const directValveTopY = -(rBase + (isDirectRoller ? rRoller * 2.15 : 0.048));
+    return (
+      <group
+        key={`station_${role}`}
+        position={[xPos, shPos[1] * MM_TO_SCENE, shPos[2] * MM_TO_SCENE]}
+        rotation={[shaft.bankAngleRad + valveTiltRad, 0, 0]}
+      >
+        {/* Follower Bucket(s) directly UNDER cam lobe at y = -(rBase + camLift) */}
+        <group
+          ref={(el) => {
+            fRef.current = el;
+          }}
+          position={[0, -rBase, params.followerOffsetMm * MM_TO_SCENE]}
+        >
+          {valveOffsetsX.map((vx, idx) =>
+            isDirectRoller ? (
+              <group key={`dr_${idx}`} position={[vx, -rRoller, 0]}>
+                <group
+                  ref={
+                    idx === 0
+                      ? (el) => {
+                          rlRef.current = el;
+                        }
+                      : undefined
+                  }
+                >
+                  <mesh rotation={[0, 0, Math.PI / 2]}>
+                    <cylinderGeometry args={[rRoller, rRoller, lobeW * 0.92, 24]} />
+                    <meshStandardMaterial
+                      ref={
+                        idx === 0
+                          ? (m) => {
+                              hertzMatRefs.current[isIn ? 0 : 1] = m;
+                            }
+                          : undefined
+                      }
+                      color={analysis.dangers.hasHertzDanger ? '#FCA5A5' : '#E2E8F0'}
+                      emissive="#EF4444"
+                      emissiveIntensity={0}
+                      metalness={0.94}
+                      roughness={0.14}
+                    />
+                  </mesh>
+                </group>
+                <mesh rotation={[0, 0, Math.PI / 2]}>
+                  <cylinderGeometry args={[rRoller * 0.38, rRoller * 0.38, lobeW * 1.15, 12]} />
+                  <meshStandardMaterial color="#D97706" metalness={0.9} roughness={0.22} />
+                </mesh>
+                <mesh position={[0, -rRoller * 1.15, 0]}>
+                  <cylinderGeometry args={[rRoller * 0.72, rRoller * 0.72, rRoller * 1.4, 16]} />
+                  <meshStandardMaterial color="#64748B" metalness={0.85} roughness={0.26} />
+                </mesh>
+              </group>
+            ) : (
+              <group key={`bk_${idx}`} position={[vx, 0, 0]}>
+                <mesh position={[0, -0.008, 0]}>
+                  <cylinderGeometry
+                    args={[
+                      rTappetFace * (isMushroom ? 1.16 : 1),
+                      rTappetFace * (isMushroom ? 1.16 : 1),
+                      0.016,
+                      24,
+                    ]}
+                  />
+                  <meshStandardMaterial
+                    ref={
+                      idx === 0
+                        ? (m) => {
+                            hertzMatRefs.current[isIn ? 0 : 1] = m;
+                          }
+                        : undefined
+                    }
+                    color={analysis.dangers.hasHertzDanger ? '#FCA5A5' : '#CBD5E1'}
+                    emissive="#EF4444"
+                    emissiveIntensity={0}
+                    metalness={0.92}
+                    roughness={0.16}
+                  />
+                </mesh>
+                <mesh position={[0, -0.036, 0]}>
+                  <cylinderGeometry
+                    args={[
+                      rTappetFace * (isMushroom ? 0.65 : 0.92),
+                      rTappetFace * (isMushroom ? 0.65 : 0.92),
+                      0.044,
+                      20,
+                    ]}
+                  />
+                  <meshStandardMaterial color="#475569" metalness={0.82} roughness={0.28} />
+                </mesh>
+              </group>
+            )
           )}
         </group>
 
-        {/* Synchronized Poppet Valve & Compressing Helical Spring */}
-        <group position={[0, directValveYBase, params.followerOffsetMm * MM_TO_SCENE]}>
-          <group
-            ref={(el) => {
-              sRef.current = el;
+        {/* Downward-Opening Poppet Valve(s) & Spring(s) aligned with Chamber Inclination */}
+        <group position={[0, directValveTopY, params.followerOffsetMm * MM_TO_SCENE]}>
+          <ValveAndSpringUnit
+            valveOffsetsX={valveOffsetsX}
+            valveStemLen={valveStemLen}
+            springRestH={springRestH}
+            rValve={rValve}
+            springGeom={geoms.spring}
+            isIn={isIn}
+            explodeYOffset={-explodeProgress * 0.14}
+            isSpringAlert={isSpringAlert}
+            sRef={sRef}
+            vRef={vRef}
+            springMatRefCb={(m) => {
+              springMatRefs.current[isIn ? 0 : 1] = m;
             }}
-            position={[0, explodeProgress * 0.2, 0]}
-          >
-            <mesh geometry={geoms.spring}>
-              <meshStandardMaterial
-                ref={(m) => {
-                  springMatRefs.current[isIn ? 0 : 1] = m;
-                }}
-                color={
-                  analysis.dangers.hasValveFloat || analysis.dangers.hasCoilBind ? '#F87171' : '#94A3B8'
-                }
-                emissive="#DC2626"
-                emissiveIntensity={0}
-                metalness={0.9}
-                roughness={0.22}
-              />
-            </mesh>
-          </group>
-          <group
-            ref={(el) => {
-              vRef.current = el;
-            }}
-          >
-            <mesh position={[0, valveStemLen * 0.5, 0]}>
-              <cylinderGeometry args={[rValve * 0.14, rValve * 0.14, valveStemLen, 12]} />
-              <meshStandardMaterial color="#E2E8F0" metalness={0.94} roughness={0.14} />
-            </mesh>
-            <mesh position={[0, springRestH * 0.95, 0]}>
-              <cylinderGeometry args={[rValve * 0.6, rValve * 0.42, 0.012, 18]} />
-              <meshStandardMaterial color={isIn ? '#0284C7' : '#EA580C'} metalness={0.86} roughness={0.22} />
-            </mesh>
-            <mesh position={[0, valveStemLen, 0]}>
-              <cylinderGeometry args={[rValve * 0.28, rValve, 0.012, 22]} />
-              <meshStandardMaterial color={isIn ? '#38BDF8' : '#FB923C'} metalness={0.88} roughness={0.2} />
-            </mesh>
-          </group>
+          />
         </group>
       </group>
     );
   };
+
+  const cyl1MidX =
+    inSampleLobe && exSampleLobe
+      ? ((inSampleLobe.axialXMm + exSampleLobe.axialXMm) * 0.5) * MM_TO_SCENE
+      : (inSampleLobe?.axialXMm ?? 0) * MM_TO_SCENE;
+  const inTiltCos = Math.cos(blueprint.intakeValveTiltDeg * DEG_TO_RAD);
+  const intakeShY = (intakeShaft?.positionOffsetMm[1] ?? primaryShaft?.positionOffsetMm[1] ?? 0) * MM_TO_SCENE;
+  const boreDeckY = isOhv
+    ? intakeShY + ohvHeadLiftH + rRoller * 0.6 - valveStemLen * inTiltCos - inMaxLift - 0.015
+    : isSeesawOrFork
+      ? intakeShY + rBase + rRoller * 0.52 - valveStemLen * inTiltCos - inMaxLift - 0.015
+      : intakeShY - (rBase + 0.056) - valveStemLen * inTiltCos - inMaxLift - 0.015;
+  const boreRefHeight = Math.max(0.09, Math.min(0.18, params.strokeMm * 0.38 * MM_TO_SCENE));
 
   const outlineColor = analysis.dangers.hasUndercut
     ? '#EF4444'
@@ -873,7 +1170,10 @@ export function CamshaftAssemblyModel({
                 opacity={opacity}
               />
             </mesh>
-            <mesh position={[0, Math.max(rJournal * 0.55, rBase * 0.62), lobeW * 0.65]} rotation={[0, 0, Math.PI / 2]}>
+            <mesh
+              position={[0, Math.max(rJournal * 0.55, rBase * 0.62), lobeW * 0.65]}
+              rotation={[0, 0, Math.PI / 2]}
+            >
               <cylinderGeometry args={[0.006, 0.006, 0.01, 10]} />
               <meshStandardMaterial color="#F59E0B" metalness={0.6} roughness={0.3} />
             </mesh>
@@ -898,7 +1198,9 @@ export function CamshaftAssemblyModel({
             rotation={[sh.bankAngleRad, 0, 0]}
           >
             {/* Stationary 12-o'clock TDC Index Reference Pointer above Cam Sprocket */}
-            <group position={[(sh.xEndMm + 22) * MM_TO_SCENE + explodeProgress * 0.24, camGearR + 0.022, 0]}>
+            <group
+              position={[(sh.xEndMm + 22) * MM_TO_SCENE + explodeProgress * 0.24, camGearR + 0.022, 0]}
+            >
               <mesh rotation={[Math.PI, 0, 0]}>
                 <coneGeometry args={[0.011, 0.024, 12]} />
                 <meshStandardMaterial color="#F59E0B" metalness={0.6} roughness={0.25} />
@@ -914,7 +1216,8 @@ export function CamshaftAssemblyModel({
               <mesh position={[shCenterX, 0, 0]} geometry={geoms.shaftCore}>
                 <meshStandardMaterial
                   color={
-                    analysis.dynamics.shaftWallThicknessMm < 2.2 && (params.shaftCoreBoreMm ?? 0) > 0.5
+                    analysis.dynamics.shaftWallThicknessMm < 2.2 &&
+                    (params.shaftCoreBoreMm ?? 0) > 0.5
                       ? '#FCA5A5'
                       : '#94A3B8'
                   }
@@ -959,20 +1262,30 @@ export function CamshaftAssemblyModel({
                     opacity={opacity}
                   />
                 </mesh>
-                <mesh position={[0, camGearR * 0.78, lobeW * 0.58]} rotation={[0, 0, Math.PI / 2]}>
+                <mesh
+                  position={[0, camGearR * 0.78, lobeW * 0.58]}
+                  rotation={[0, 0, Math.PI / 2]}
+                >
                   <cylinderGeometry args={[0.007, 0.007, 0.012, 12]} />
-                  <meshStandardMaterial color="#00D9FF" emissive="#00D9FF" emissiveIntensity={0.45} metalness={0.4} roughness={0.2} />
+                  <meshStandardMaterial
+                    color="#00D9FF"
+                    emissive="#00D9FF"
+                    emissiveIntensity={0.45}
+                    metalness={0.4}
+                    roughness={0.2}
+                  />
                 </mesh>
               </group>
 
-              {/* Conjugate Cam Lobes (Exact Follower-Compensated Geometry + Curvature Ring) */}
+              {/* Conjugate Cam Lobes mounted with exact (camPhaseDeg + contactAngleDeg) phasing */}
               {sh.lobes.map((lb, lIdx) => {
                 const isSampleIn = inSampleLobe && lb.id === inSampleLobe.id;
+                const totalMountRad = (lb.camPhaseDeg + lb.contactAngleDeg) * DEG_TO_RAD;
                 return (
                   <group
                     key={lb.id}
                     position={[lb.axialXMm * MM_TO_SCENE, 0, 0]}
-                    rotation={[(lb.camPhaseDeg * Math.PI) / 180, 0, 0]}
+                    rotation={[totalMountRad, 0, 0]}
                   >
                     <mesh geometry={lb.kind === 'intake' ? geoms.inLobe : geoms.exLobe}>
                       <meshStandardMaterial
@@ -1016,7 +1329,7 @@ export function CamshaftAssemblyModel({
         );
       })}
 
-      {/* Live Cutaway Valvetrain Follower, Spring & Valve Stations (Cylinder #1 Intake & Exhaust) */}
+      {/* Live Cutaway Valvetrain Follower, Rocker/Finger, Spring & Valve Stations (Cylinder #1) */}
       {renderFollowerStation(
         'intake',
         intakeShaft,
@@ -1038,6 +1351,30 @@ export function CamshaftAssemblyModel({
         exValveRef,
         exSpringRef,
         rExValve
+      )}
+
+      {/* Cylinder #1 Cutaway Bore Sleeve & Combustion Deck Ring Reference (Bore Diameter) */}
+      {primaryShaft && (
+        <group
+          position={[cyl1MidX, boreDeckY - boreRefHeight * 0.5, 0]}
+          rotation={[primaryShaft.bankAngleRad, 0, 0]}
+        >
+          <mesh>
+            <cylinderGeometry args={[rBore, rBore, boreRefHeight, 32, 1, true]} />
+            <meshStandardMaterial
+              color="#334155"
+              metalness={0.5}
+              roughness={0.6}
+              transparent
+              opacity={0.18}
+              side={THREE.DoubleSide}
+            />
+          </mesh>
+          <mesh position={[0, boreRefHeight * 0.5, 0]} rotation={[Math.PI / 2, 0, 0]}>
+            <torusGeometry args={[rBore, 0.0035, 8, 36]} />
+            <meshStandardMaterial color="#475569" metalness={0.8} roughness={0.3} />
+          </mesh>
+        </group>
       )}
 
       {showDimensions && inSampleLobe && analysis.dangers.hasUndercut && (
@@ -1089,7 +1426,7 @@ export function CamshaftAssemblyModel({
               zIndexRange={[20, 0]}
             >
               <div className="pointer-events-none whitespace-nowrap bg-[#0D0D0D]/95 border border-[#28C78A] px-1.5 py-0.5 text-[9px] sm:text-[10px] font-mono-num text-[#28C78A] rounded-[2px]">
-                Base {fmtDim(params.baseCircleDiameterMm)} | Lift {fmtDim(params.intakeCamLiftMm)} | W {fmtDim(params.lobeWidthMm)}
+                Base {fmtDim(params.baseCircleDiameterMm)} | Lift {fmtDim(params.intakeCamLiftMm)} | Incl {blueprint.valveIncludedAngleDeg.toFixed(1)} deg
               </div>
             </Html>
           )}

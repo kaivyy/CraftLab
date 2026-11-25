@@ -94,7 +94,7 @@ export function buildExportableCamshaftGroup(
       );
       lobeMesh.name = lb.id;
       lobeMesh.position.x = lb.axialXMm;
-      lobeMesh.rotation.x = (lb.camPhaseDeg * Math.PI) / 180;
+      lobeMesh.rotation.x = ((lb.camPhaseDeg + lb.contactAngleDeg) * Math.PI) / 180;
       shGrp.add(lobeMesh);
     }
 

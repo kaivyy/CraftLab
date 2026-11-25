@@ -431,6 +431,9 @@ export function CamshaftViewport({
               </span>
             )}
           </div>
+          <div className="text-[9px] text-[#38BDF8] truncate max-w-full" title={assembly.valvetrainBlueprint.archLabel}>
+            {assembly.valvetrainBlueprint.archLabel}
+          </div>
           <div className="flex items-center gap-2 text-[9px] text-[#9CA3AF]">
             <span>
               IN Lift:{' '}

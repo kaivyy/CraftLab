@@ -60,6 +60,8 @@ export interface CamshaftDesignParams {
   intakeValveDiaMm: number;
   exhaustValveDiaMm: number;
   intakeValvesPerCyl?: 1 | 2;
+  exhaustValvesPerCyl?: 1 | 2;
+  valveIncludedAngleDeg?: number;
   designRpm: number;
 
   // Camshaft shaft & lobe geometry (mm / cam deg)
@@ -282,7 +284,35 @@ export interface CamLobePlacement {
   kind: 'intake' | 'exhaust';
   axialXMm: number;
   camPhaseDeg: number;
+  /** Radial angle (degCam from +Y toward +Z) where the follower contacts this lobe nose at peak lift. */
+  contactAngleDeg: number;
   crankFiringDeg: number;
+}
+
+export type CamValvetrainRockerStyle =
+  | 'direct_bucket'
+  | 'finger_follower'
+  | 'seesaw_rocker'
+  | 'forked_y_rocker'
+  | 'ohv_pushrod_rocker';
+
+export interface CamValvetrainBlueprint {
+  archLabel: string;
+  chamberGeometry: 'pentroof' | 'semi_hemi' | 'wedge_ohv' | 'flat_diesel';
+  valvesPerCylinder: number;
+  intakeValvesPerCyl: 1 | 2;
+  exhaustValvesPerCyl: 1 | 2;
+  valveIncludedAngleDeg: number;
+  intakeValveTiltDeg: number;
+  exhaustValveTiltDeg: number;
+  rockerStyle: CamValvetrainRockerStyle;
+  intakeHasForkedRocker: boolean;
+  exhaustHasForkedRocker: boolean;
+  hasPushrod: boolean;
+  hasHydraulicLashAdjuster: boolean;
+  camToValveDirection: 'downward_ohc' | 'upward_ohv_pushrod';
+  intakeCamContactAngleDeg: number;
+  exhaustCamContactAngleDeg: number;
 }
 
 export interface CamshaftShaftSpec {
@@ -305,4 +335,5 @@ export interface CamshaftAssemblySpec {
   totalCamshaftCount: number;
   totalLobeCount: number;
   maxShaftLengthMm: number;
+  valvetrainBlueprint: CamValvetrainBlueprint;
 }

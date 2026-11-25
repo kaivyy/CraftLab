@@ -612,5 +612,86 @@ describe('CRAFTLAB Camshaft Designer & Valvetrain Engineering Module', () => {
     expect(vario160.intakeValvesPerCyl).toBe(2);
     const vario160Analysis = computeCamshaftAnalysis(vario160);
     expect(vario160Analysis.dynamics.taylorMachIndex).toBeLessThan(0.5);
+
+    // OEM Valvetrain Blueprint Topology Audit across representative configurations & all 51 presets
+    const vespa = CAMSHAFT_PRESETS.find((p) => p.id === 'vespa_sprint_150_iget')!.params;
+    const vespaAsm = buildCamshaftAssemblySpec(vespa);
+    expect(vespaAsm.valvetrainBlueprint.valvesPerCylinder).toBe(3);
+    expect(vespaAsm.valvetrainBlueprint.intakeValvesPerCyl).toBe(2);
+    expect(vespaAsm.valvetrainBlueprint.exhaustValvesPerCyl).toBe(1);
+    expect(vespaAsm.valvetrainBlueprint.intakeHasForkedRocker).toBe(true);
+    expect(vespaAsm.valvetrainBlueprint.exhaustHasForkedRocker).toBe(false);
+    expect(vespaAsm.valvetrainBlueprint.valveIncludedAngleDeg).toBe(42);
+    expect(vespaAsm.valvetrainBlueprint.rockerStyle).toBe('forked_y_rocker');
+
+    const vario160Asm = buildCamshaftAssemblySpec(vario160);
+    expect(vario160Asm.valvetrainBlueprint.rockerStyle).toBe('forked_y_rocker');
+    expect(vario160Asm.valvetrainBlueprint.intakeHasForkedRocker).toBe(true);
+    expect(vario160Asm.valvetrainBlueprint.exhaustHasForkedRocker).toBe(true);
+
+    const nmaxAsm = buildCamshaftAssemblySpec(
+      CAMSHAFT_PRESETS.find((p) => p.id === 'yamaha_nmax_155_vva')!.params
+    );
+    expect(nmaxAsm.valvetrainBlueprint.rockerStyle).toBe('forked_y_rocker');
+    expect(nmaxAsm.valvetrainBlueprint.intakeHasForkedRocker).toBe(true);
+    expect(nmaxAsm.valvetrainBlueprint.exhaustHasForkedRocker).toBe(true);
+
+    const beatAsm = buildCamshaftAssemblySpec(beat);
+    expect(beatAsm.valvetrainBlueprint.rockerStyle).toBe('seesaw_rocker');
+    expect(beatAsm.valvetrainBlueprint.valvesPerCylinder).toBe(2);
+    expect(beatAsm.valvetrainBlueprint.valveIncludedAngleDeg).toBe(52);
+    expect(beatAsm.valvetrainBlueprint.chamberGeometry).toBe('semi_hemi');
+
+    const v8OhvAsm = buildCamshaftAssemblySpec(
+      CAMSHAFT_PRESETS.find((p) => p.id === 'drag_pro_v8_ohv')!.params
+    );
+    expect(v8OhvAsm.valvetrainBlueprint.rockerStyle).toBe('ohv_pushrod_rocker');
+    expect(v8OhvAsm.valvetrainBlueprint.hasPushrod).toBe(true);
+    expect(v8OhvAsm.valvetrainBlueprint.valveIncludedAngleDeg).toBe(15);
+    expect(v8OhvAsm.valvetrainBlueprint.chamberGeometry).toBe('wedge_ohv');
+
+    const cam2jzAsm = buildCamshaftAssemblySpec(
+      CAMSHAFT_PRESETS.find((p) => p.id === 'drag_turbo_i6_2jz')!.params
+    );
+    expect(cam2jzAsm.valvetrainBlueprint.rockerStyle).toBe('direct_bucket');
+    expect(cam2jzAsm.valvetrainBlueprint.valveIncludedAngleDeg).toBe(45);
+    expect(cam2jzAsm.valvetrainBlueprint.intakeCamContactAngleDeg).toBeCloseTo(202.5, 2);
+    expect(cam2jzAsm.valvetrainBlueprint.exhaustCamContactAngleDeg).toBeCloseTo(157.5, 2);
+
+    const k20aAsm = buildCamshaftAssemblySpec(
+      CAMSHAFT_PRESETS.find((p) => p.id === 'drag_import_i4_dohc')!.params
+    );
+    expect(k20aAsm.valvetrainBlueprint.valveIncludedAngleDeg).toBe(50);
+    expect(k20aAsm.valvetrainBlueprint.rockerStyle).toBe('seesaw_rocker');
+
+    const gt3Asm = buildCamshaftAssemblySpec(
+      CAMSHAFT_PRESETS.find((p) => p.id === 'boxer6_gt3_dohc')!.params
+    );
+    expect(gt3Asm.valvetrainBlueprint.valveIncludedAngleDeg).toBe(27.4);
+    expect(gt3Asm.valvetrainBlueprint.rockerStyle).toBe('finger_follower');
+
+    for (const dieselId of [
+      'toyota_2gdftv_innova_fortuner',
+      'mitsubishi_4n15_pajero_triton',
+      'isuzu_4ja1_panther_diesel',
+    ]) {
+      const dieselAsm = buildCamshaftAssemblySpec(
+        CAMSHAFT_PRESETS.find((p) => p.id === dieselId)!.params
+      );
+      expect(dieselAsm.valvetrainBlueprint.valveIncludedAngleDeg, dieselId).toBe(0);
+      expect(dieselAsm.valvetrainBlueprint.chamberGeometry, dieselId).toBe('flat_diesel');
+    }
+
+    for (const preset of CAMSHAFT_PRESETS) {
+      const asm = buildCamshaftAssemblySpec(preset.params);
+      expect(asm.valvetrainBlueprint.archLabel.length).toBeGreaterThan(10);
+      expect(asm.valvetrainBlueprint.valvesPerCylinder).toBeGreaterThanOrEqual(2);
+      expect(asm.valvetrainBlueprint.valvesPerCylinder).toBeLessThanOrEqual(4);
+      for (const sh of asm.shafts) {
+        for (const lb of sh.lobes) {
+          expect(Number.isFinite(lb.contactAngleDeg)).toBe(true);
+        }
+      }
+    }
   });
 });

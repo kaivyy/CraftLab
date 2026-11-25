@@ -12,6 +12,8 @@ import type {
   CamshaftDesignParams,
   CamshaftShaftSpec,
   CamValvetrainArch,
+  CamValvetrainBlueprint,
+  CamValvetrainRockerStyle,
 } from './types';
 
 export type { CamTargetEngineCategory };
@@ -153,12 +155,129 @@ export function getCylinderCountForConfig(config: CamEngineConfigId): number {
 }
 
 /**
+ * Resolve OEM valvetrain architecture blueprint (valve counts per bank, included valve angle,
+ * chamber shape, rocker/finger/bucket topology, and exact cam-to-follower contact angle).
+ */
+export function resolveValvetrainBlueprint(
+  params: CamshaftDesignParams
+): CamValvetrainBlueprint {
+  const intakeValvesPerCyl: 1 | 2 =
+    params.intakeValvesPerCyl ?? (params.valvetrainArch === 'dohc' ? 2 : 1);
+  const exhaustValvesPerCyl: 1 | 2 =
+    params.exhaustValvesPerCyl ?? intakeValvesPerCyl;
+  const valvesPerCylinder = intakeValvesPerCyl + exhaustValvesPerCyl;
+
+  const defaultIncludedAngleDeg =
+    params.fuelType === 'diesel_cetane51'
+      ? 0
+      : params.valvetrainArch === 'ohv'
+        ? 15
+        : params.valvetrainArch === 'dohc'
+          ? 28
+          : intakeValvesPerCyl === 2
+            ? 38
+            : 52;
+
+  const valveIncludedAngleDeg = Number(
+    (params.valveIncludedAngleDeg ?? defaultIncludedAngleDeg).toFixed(1)
+  );
+
+  const isDieselFlat =
+    params.fuelType === 'diesel_cetane51' || valveIncludedAngleDeg <= 0.5;
+  const chamberGeometry: CamValvetrainBlueprint['chamberGeometry'] = isDieselFlat
+    ? 'flat_diesel'
+    : params.valvetrainArch === 'ohv'
+      ? 'wedge_ohv'
+      : params.valvetrainArch === 'sohc' && intakeValvesPerCyl === 1
+        ? 'semi_hemi'
+        : 'pentroof';
+
+  // OHV wedge/diesel valves sit parallel canted inline; OHC valves splay symmetrically around bore center
+  const intakeValveTiltDeg =
+    params.valvetrainArch === 'ohv' ? valveIncludedAngleDeg : valveIncludedAngleDeg * 0.5;
+  const exhaustValveTiltDeg =
+    params.valvetrainArch === 'ohv' ? valveIncludedAngleDeg : -valveIncludedAngleDeg * 0.5;
+
+  let rockerStyle: CamValvetrainRockerStyle;
+  if (params.valvetrainArch === 'ohv') {
+    rockerStyle = 'ohv_pushrod_rocker';
+  } else if (params.followerType === 'finger_follower') {
+    rockerStyle = 'finger_follower';
+  } else if (params.followerType === 'rocker_arm') {
+    rockerStyle =
+      params.valvetrainArch === 'sohc' &&
+      (intakeValvesPerCyl === 2 || exhaustValvesPerCyl === 2)
+        ? 'forked_y_rocker'
+        : 'seesaw_rocker';
+  } else {
+    rockerStyle = 'direct_bucket';
+  }
+
+  const hasForkCapableRocker =
+    rockerStyle === 'forked_y_rocker' || rockerStyle === 'seesaw_rocker';
+  const intakeHasForkedRocker = hasForkCapableRocker && intakeValvesPerCyl === 2;
+  const exhaustHasForkedRocker = hasForkCapableRocker && exhaustValvesPerCyl === 2;
+  const hasPushrod = params.valvetrainArch === 'ohv';
+  const hasHydraulicLashAdjuster =
+    params.valveLashMm <= 0.01 &&
+    (rockerStyle === 'finger_follower' || rockerStyle === 'ohv_pushrod_rocker');
+
+  // Downward-acting OHC bucket/finger cams contact underside (180 + tilt); rocker/OHV cams push upward (0)
+  const isDownwardOhcCam =
+    rockerStyle === 'direct_bucket' || rockerStyle === 'finger_follower';
+  const intakeCamContactAngleDeg = isDownwardOhcCam ? 180 + intakeValveTiltDeg : 0;
+  const exhaustCamContactAngleDeg = isDownwardOhcCam ? 180 + exhaustValveTiltDeg : 0;
+
+  const archTag = params.valvetrainArch.toUpperCase();
+  const chamberTag =
+    chamberGeometry === 'flat_diesel'
+      ? 'Vertical Diesel'
+      : chamberGeometry === 'wedge_ohv'
+        ? 'Wedge'
+        : chamberGeometry === 'semi_hemi'
+          ? 'Semi-Hemi'
+          : 'Pentroof';
+  let actuationTag = 'Direct Bucket';
+  if (rockerStyle === 'ohv_pushrod_rocker') {
+    actuationTag = 'Pushrod + Seesaw Rocker';
+  } else if (rockerStyle === 'finger_follower') {
+    actuationTag = hasHydraulicLashAdjuster ? 'HLA Finger Follower' : 'Finger Follower';
+  } else if (intakeHasForkedRocker && !exhaustHasForkedRocker) {
+    actuationTag = 'Y-Fork In + Single Ex Rocker';
+  } else if (intakeHasForkedRocker || exhaustHasForkedRocker) {
+    actuationTag = 'Forked Y-Rocker';
+  } else if (rockerStyle === 'seesaw_rocker') {
+    actuationTag = 'Roller Rocker Arm';
+  }
+
+  return {
+    archLabel: `${archTag} ${valvesPerCylinder}V ${chamberTag} (${valveIncludedAngleDeg.toFixed(1)} deg) | ${actuationTag}`,
+    chamberGeometry,
+    valvesPerCylinder,
+    intakeValvesPerCyl,
+    exhaustValvesPerCyl,
+    valveIncludedAngleDeg,
+    intakeValveTiltDeg,
+    exhaustValveTiltDeg,
+    rockerStyle,
+    intakeHasForkedRocker,
+    exhaustHasForkedRocker,
+    hasPushrod,
+    hasHydraulicLashAdjuster,
+    camToValveDirection: hasPushrod ? 'upward_ohv_pushrod' : 'downward_ohc',
+    intakeCamContactAngleDeg,
+    exhaustCamContactAngleDeg,
+  };
+}
+
+/**
  * Construct multi-camshaft 3D assembly coordinates & per-lobe cam phase angles (degCam)
  * respecting I2..V12, Boxer-4/6, and SOHC/DOHC/OHV valvetrain topology.
  */
 export function buildCamshaftAssemblySpec(params: CamshaftDesignParams): CamshaftAssemblySpec {
   const desc = describeCamEngineConfig(params.engineConfig, params.bankAngleDeg);
   const cylCount = getCylinderCountForConfig(params.engineConfig);
+  const blueprint = resolveValvetrainBlueprint(params);
   const pitchMm = Math.max(params.boreMm * 1.16, params.lobeSpacingMm * 3.15);
   const eclDegCA = params.lobeSeparationAngleDegCam * 2 - params.intakeCenterlineDegCA;
   // Align Cylinder #1 lobes with 4-stroke cycleSeries720 (0 degCA = Combustion TDC, 360 degCA = Overlap TDC)
@@ -209,7 +328,8 @@ export function buildCamshaftAssemblySpec(params: CamshaftDesignParams): Camshaf
   const bankSpreadDeg = desc.isBoxer ? 180 : desc.bankAngleDeg;
   const halfBankRad = ((bankSpreadDeg * 0.5) * Math.PI) / 180;
   const headHeightAboveCrankMm = Math.max(145, params.strokeMm * 0.5 + params.conRodLengthMm * 1.15);
-  const camCenterSpacingMm = params.boreMm * 0.72;
+  const camCenterSpacingMm =
+    params.boreMm * (0.56 + Math.min(0.34, (blueprint.valveIncludedAngleDeg / 50) * 0.3));
   const halfLobeSpace = params.lobeSpacingMm * 0.5;
 
   const shafts: CamshaftShaftSpec[] = [];
@@ -219,6 +339,11 @@ export function buildCamshaftAssemblySpec(params: CamshaftDesignParams): Camshaf
     const lobes: CamLobePlacement[] = [];
     for (const c of cylinders) {
       const baseCamDeg = c.firingDeg * 0.5;
+      const ohvBankContactDeg = desc.isVOrBoxer
+        ? c.bankIdx === 0
+          ? -bankSpreadDeg * 0.5
+          : bankSpreadDeg * 0.5
+        : 0;
       lobes.push({
         id: `ohv_in_${c.cylIdx}`,
         cylinderIndex: c.cylIdx,
@@ -226,6 +351,7 @@ export function buildCamshaftAssemblySpec(params: CamshaftDesignParams): Camshaf
         kind: 'intake',
         axialXMm: c.xMm - halfLobeSpace,
         camPhaseDeg: baseCamDeg + inShiftDegCam,
+        contactAngleDeg: ohvBankContactDeg,
         crankFiringDeg: c.firingDeg,
       });
       lobes.push({
@@ -235,6 +361,7 @@ export function buildCamshaftAssemblySpec(params: CamshaftDesignParams): Camshaf
         kind: 'exhaust',
         axialXMm: c.xMm + halfLobeSpace,
         camPhaseDeg: baseCamDeg + exShiftDegCam,
+        contactAngleDeg: ohvBankContactDeg,
         crankFiringDeg: c.firingDeg,
       });
     }
@@ -267,6 +394,7 @@ export function buildCamshaftAssemblySpec(params: CamshaftDesignParams): Camshaf
           kind: 'intake',
           axialXMm: c.xMm - halfLobeSpace,
           camPhaseDeg: baseCamDeg + inShiftDegCam,
+          contactAngleDeg: blueprint.intakeCamContactAngleDeg,
           crankFiringDeg: c.firingDeg,
         });
         lobes.push({
@@ -276,6 +404,7 @@ export function buildCamshaftAssemblySpec(params: CamshaftDesignParams): Camshaf
           kind: 'exhaust',
           axialXMm: c.xMm + halfLobeSpace,
           camPhaseDeg: baseCamDeg + exShiftDegCam,
+          contactAngleDeg: blueprint.exhaustCamContactAngleDeg,
           crankFiringDeg: c.firingDeg,
         });
       }
@@ -310,6 +439,10 @@ export function buildCamshaftAssemblySpec(params: CamshaftDesignParams): Camshaf
       for (const role of ['intake', 'exhaust'] as const) {
         const zOff = zSign * (role === 'intake' ? camCenterSpacingMm * 0.5 : -camCenterSpacingMm * 0.5);
         const shiftDegCam = role === 'intake' ? inShiftDegCam : exShiftDegCam;
+        const contactAngleDeg =
+          role === 'intake'
+            ? blueprint.intakeCamContactAngleDeg
+            : blueprint.exhaustCamContactAngleDeg;
         const lobes: CamLobePlacement[] = bankCyls.map((c) => ({
           id: `dohc_b${bIdx}_${role}_${c.cylIdx}`,
           cylinderIndex: c.cylIdx,
@@ -317,6 +450,7 @@ export function buildCamshaftAssemblySpec(params: CamshaftDesignParams): Camshaf
           kind: role,
           axialXMm: c.xMm,
           camPhaseDeg: c.firingDeg * 0.5 + shiftDegCam,
+          contactAngleDeg,
           crankFiringDeg: c.firingDeg,
         }));
         shafts.push({
@@ -346,6 +480,7 @@ export function buildCamshaftAssemblySpec(params: CamshaftDesignParams): Camshaf
     totalCamshaftCount: shafts.length,
     totalLobeCount: shafts.reduce((acc, s) => acc + s.lobes.length, 0),
     maxShaftLengthMm: Math.max(...shafts.map((s) => s.lengthMm)),
+    valvetrainBlueprint: blueprint,
   };
 }
 
@@ -426,6 +561,9 @@ const PISTON_STUDIO_TARGET_PROFILES: CamTargetEngineProfile[] = PISTON_ENGINE_PR
     intakeValveDiaMm: Number((p.boreMm * (valvetrainArch === 'dohc' ? 0.405 : 0.46)).toFixed(1)),
     exhaustValveDiaMm: Number((p.boreMm * (valvetrainArch === 'dohc' ? 0.345 : 0.39)).toFixed(1)),
     intakeValvesPerCyl: valvetrainArch === 'dohc' ? 2 : 1,
+    exhaustValvesPerCyl: valvetrainArch === 'dohc' ? 2 : 1,
+    valveIncludedAngleDeg:
+      valvetrainArch === 'ohv' ? 15 : valvetrainArch === 'dohc' ? 28 : 42,
     designRpm: p.redlineRpm,
     baseCircleDiameterMm: baseCircle,
     shaftDiameterMm: shaftDia,
@@ -488,6 +626,11 @@ export function applyPistonPresetToCamParams(
       intakeValveDiaMm: profile.intakeValveDiaMm,
       exhaustValveDiaMm: profile.exhaustValveDiaMm,
       intakeValvesPerCyl: profile.intakeValvesPerCyl ?? (profile.valvetrainArch === 'dohc' ? 2 : 1),
+      exhaustValvesPerCyl:
+        profile.exhaustValvesPerCyl ??
+        profile.intakeValvesPerCyl ??
+        (profile.valvetrainArch === 'dohc' ? 2 : 1),
+      valveIncludedAngleDeg: profile.valveIncludedAngleDeg,
       designRpm: profile.designRpm,
       shaftCoreBoreMm: clampedCoreBore,
       lobeSpacingMm: clampedLobeSpacing,
@@ -547,6 +690,11 @@ export function applyPistonPresetToCamParams(
     intakeValveDiaMm: profile.intakeValveDiaMm,
     exhaustValveDiaMm: profile.exhaustValveDiaMm,
     intakeValvesPerCyl: profile.intakeValvesPerCyl ?? (profile.valvetrainArch === 'dohc' ? 2 : 1),
+    exhaustValvesPerCyl:
+      profile.exhaustValvesPerCyl ??
+      profile.intakeValvesPerCyl ??
+      (profile.valvetrainArch === 'dohc' ? 2 : 1),
+    valveIncludedAngleDeg: profile.valveIncludedAngleDeg,
     designRpm: profile.designRpm,
     shaftDiameterMm: profile.shaftDiameterMm,
     shaftCoreBoreMm: Math.max(0, Number((profile.shaftDiameterMm - 9.0).toFixed(1))),
