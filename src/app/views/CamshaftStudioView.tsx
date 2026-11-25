@@ -168,7 +168,8 @@ export function CamshaftStudioView() {
       | 'conRodLengthMm'
       | 'staticCompressionRatio'
       | 'intakeValveDiaMm'
-      | 'exhaustValveDiaMm',
+      | 'exhaustValveDiaMm'
+      | 'valveIncludedAngleDeg',
     rawValue: number,
     minVal: number,
     maxVal: number
@@ -672,6 +673,63 @@ export function CamshaftStudioView() {
                   className="w-full bg-[#141414] border border-[#292929] px-1.5 py-1 text-[11px] font-mono-num text-[#F5F5F5] rounded-[2px] focus:border-[#00D9FF] outline-none"
                 />
               </label>
+              <div>
+                <span className="block text-[10px] text-[#8A8A8A] mb-0.5">
+                  Valves / Cyl
+                </span>
+                <CadDropdown
+                  ariaLabel="Valves Per Cylinder"
+                  value={
+                    (camshaftParams.intakeValvesPerCyl ??
+                      (camshaftParams.valvetrainArch === 'dohc' ? 2 : 1)) === 2 &&
+                    (camshaftParams.exhaustValvesPerCyl ??
+                      camshaftParams.intakeValvesPerCyl ??
+                      (camshaftParams.valvetrainArch === 'dohc' ? 2 : 1)) === 1
+                      ? '3v'
+                      : (camshaftParams.intakeValvesPerCyl ??
+                            (camshaftParams.valvetrainArch === 'dohc' ? 2 : 1)) === 2
+                        ? '4v'
+                        : '2v'
+                  }
+                  options={[
+                    { value: '2v', label: '2V (1 In / 1 Ex)' },
+                    { value: '3v', label: '3V (2 In / 1 Ex)' },
+                    { value: '4v', label: '4V (2 In / 2 Ex)' },
+                  ]}
+                  onChange={(cfg) => {
+                    const nextIn: 1 | 2 = cfg === '2v' ? 1 : 2;
+                    const nextEx: 1 | 2 = cfg === '4v' ? 2 : 1;
+                    applyCamshaftPreset({
+                      ...camshaftParams,
+                      intakeValvesPerCyl: nextIn,
+                      exhaustValvesPerCyl: nextEx,
+                      targetEnginePresetId: 'custom_target_engine',
+                    });
+                  }}
+                />
+              </div>
+              <label className="block space-y-0.5">
+                <span className="block text-[10px] text-[#8A8A8A]">
+                  Valve Included (deg)
+                </span>
+                <input
+                  id="target-valve-angle"
+                  type="number"
+                  step={0.5}
+                  min={0}
+                  max={62}
+                  value={Number(assembly.valvetrainBlueprint.valveIncludedAngleDeg.toFixed(1))}
+                  onChange={(e) =>
+                    updateTargetSpecField(
+                      'valveIncludedAngleDeg',
+                      Number(e.target.value),
+                      0,
+                      62
+                    )
+                  }
+                  className="w-full bg-[#141414] border border-[#292929] px-1.5 py-1 text-[11px] font-mono-num text-[#F5F5F5] rounded-[2px] focus:border-[#00D9FF] outline-none"
+                />
+              </label>
             </div>
           </div>
 
@@ -712,7 +770,32 @@ export function CamshaftStudioView() {
                   { value: 'sohc' as CamValvetrainArch, label: 'SOHC (1-2 Cams)' },
                   { value: 'ohv' as CamValvetrainArch, label: 'OHV (1 Valley Cam)' },
                 ]}
-                onChange={(vt) => updateCamshaftParam('valvetrainArch', vt)}
+                onChange={(vt) => {
+                  const isDiesel = camshaftParams.fuelType === 'diesel_cetane51';
+                  const curIn =
+                    camshaftParams.intakeValvesPerCyl ??
+                    (camshaftParams.valvetrainArch === 'dohc' ? 2 : 1);
+                  const curEx = camshaftParams.exhaustValvesPerCyl ?? curIn;
+                  const nextIn: 1 | 2 = vt === 'ohv' ? 1 : vt === 'dohc' ? 2 : curIn;
+                  const nextEx: 1 | 2 = vt === 'ohv' ? 1 : vt === 'dohc' ? 2 : curEx;
+                  const nextAngle = isDiesel
+                    ? 0
+                    : vt === 'ohv'
+                      ? 15
+                      : vt === 'dohc'
+                        ? 28
+                        : nextIn === 2
+                          ? 38
+                          : 52;
+                  applyCamshaftPreset({
+                    ...camshaftParams,
+                    valvetrainArch: vt,
+                    intakeValvesPerCyl: nextIn,
+                    exhaustValvesPerCyl: nextEx,
+                    valveIncludedAngleDeg: nextAngle,
+                    targetEnginePresetId: 'custom_target_engine',
+                  });
+                }}
               />
             </div>
           </div>
@@ -720,6 +803,9 @@ export function CamshaftStudioView() {
           <div className="bg-[#0D0D0D] border border-[#292929] p-2 rounded-[2px] text-[10px] font-mono-num space-y-0.5">
             <div className="text-[#00D9FF]">
               Layout: {assembly.totalCamshaftCount}x Camshaft(s) | {assembly.totalLobeCount} Lobes
+            </div>
+            <div className="text-[#38BDF8] truncate">
+              Blueprint: {assembly.valvetrainBlueprint.archLabel}
             </div>
             <div className="text-[#B8B8B8]">Firing: {assembly.firingOrder}</div>
           </div>

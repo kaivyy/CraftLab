@@ -727,6 +727,15 @@ describe('CRAFTLAB Camshaft Designer & Valvetrain Engineering Module', () => {
       expect(overlap.minInExGapMm, `${preset.id} overlap IN-EX clearance`).toBeGreaterThanOrEqual(1.5);
       expect(peakIn.minInExGapMm, `${preset.id} peak IN clearance`).toBeGreaterThanOrEqual(1.5);
       expect(peakEx.minInExGapMm, `${preset.id} peak EX clearance`).toBeGreaterThanOrEqual(1.5);
+      expect(res.dynamics.taylorMachIndex, `${preset.id} Mach Z <= 0.65`).toBeLessThanOrEqual(0.65);
+      expect(
+        res.dynamics.predictedValveFloatRpm,
+        `${preset.id} Float RPM safety margin`
+      ).toBeGreaterThanOrEqual(preset.params.designRpm * 1.05);
+      expect(
+        res.dynamics.springSurgeHarmonicOrder,
+        `${preset.id} Spring surge harmonic >= 6.0`
+      ).toBeGreaterThanOrEqual(6.0);
     }
 
     for (const target of CAM_TARGET_ENGINE_PROFILES) {
@@ -744,6 +753,109 @@ describe('CRAFTLAB Camshaft Designer & Valvetrain Engineering Module', () => {
       );
       expect(closed.minInExGapMm, `target ${target.id} closed clearance`).toBeGreaterThanOrEqual(2.0);
       expect(overlap.minInExGapMm, `target ${target.id} overlap clearance`).toBeGreaterThanOrEqual(1.5);
+    }
+
+    // Custom head & workshop-measured combinations must also produce collision-free 3D blueprints & finite science
+    const customScenarios = [
+      {
+        ...DEFAULT_CAMSHAFT_PARAMS,
+        presetId: 'custom_measured',
+        targetEnginePresetId: 'custom_target_engine',
+        engineConfig: 'single_1' as const,
+        valvetrainArch: 'sohc' as const,
+        boreMm: 63.0,
+        strokeMm: 57.9,
+        intakeValveDiaMm: 31.0,
+        exhaustValveDiaMm: 27.0,
+        intakeValvesPerCyl: 1 as const,
+        exhaustValvesPerCyl: 1 as const,
+        valveIncludedAngleDeg: 58,
+        followerType: 'rocker_arm' as const,
+        rockerArmRatio: 1.25,
+        intakeCamLiftMm: 6.9,
+        exhaustCamLiftMm: 6.7,
+        baseCircleDiameterMm: 27.5,
+        designRpm: 10500,
+      },
+      {
+        ...DEFAULT_CAMSHAFT_PARAMS,
+        presetId: 'custom_measured',
+        targetEnginePresetId: 'custom_target_engine',
+        engineConfig: 'single_1' as const,
+        valvetrainArch: 'sohc' as const,
+        boreMm: 58.0,
+        intakeValveDiaMm: 21.0,
+        exhaustValveDiaMm: 24.5,
+        intakeValvesPerCyl: 2 as const,
+        exhaustValvesPerCyl: 1 as const,
+        valveIncludedAngleDeg: 42,
+        followerType: 'rocker_arm' as const,
+        rockerArmRatio: 1.15,
+      },
+      {
+        ...DEFAULT_CAMSHAFT_PARAMS,
+        presetId: 'custom_measured',
+        targetEnginePresetId: 'custom_target_engine',
+        engineConfig: 'inline_4' as const,
+        valvetrainArch: 'dohc' as const,
+        boreMm: 86.0,
+        intakeValveDiaMm: 34.0,
+        exhaustValveDiaMm: 29.0,
+        intakeValvesPerCyl: 2 as const,
+        exhaustValvesPerCyl: 2 as const,
+        valveIncludedAngleDeg: 26,
+        followerType: 'finger_follower' as const,
+        rockerArmRatio: 1.5,
+      },
+      {
+        ...DEFAULT_CAMSHAFT_PARAMS,
+        presetId: 'custom_measured',
+        targetEnginePresetId: 'custom_target_engine',
+        engineConfig: 'inline_4' as const,
+        valvetrainArch: 'dohc' as const,
+        boreMm: 92.0,
+        fuelType: 'diesel_cetane51' as const,
+        intakeValveDiaMm: 34.0,
+        exhaustValveDiaMm: 29.5,
+        intakeValvesPerCyl: 2 as const,
+        exhaustValvesPerCyl: 2 as const,
+        valveIncludedAngleDeg: 0,
+        followerType: 'finger_follower' as const,
+        designRpm: 4400,
+      },
+      {
+        ...DEFAULT_CAMSHAFT_PARAMS,
+        presetId: 'custom_measured',
+        targetEnginePresetId: 'custom_target_engine',
+        engineConfig: 'v8' as const,
+        valvetrainArch: 'ohv' as const,
+        boreMm: 103.25,
+        intakeValveDiaMm: 54.0,
+        exhaustValveDiaMm: 41.5,
+        intakeValvesPerCyl: 1 as const,
+        exhaustValvesPerCyl: 1 as const,
+        valveIncludedAngleDeg: 15,
+        followerType: 'roller_follower' as const,
+      },
+    ];
+    for (const sc of customScenarios) {
+      const asm = buildCamshaftAssemblySpec(sc);
+      const res = computeCamshaftAnalysis(sc);
+      const clr0 = computeCylinder1ValveClearanceMm(sc, res, asm, 0, 0);
+      const ov = res.cycleSeries720[180];
+      const clrOv = computeCylinder1ValveClearanceMm(
+        sc,
+        res,
+        asm,
+        ov?.intakeValveLiftMm ?? 0,
+        ov?.exhaustValveLiftMm ?? 0
+      );
+      expect(clr0.crossed).toBe(false);
+      expect(clr0.minInExGapMm).toBeGreaterThanOrEqual(2.0);
+      expect(clrOv.minInExGapMm).toBeGreaterThanOrEqual(1.5);
+      expect(Number.isFinite(res.dynamics.predictedValveFloatRpm)).toBe(true);
+      expect(Number.isFinite(res.dynamics.springSurgeNaturalHz)).toBe(true);
+      expect(Number.isFinite(res.dynamics.taylorMachIndex)).toBe(true);
     }
 
     // ZX-25R dynamic float & Shigley Eq. 10-37 spring surge validation
