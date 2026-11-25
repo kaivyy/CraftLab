@@ -56,6 +56,119 @@ export interface GUMUncertaintyResult {
   verdict: string;
 }
 
+export type CamReferenceDiagramId =
+  | 'caliper_lobe_measure'
+  | 'dial_degree_wheel'
+  | 'tdc_piston_stop'
+  | 'rocker_ratio_geometry'
+  | 'regrind_vs_weldup'
+  | 'ptv_clay_coilbind';
+
+export interface WorkshopImplementationPhase {
+  id: string;
+  phaseNumber: number;
+  title: string;
+  subtitle: string;
+  diagramId: CamReferenceDiagramId;
+  toolsRequired: string;
+  steps: string[];
+  safetyGate: string;
+  sourceCitation: string;
+}
+
+export const WORKSHOP_IMPLEMENTATION_PHASES: WorkshopImplementationPhase[] = [
+  {
+    id: 'phase_measure_physical',
+    phaseNumber: 1,
+    title: 'Ukur Camshaft Fisik & Spec Mesin (Bore / Stroke / Head)',
+    subtitle: 'Ambil dimensi dasar D_base, H_in, H_ex, lebar lobe W, dan rasio pelatuk',
+    diagramId: 'caliper_lobe_measure',
+    toolsRequired:
+      'Jangka Sorong Digital/Vernier (ISO 13385-1) atau Mikrometer Luar (ISO 3611) + Dial/Busur jika ada.',
+    steps: [
+      'Bersihkan seluruh noken as dan rahang alat ukur dari sisa oli serta serbuk logam, lalu cek angka nol (0.00 mm).',
+      'Ukur diameter pinggang / Base Circle (D_base) tepat 90 derajat dari puncak hidung di 3 titik sejajar, ambil nilai rata-rata.',
+      'Ukur tinggi total bubungan Intake (H_in) dan Exhaust (H_ex) tegak lurus dari punggung base circle ke puncak nose.',
+      'Masukkan hasil ukur di tab Ukur Sendiri (Custom) atau sesuaikan Bore/Stroke/CR/Diameter Klep pada Spec Mesin Target.',
+    ],
+    safetyGate:
+      'Jika D_base berbeda lebih dari 0.10 mm di 2 arah silang, cam pernah dipapas tidak konsentris dan wajib diratakan ulang sebelum copy.',
+    sourceCitation: 'ISO 13385-1:2019, ISO 3611:2023 & Honda K1A/K2S/MC51 Service Manuals',
+  },
+  {
+    id: 'phase_regrind_weldup',
+    phaseNumber: 2,
+    title: 'Analisa Papas (Base Circle Drop) vs Tambah Daging (Weld-Up)',
+    subtitle: 'Tentukan apakah profil custom muat di bahan OEM atau wajib las/mentahan',
+    diagramId: 'regrind_vs_weldup',
+    toolsRequired:
+      'Tab grafik Per-Shaft & Mechanic Blueprint di CraftLab + Jangka Sorong / Mikrometer.',
+    steps: [
+      'Buka tab grafik Per-Shaft & Mechanic Blueprint untuk membandingkan overlay profil OEM Baseline vs profil Custom.',
+      'Cek status Papas vs Las: jika masih muat tanpa las, catat nilai Base Circle Drop (penurunan diameter pinggang dalam mm).',
+      'Jika muncul peringatan Max Weld-Up Needed > 0 mm, tambah daging las TIG/hardfacing di sisi nose & flank atau gunakan noken mentahan (blank billet).',
+      'Pastikan indikator Undercut dan Pressure Angle (< 30 deg) tetap hijau sebelum mulai menggerinda bahan.',
+    ],
+    safetyGate:
+      'Jangan menurunkan base circle sampai mendekati diameter as atau journal bearing; sisakan tebal dinding pinggang yang cukup.',
+    sourceCitation: 'Norton Cam Design Handbook Ch. 8 Curvature & Undercut Envelope',
+  },
+  {
+    id: 'phase_grind_dial_table',
+    phaseNumber: 3,
+    title: 'Eksekusi Gerinda / Copy-Cam & Cek Tabel Dial per Derajat',
+    subtitle: 'Transfer profil Digital (DXF / CSV / Tabel Dial) ke noken as fisik',
+    diagramId: 'dial_degree_wheel',
+    toolsRequired:
+      'File DXF (master mal copy-cam 1:1) atau CSV/Tabel Dial + Gerinda/Copy-Cam/CNC + Dial Gauge 0.01 mm.',
+    steps: [
+      'Turunkan pinggang (base circle) dulu secara konsentris sesuai Base Circle Drop, lalu rapikan tinggi puncak ke H_target = D_base_baru + Cam Lift.',
+      'Untuk bengkel CNC/master copy-cam: ekspor DXF 1:1 (cetak mal pelat baja) atau CSV koordinat per derajat cam.',
+      'Pasang cam di jig V-block + busur derajat, nol-kan Dial Gauge pada base circle dengan posisi plunger tepat 0 deg segaris (nol cosine error).',
+      'Bandingkan pembacaan dial tiap 10 degCam dengan tabel Blueprint CraftLab: flank terlalu gemuk dipapas tipis merata, selesai poles halus 1000-2000 grit.',
+    ],
+    safetyGate:
+      'Permukaan flank yang kasar atau berundak memicu Hertz Contact Stress tinggi dan pitting cepat pada tappet/roller.',
+    sourceCitation: 'ISO 463:2006 Plunger Dial, Shigley Hertzian Line Contact & SAE Tribology',
+  },
+  {
+    id: 'phase_tdc_degreeing',
+    phaseNumber: 4,
+    title: 'Pasang di Head, Cari True TDC Piston Stop & Dial Timing (ICL)',
+    subtitle: 'Selaraskan posisi gigi sentrik & ukur bukaan aktual lewat rocker ratio',
+    diagramId: 'tdc_piston_stop',
+    toolsRequired:
+      'Piston Stop (baut/busi modifikasi) + Busur Derajat >= 180 mm + Dial Gauge (atau Fuler DIN 2275 1.00 mm) + Gigi Sentrik Geser.',
+    steps: [
+      'Pasang Piston Stop di lubang busi, putar kruk as searah jarum jam hingga mentok (catat Deg_1), lalu balik arah (catat Deg_2).',
+      'Hitung True TDC = (Deg_1 + Deg_2) / 2 lewat kalkulator biseksi di Panduan Alat & Ukur lalu setel jarum penunjuk tepat di 0 deg.',
+      'Dial posisi puncak/centerline Intake (ICL) pada lift 1.00 mm (atau 0.050 in = 1.27 mm); bila selisih dari target, geser gigi sentrik (Cam Gear Trim).',
+      'Setel Valve Lash dingin sesuai target (periksa dengan Feeler Gauge DIN 2275) sambil memastikan rasio rocker L_v / L_c sesuai desain.',
+    ],
+    safetyGate:
+      'Jangan mengandalkan garis tanda T pada magnet/spul standar pabrik untuk dial cam balap karena sering meleset 2-5 degCA.',
+    sourceCitation: 'A. Graham Bell (Four-Stroke Performance Tuning) & DIN 2275 Feeler Standard',
+  },
+  {
+    id: 'phase_ptv_coilbind_breakin',
+    phaseNumber: 5,
+    title: 'Verifikasi Fisik Wajib: Clay PTV, Coil Bind & Break-In Oli ZDDP',
+    subtitle: 'Uji tabrakan piston-klep, jarak ulir per klep penuh & proteksi oli awal',
+    diagramId: 'ptv_clay_coilbind',
+    toolsRequired:
+      'Plastisin/Clay model, Feeler Gauge, Jangka Sorong, Oli Mesin ber-ZDDP sesuai rekomendasi.',
+    steps: [
+      'Cek Clay PTV (Piston-to-Valve): tempel plastisin ~4 mm di coakan piston, rakit head + setel klep tanpa celah berlebih, putar kruk as 2 putaran penuh.',
+      'Bongkar head dan iris plastisin pada area Overlap (-15 s/d +15 degCA sekitar TDC): pastikan sisa jarak Intake >= 1.5 mm dan Exhaust >= 2.0 mm.',
+      'Cek Coil Bind & Seal Clearance: tekan klep sampai Peak Lift penuh, selipkan feeler gauge di antara ulir per (sisa minimal >= 1.2 mm) dan cek jarak retainer ke seal.',
+      'Saat menghidupkan perdana (terutama cam flat tappet / hasil las), gunakan oli dengan kadar ZDDP >= target rekomendasi dan tahan 2000-3000 RPM selama 15-20 menit break-in.',
+    ],
+    safetyGate:
+      'Kalkulasi DCR, Valve Float, dan Coil Bind di layar adalah model teoretis. Tes fisik Clay PTV dan Coil Bind wajib lulus sebelum mesin digeber.',
+    sourceCitation: 'Blair Four-Stroke Simulation (SAE R-186), Heywood Ch. 9 & SAE ZDDP Break-In',
+  },
+];
+
 export interface WorkshopMeasurementInput {
   toolId: MeasurementToolKitId;
   mode: WorkshopMeasurementMode;

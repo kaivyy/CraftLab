@@ -492,12 +492,25 @@ test.describe('CRAFTLAB Desktop, Tablet & Mobile Verification', () => {
     await page.getByRole('button', { name: /Lobe Focus/i }).click();
     await page.getByRole('button', { name: /Lobe Focus/i }).click();
 
-    // Open Metrology Guide Modal ("Panduan Alat & Ukur") & check "Bengkel Rumahan / 1 Alat"
+    // Open Metrology Guide Modal ("Panduan Alat & Ukur"), check "Langkah Implementasi & Gambar" + "Bengkel Rumahan / 1 Alat"
     await page.getByRole('button', { name: /Panduan Alat & Ukur/i }).click();
     await expect(page.getByRole('dialog', { name: /Panduan Metrologi Camshaft/i })).toBeVisible();
+    await page.getByRole('tab', { name: /Langkah Implementasi & Gambar/i }).click();
+    await expect(page.getByText(/Tahap 1: Ukur Camshaft Fisik/)).toBeVisible();
+    await expect(
+      page.getByRole('img', { name: /Cara Ukur Base Circle \(D_base\)/ })
+    ).toBeVisible();
     await page.getByRole('tab', { name: /Bengkel Rumahan \/ 1 Alat/i }).click();
     await expect(page.getByText(/Kondisi 1: Hanya Punya 1 Alat/)).toBeVisible();
     await page.getByRole('button', { name: /Close Panduan Metrologi Camshaft/i }).click();
+
+    // Open Card-level super-complete tooltip with SVG diagram & implementation steps
+    await page.getByRole('button', { name: 'Info alat & cara ukur: Cam Timing Card (Crank vs Cam Deg)' }).click();
+    const cardTooltip = page.getByRole('dialog', { name: 'Tooltip Ukur: Cam Timing Card (Crank vs Cam Deg)' });
+    await expect(cardTooltip).toBeVisible();
+    await expect(cardTooltip.getByText('Langkah Implementasi Bengkel:')).toBeVisible();
+    await expect(cardTooltip.getByRole('img')).toBeVisible();
+    await cardTooltip.getByRole('button', { name: 'Tutup tooltip' }).click();
 
     // Switch to Custom Workshop Measurement tab ("Ukur Sendiri (Custom)") and apply physical caliper dimensions
     await page.getByRole('tab', { name: /Ukur Sendiri \(Custom\)/i }).click();

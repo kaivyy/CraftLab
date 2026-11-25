@@ -4,6 +4,7 @@ import {
   BookOpen,
   Calculator,
   CheckCircle2,
+  ClipboardList,
   Compass,
   HelpCircle,
   Ruler,
@@ -18,25 +19,34 @@ import {
   MEASUREMENT_INSTRUMENTS,
   METROLOGY_SCIENTIFIC_REFERENCES,
   solveCustomCamFromMeasurements,
+  WORKSHOP_IMPLEMENTATION_PHASES,
+  type CamReferenceDiagramId,
   type MeasurementToolKitId,
   type WorkshopMeasurementInput,
   type WorkshopMeasurementMode,
 } from '@/modules/camshaft/camMetrology';
 import type { CamshaftDesignParams, CamUnitSystem } from '@/modules/camshaft/types';
 import { AlertBanner, CadDropdown, Modal } from '@/components/ui/CadPrimitives';
+import { CamReferenceDiagram } from './CamshaftReferenceDiagrams';
 
 export function MetrologyTooltipButton({
   title,
+  summary,
   recommendedTool,
   howToUse,
+  implementationSteps,
   fallbackSingleTool,
   sourceCitation,
+  diagramId,
 }: {
   title: string;
+  summary?: string;
   recommendedTool: string;
   howToUse: string;
+  implementationSteps?: string[];
   fallbackSingleTool: string;
   sourceCitation: string;
+  diagramId?: CamReferenceDiagramId;
 }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -66,7 +76,7 @@ export function MetrologyTooltipButton({
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
         aria-label={`Info alat & cara ukur: ${title}`}
-        title={`Cara ukur & sumber ilmiah: ${title}`}
+        title={`Cara ukur, implementasi & referensi: ${title}`}
         className={`inline-flex items-center justify-center w-5 h-5 rounded-full border transition-colors ${
           open
             ? 'border-[#00D9FF] bg-[#00D9FF]/20 text-[#00D9FF]'
@@ -80,9 +90,9 @@ export function MetrologyTooltipButton({
         <div
           role="dialog"
           aria-label={`Tooltip Ukur: ${title}`}
-          className="fixed inset-x-3 bottom-20 sm:inset-auto sm:right-6 sm:bottom-6 sm:w-80 z-[70] bg-[#0D1014] border border-[#00D9FF]/70 rounded-[3px] p-3 shadow-2xl text-[11px] space-y-1.5 text-left"
+          className="fixed inset-x-3 bottom-20 sm:inset-auto sm:right-6 sm:bottom-6 sm:w-[420px] max-h-[78dvh] overflow-y-auto z-[70] bg-[#0D1014] border border-[#00D9FF]/70 rounded-[3px] p-3 shadow-2xl text-[11px] space-y-2 text-left"
         >
-          <div className="flex items-start justify-between gap-2 border-b border-[#292929] pb-1">
+          <div className="flex items-start justify-between gap-2 border-b border-[#292929] pb-1.5">
             <span className="font-semibold text-[#00D9FF] leading-tight">{title}</span>
             <button
               type="button"
@@ -93,20 +103,46 @@ export function MetrologyTooltipButton({
               <X className="w-3.5 h-3.5" aria-hidden="true" />
             </button>
           </div>
+
+          {summary && (
+            <div className="bg-[#11151B] border border-[#1E293B] rounded-[2px] p-1.5">
+              <span className="text-[#94A3B8] block text-[10px] uppercase">Fungsi &amp; Pengaruh:</span>
+              <span className="text-[#E2E8F0]">{summary}</span>
+            </div>
+          )}
+
+          {diagramId && <CamReferenceDiagram diagramId={diagramId} compact />}
+
           <div>
             <span className="text-[#8A8A8A] block text-[10px] uppercase">Alat Rekomendasi:</span>
             <span className="text-[#F5F5F5]">{recommendedTool}</span>
           </div>
+
           <div>
-            <span className="text-[#8A8A8A] block text-[10px] uppercase">Cara Ukur:</span>
+            <span className="text-[#8A8A8A] block text-[10px] uppercase">Cara Ukur / Cara Pakai:</span>
             <span className="text-[#D4D4D4]">{howToUse}</span>
           </div>
+
+          {implementationSteps && implementationSteps.length > 0 && (
+            <div className="bg-[#0B1117] border border-[#00D9FF]/35 rounded-[2px] p-1.5 space-y-1">
+              <span className="text-[#00D9FF] font-semibold block text-[10px] uppercase">
+                Langkah Implementasi Bengkel:
+              </span>
+              <ol className="list-decimal pl-4 space-y-0.5 text-[#D4D4D4]">
+                {implementationSteps.map((step, idx) => (
+                  <li key={idx}>{step}</li>
+                ))}
+              </ol>
+            </div>
+          )}
+
           <div className="bg-[#111914] border border-[#28C78A]/40 rounded-[2px] p-1.5">
             <span className="text-[#28C78A] font-semibold block text-[10px] uppercase">
               Jika Bengkel Rumahan / 1 Alat:
             </span>
             <span className="text-[#D1FAE5]">{fallbackSingleTool}</span>
           </div>
+
           <div className="text-[10px] font-mono-num text-[#F2B84B] border-t border-[#292929] pt-1">
             Sumber: {sourceCitation}
           </div>
@@ -123,7 +159,7 @@ export function CamshaftMetrologyGuideModal({
   open: boolean;
   onClose: () => void;
 }) {
-  const [tab, setTab] = useState<'tools' | 'sop' | 'home_workshop' | 'references'>('tools');
+  const [tab, setTab] = useState<'tools' | 'implementation' | 'sop' | 'home_workshop' | 'references'>('tools');
   const [selectedToolId, setSelectedToolId] = useState<MeasurementToolKitId>('caliper_vernier_005');
   const [tdcCwDeg, setTdcCwDeg] = useState(28);
   const [tdcCcwDeg, setTdcCcwDeg] = useState(-32);
@@ -135,7 +171,7 @@ export function CamshaftMetrologyGuideModal({
     <Modal
       open={open}
       onClose={onClose}
-      title="Panduan Metrologi Camshaft, Cara Ukur & Bengkel Rumahan (ISO / GUM / SAE)"
+      title="Panduan Metrologi Camshaft, Langkah Implementasi & Referensi (ISO / GUM / SAE)"
       maxWidth="max-w-4xl"
     >
       <div className="space-y-3 text-xs">
@@ -147,6 +183,7 @@ export function CamshaftMetrologyGuideModal({
           {(
             [
               { id: 'tools', label: 'Alat & Standar ISO', icon: Ruler },
+              { id: 'implementation', label: 'Langkah Implementasi & Gambar', icon: ClipboardList },
               { id: 'sop', label: 'SOP & Kalkulator TDC/GUM', icon: Calculator },
               { id: 'home_workshop', label: 'Bengkel Rumahan / 1 Alat', icon: Wrench },
               { id: 'references', label: 'Sumber Ilmiah & Manual', icon: BookOpen },
@@ -219,8 +256,73 @@ export function CamshaftMetrologyGuideModal({
           </div>
         )}
 
+        {tab === 'implementation' && (
+          <div className="space-y-3">
+            <AlertBanner
+              tone="info"
+              title="Alur Lengkap Implementasi Custom Camshaft di Bengkel (5 Tahap)"
+              message="Ikuti 5 tahap dari pengukuran cam standar, analisa Papas (Base Circle Drop) vs Tambah Daging Las (Weld-Up), eksekusi copy-cam/CNC dengan tabel dial, dial timing True TDC di mesin, hingga uji wajib Clay PTV & Coil Bind."
+            />
+            <div className="space-y-3">
+              {WORKSHOP_IMPLEMENTATION_PHASES.map((phase) => (
+                <div
+                  key={phase.id}
+                  className="bg-[#0B0D10] border border-[#292929] rounded-[3px] p-3 space-y-2"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[#292929] pb-1.5">
+                    <div>
+                      <div className="font-semibold text-[#00D9FF]">
+                        Tahap {phase.phaseNumber}: {phase.title}
+                      </div>
+                      <div className="text-[11px] text-[#94A3B8]">{phase.subtitle}</div>
+                    </div>
+                    <span className="text-[10px] font-mono-num px-1.5 py-0.5 border border-[#28C78A]/40 bg-[#28C78A]/10 text-[#28C78A] rounded-[2px]">
+                      Fase #{phase.phaseNumber}
+                    </span>
+                  </div>
+
+                  <CamReferenceDiagram diagramId={phase.diagramId} />
+
+                  <div className="text-[11px]">
+                    <span className="text-[#8A8A8A] uppercase text-[10px] block">Alat Dibutuhkan:</span>
+                    <span className="text-[#F5F5F5]">{phase.toolsRequired}</span>
+                  </div>
+
+                  <div>
+                    <span className="text-[#8A8A8A] uppercase text-[10px] block mb-0.5">
+                      Langkah Kerja di Bengkel:
+                    </span>
+                    <ol className="list-decimal pl-4 space-y-0.5 text-[#D4D4D4]">
+                      {phase.steps.map((st, idx) => (
+                        <li key={idx}>{st}</li>
+                      ))}
+                    </ol>
+                  </div>
+
+                  <div className="bg-[#1A1209] border border-[#F2B84B]/45 rounded-[2px] p-2 text-[11px] text-[#FDE68A]">
+                    <span className="font-semibold uppercase text-[10px] block text-[#F2B84B]">
+                      Pagar Keselamatan (Mandatory Gate):
+                    </span>
+                    {phase.safetyGate}
+                  </div>
+
+                  <div className="text-[10px] font-mono-num text-[#94A3B8]">
+                    Sumber: {phase.sourceCitation}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         {tab === 'sop' && (
           <div className="space-y-3">
+            {/* Reference Visual Guides for Caliper & Dial SOP */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              <CamReferenceDiagram diagramId="caliper_lobe_measure" />
+              <CamReferenceDiagram diagramId="dial_degree_wheel" />
+            </div>
+
             {/* Interactive JCGM 100:2008 GUM Uncertainty Calculator */}
             <div className="bg-[#0B0D10] border border-[#292929] rounded-[3px] p-3 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -312,6 +414,10 @@ export function CamshaftMetrologyGuideModal({
                 </div>
               </div>
               <div className="text-[11px] font-mono-num text-[#CBD5E1]">{bisection.formulaText}</div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 pt-1">
+                <CamReferenceDiagram diagramId="tdc_piston_stop" />
+                <CamReferenceDiagram diagramId="rocker_ratio_geometry" />
+              </div>
             </div>
 
             {/* Step-by-step Physical Camshaft Measurement SOP */}
@@ -475,8 +581,14 @@ export function CustomWorkshopMeasurementPanel({
           </span>
           <MetrologyTooltipButton
             title="Pemilihan Alat Ukur"
+            summary="Pemilihan alat ukur memengaruhi ketidakpastian GUM (U95) saat mengurangi H_total - D_base untuk menghitung Cam Lift aktual."
+            diagramId="caliper_lobe_measure"
             recommendedTool="Mikrometer ISO 3611 (dimensi aus) + Dial Gauge 0.01 mm + Busur >= 180 mm."
             howToUse="Pilih alat sesuai yang ada di bengkel agar ketidakpastian GUM (U95) dihitung akurat."
+            implementationSteps={[
+              'Pilih instrumen yang dipakai untuk mengukur noken as fisik.',
+              'Pastikan bidang ukur bersih dari oli dan cek titik nol alat sebelum mengukur.',
+            ]}
             fallbackSingleTool="Jika cuma ada 1 Jangka Sorong (Sigmat), pilih Jangka Sorong 0.05 mm atau 0.01 mm lalu pakai mode H & Base."
             sourceCitation="ISO 13385-1:2019, ISO 3611:2023, ISO 463:2006, JCGM 100:2008 GUM"
           />
@@ -535,8 +647,14 @@ export function CustomWorkshopMeasurementPanel({
             </label>
             <MetrologyTooltipButton
               title="Lingkaran Dasar (D_base)"
+              summary="Diameter punggung netral cam saat klep menutup penuh. Penurunan D_base adalah kunci agar profil durasi lebih gemuk bisa dipapas dari cam standar."
+              diagramId="caliper_lobe_measure"
               recommendedTool="Mikrometer luar atau rahang datar Jangka Sorong."
               howToUse="Ukur diameter punggung cam yang bulat sempurna (90 deg dari puncak bubungan)."
+              implementationSteps={[
+                'Putar cam hingga hidung mengarah lurus ke samping (90 deg dari rahang jangka sorong).',
+                'Jepit punggung yang halus di 3 posisi sejajar; selisih > 0.10 mm menandakan cam pernah dipapas tidak rata.',
+              ]}
               fallbackSingleTool="Cukup pakai rahang datar Sigmat, bersihkan oli dahulu dan ukur 3 titik lalu ambil rata-ratanya."
               sourceCitation="ISO 13385-1:2019 & ISO 3611:2023"
             />
@@ -581,8 +699,14 @@ export function CustomWorkshopMeasurementPanel({
             </label>
             <MetrologyTooltipButton
               title="Tinggi Total Lobe Intake (H_in)"
+              summary="Tinggi ujung nose ke punggung base circle. Menentukan Cam Lift murni = H_in - D_base."
+              diagramId="caliper_lobe_measure"
               recommendedTool="Mikrometer Luar ISO 3611 (untuk limit servis) atau Sigmat Digital."
               howToUse="Ukur jarak total dari punggung base circle lurus ke puncak hidung Intake. CraftLab otomatis menghitung Lift = H_in - D_base."
+              implementationSteps={[
+                'Jepit sejajar tepat antara puncak tertinggi hidung cam dan sisi punggung berlawanan.',
+                'Cari nilai pembacaan maksimum saat menggeser rahang perlahan.',
+              ]}
               fallbackSingleTool="Dengan 1 Jangka Sorong, pastikan bidang rahang sejajar rata pada puncak hidung dan punggung agar tidak selisih miring."
               sourceCitation="Honda K1A / Suzuki FU150SC Cam Lobe Height Method"
             />
@@ -661,8 +785,15 @@ export function CustomWorkshopMeasurementPanel({
           </label>
           <MetrologyTooltipButton
             title="Rasio Pelatuk / Rocker Arm"
+            summary="Mengalikan gerak lobe cam menjadi Valve Lift aktual. Rasio lebih besar meningkatkan bukaan klep tanpa memperbesar tonjolan cam."
+            diagramId="rocker_ratio_geometry"
             recommendedTool="Jangka Sorong Digital 0.01 mm (atau perbandingan Dial Valve vs Dial Cam)."
             howToUse="Ukur jarak titik pusat as rocker ke ujung baut setelan klep (L_klep), lalu bagi jarak as ke pusat roller cam (L_cam)."
+            implementationSteps={[
+              'Pasang as pivot pelatuk sebagai titik pusat acuan ukur.',
+              'Ukur jarak L_klep (pusat as ke ujung tappet baut klep) dan L_cam (pusat as ke titik pusat roller/sepatu).',
+              'Cek ulang celah klep (Valve Lash) dengan Feeler Gauge saat base circle bebas.',
+            ]}
             fallbackSingleTool="Cukup pakai rahang luar Sigmat mengukur langsung lengan rocker di tangan."
             sourceCitation="A. Graham Bell Four-Stroke Tuning (Rocker Geometry)"
           />
@@ -702,8 +833,15 @@ export function CustomWorkshopMeasurementPanel({
             </span>
             <MetrologyTooltipButton
               title="Ukur IVO / IVC / EVO / EVC"
+              summary="Sudut buka-tutup klep terhadap TMA/TMB menentukan durasi efektif, LSA, ICL, overlap, dan kompresi dinamis mesin."
+              diagramId="dial_degree_wheel"
               recommendedTool="Dial Gauge 0.01 mm + Busur >= 180 mm + Piston Stop."
               howToUse="Cari True TDC dulu lewat biseksi Piston Stop, lalu baca derajat kruk as saat lift mencapai 1.00 mm (motor) atau 1.27 mm (mobil)."
+              implementationSteps={[
+                'Cari True TDC dulu menggunakan Piston Stop (lihat diagram biseksi).',
+                'Pasang plunger dial gauge tepat 0 deg segaris gerak retainer klep agar bebas cosine error.',
+                'Putar kruk as searah putaran mesin, catat sudut di 1.00 mm naik (IVO/EVO) dan 1.00 mm turun (IVC/EVC).',
+              ]}
               fallbackSingleTool="Tanpa Dial Gauge: pakai bilah fuler 1.00 mm (DIN 2275) + busur kertas >= 180 mm (1.57 mm per deg) + piston stop dari busi bekas."
               sourceCitation="Bell Degreeing Protocol & ISO 463 / DIN 2275"
             />

@@ -35,7 +35,9 @@ import {
   computeGUMUncertainty,
   computeTdcBisection,
   solveCustomCamFromMeasurements,
+  WORKSHOP_IMPLEMENTATION_PHASES,
 } from '@/modules/camshaft/camMetrology';
+import { CAM_DIAGRAM_META } from '@/components/camshaft/CamshaftReferenceDiagrams';
 import type { CamEngineConfigId, CamMotionLawId } from '@/modules/camshaft/types';
 
 describe('CRAFTLAB Camshaft Designer & Valvetrain Engineering Module', () => {
@@ -389,6 +391,13 @@ describe('CRAFTLAB Camshaft Designer & Valvetrain Engineering Module', () => {
     expect(spl[0].liftFrac).toBeLessThan(spl[1].liftFrac);
     expect(spl[1].liftFrac).toBeLessThan(spl[2].liftFrac);
     expect(spl[2].liftFrac).toBeLessThan(spl[3].liftFrac);
+
+    expect(WORKSHOP_IMPLEMENTATION_PHASES).toHaveLength(5);
+    for (const phase of WORKSHOP_IMPLEMENTATION_PHASES) {
+      expect(phase.steps.length).toBeGreaterThanOrEqual(3);
+      expect(phase.safetyGate.length).toBeGreaterThan(10);
+      expect(CAM_DIAGRAM_META[phase.diagramId]).toBeDefined();
+    }
   });
 
   it('exports valid STL, OBJ, binary GLB, CSV, DXF and meets <50 ms solve benchmark with zero boxGeometry', async () => {

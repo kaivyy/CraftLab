@@ -14,6 +14,7 @@ import {
 } from 'recharts';
 import { RotateCcw } from 'lucide-react';
 import { computeOemRegrindReport } from '@/modules/camshaft/camMath';
+import { MetrologyTooltipButton } from '@/components/camshaft/CamshaftMeasurementTools';
 import { DEFAULT_CUSTOM_SPLINE_POINTS } from '@/modules/camshaft/presets';
 import type {
   CamMotionLawId,
@@ -362,9 +363,25 @@ export function CamshaftChartsPanel({
             </button>
           ))}
         </div>
-        <span className="text-[10px] font-mono-num text-[#8A8A8A]">
-          Synchronized 4-Stroke Traces ({unitSystem.toUpperCase()})
-        </span>
+        <div className="flex items-center gap-2">
+          <span className="text-[10px] font-mono-num text-[#8A8A8A]">
+            Synchronized 4-Stroke Traces ({unitSystem.toUpperCase()})
+          </span>
+          <MetrologyTooltipButton
+            title="Grafik Kinematika, Timing Wheel & Blueprint Papas Cam"
+            summary="Menampilkan kurva bukaan klep (720 CA), sudut tekan follower (Pressure Angle), turunan gerak (Velocity/Accel/Jerk), diagram polar buka-tutup, serta Blueprint Papas vs Tambah Daging Las."
+            diagramId="regrind_vs_weldup"
+            recommendedTool="Dial Gauge 0.01 mm + file DXF (mal 1:1) atau CSV (tabel per derajat)."
+            howToUse="Gunakan tab Per-Shaft & Mechanic Blueprint untuk melihat apakah cam bisa dipapas (Base Circle Drop) atau butuh las (Weld-Up), lalu baca tabel Dial Indicator per 10 derajat."
+            implementationSteps={[
+              'Cek tab Per-Shaft & Mechanic Blueprint: hijau = bisa papas langsung (turunkan D_base sesuai Base Circle Drop).',
+              'Cek grafik Velocity / Accel / Jerk: pastikan tidak ada lonjakan tajam agar per klep tidak floating.',
+              'Ekspor file DXF untuk membuat mal copy-cam 1:1 atau CSV untuk input tabel ke bengkel bubut/CNC.',
+            ]}
+            fallbackSingleTool="Jika bengkel rumahan manual: cetak tabel Dial Blueprint dari layar atau CSV lalu cek lift di puncak dan 4 titik sisi flank saat menggerinda."
+            sourceCitation="Norton Cam Design Ch. 8 & SAE J604 Timing Convention"
+          />
+        </div>
       </div>
 
       {tab === 'valve_lift' && (

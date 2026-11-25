@@ -31,6 +31,7 @@ import { CamshaftChartsPanel } from '@/components/charts/CamshaftChartsPanel';
 import {
   CamshaftMetrologyGuideModal,
   CustomWorkshopMeasurementPanel,
+  MetrologyTooltipButton,
 } from '@/components/camshaft/CamshaftMeasurementTools';
 import {
   AlertBanner,
@@ -162,11 +163,27 @@ export function CamshaftStudioView() {
             </div>
             <div className="text-xs text-[#D4D4D4] mt-0.5">{health.headline}</div>
           </div>
-          <ResetButton
-            label="Reset"
-            title="Reset camshaft parameters to preset baseline"
-            onClick={resetCamshaftParams}
-          />
+          <div className="flex items-center gap-1.5 shrink-0">
+            <MetrologyTooltipButton
+              title="Camshaft Kinematic & Dynamic Health + Physics Danger"
+              summary="Pemeriksaan otomatis risiko patah/jebol akibat Undercut (flank terlalu tajam), Valve Float (per klep terlalu lemah), Coil Bind (ulir per mentok), Hertz Stress (aus/pitting), dan Dynamic CR (ngelitik)."
+              diagramId="ptv_clay_coilbind"
+              recommendedTool="Kalkulator CraftLab + tes fisik Plastisin/Clay PTV & Feeler Gauge ulir per."
+              howToUse="Pastikan status 0 Critical sebelum masuk proses gerinda/papas cam. Bila ada peringatan kuning/merah, pakai saran Terapkan pada Coupled Valvetrain Fixes."
+              implementationSteps={[
+                'Atasi dulu status CRITICAL (Undercut -> naikkan Base Circle; Valve Float -> perkuat Spring Seat Force atau kurangi massa retainer).',
+                'Saat dipasang di mesin fisik, wajib uji Clay PTV Clearance pada area Overlap (+/-15 degCA TDC).',
+                'Tekan klep hingga Peak Lift dan pastikan celah antar ulir per klep masih >= 1.2 mm (bebas Coil Bind).',
+              ]}
+              fallbackSingleTool="Tanpa spintron: wajib pakai plastisin anak-anak di mahkota piston + feeler gauge ulir per klep secara manual."
+              sourceCitation="Blair SAE R-186 (Float), Norton Eq. 8.27 (Undercut), Shigley (Hertz)"
+            />
+            <ResetButton
+              label="Reset"
+              title="Reset camshaft parameters to preset baseline"
+              onClick={resetCamshaftParams}
+            />
+          </div>
         </div>
 
         <div className="grid grid-cols-3 gap-1.5 font-mono-num text-[11px]">
@@ -293,7 +310,25 @@ export function CamshaftStudioView() {
             ? 'Profil Custom Hasil Pengukuran Bengkel (ISO 13385-1 / ISO 3611 / ISO 463)'
             : activePreset.reference
         }
-        action={<ProvenanceTag provenance="theoretical" compact />}
+        action={
+          <div className="flex items-center gap-1.5">
+            <ProvenanceTag provenance="theoretical" compact />
+            <MetrologyTooltipButton
+              title="Engine Configuration, Presets & Ukur Sendiri"
+              summary="Pilih jalur desain: modifikasi Preset OEM/Drag bawaan atau input ukuran noken as fisik hasil ukur bengkel di tab Ukur Sendiri (Custom)."
+              diagramId="caliper_lobe_measure"
+              recommendedTool="Jangka Sorong Digital 0.01 mm / Mikrometer ISO 3611 + data spec mesin (Bore x Stroke)."
+              howToUse="Tentukan mesin target di Link Target Piston Engine, sesuaikan jumlah silinder & SOHC/DOHC/OHV, lalu pilih Preset atau Ukur Sendiri."
+              implementationSteps={[
+                'Pilih mesin acuan (110cc BeAT, 125cc/160cc Vario, Satria F150, Ninja/CBR250, sampai V12).',
+                'Jika memakai noken as fisik bengkel, pindah ke tab Ukur Sendiri (Custom) lalu masukkan D_base, H_in, H_ex.',
+                'Klik Terapkan Hasil Ukur untuk melihat model 3D, analisa Papas vs Las, dan potensi bahaya.',
+              ]}
+              fallbackSingleTool="Cukup pakai 1 jangka sorong untuk mengukur D_base, H_in, H_ex, diameter as, dan lebar lobe lalu pilih preset mesin terdekat."
+              sourceCitation="ISO 13385-1:2019 & Honda/Suzuki/Kawasaki OEM Manuals"
+            />
+          </div>
+        }
       >
         <div className="space-y-2 text-xs">
           <div className="grid grid-cols-2 gap-1" role="tablist" aria-label="Sumber Profil Camshaft">
@@ -393,9 +428,25 @@ export function CamshaftStudioView() {
               <span className="text-[10px] font-semibold uppercase tracking-wider text-[#B8B8B8]">
                 Spec Mesin Target (Edit Bore-Up / Stroke-Up)
               </span>
-              <span className="text-[10px] font-mono-num text-[#28C78A]">
-                {displacementCc.toFixed(1)} cc ({camshaftParams.cylinderCount} Cyl)
-              </span>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <span className="text-[10px] font-mono-num text-[#28C78A]">
+                  {displacementCc.toFixed(1)} cc ({camshaftParams.cylinderCount} Cyl)
+                </span>
+                <MetrologyTooltipButton
+                  title="Spec Mesin Target & Bore-Up / Stroke-Up"
+                  summary="Mengatur volume ruang bakar, kecepatan udara masuk (Mach Index Z), kebutuhan area klep (Blair STA), dan Dynamic CR agar durasi cam selaras dengan ukuran piston dan klep."
+                  diagramId="caliper_lobe_measure"
+                  recommendedTool="Dial Bore Gauge / Jangka Sorong Digital + Buret volume bensin/oli (untuk ukur Static CR)."
+                  howToUse="Ubah angka Bore, Stroke, ConRod, Static CR, atau Diameter Klep In/Ex saat membangun mesin bore-up atau klep lebar."
+                  implementationSteps={[
+                    'Ukur diameter seher/piston aktual (Bore) dan jarak langkah kruk as (Stroke) bila sudah stroke-up.',
+                    'Masukkan diameter payung klep Intake & Exhaust terbaru agar angka Mach Z & Blair STA akurat.',
+                    'Pantau Dynamic CR: jika di atas batas BBM Pump 98, naikkan durasi cam (geser IVC) atau turun Static CR.',
+                  ]}
+                  fallbackSingleTool="Tanpa dial bore gauge, ukur langsung diameter mahkota piston dan payung klep dengan jangka sorong digital/manual."
+                  sourceCitation="Heywood Ch. 9 (DCR), Taylor Inlet Mach Index Z & Blair STA"
+                />
+              </div>
             </div>
             {activeTargetProfile && (
               <div className="text-[10px] text-[#8A8A8A] truncate">
@@ -593,6 +644,22 @@ export function CamshaftStudioView() {
       <Panel
         title="Cam Timing Card (Crank vs Cam Deg)"
         subtitle="4-Stroke Ratio 2:1 (720 CA = 360 Cam)"
+        action={
+          <MetrologyTooltipButton
+            title="Cam Timing Card (Crank vs Cam Deg)"
+            summary="Menentukan di RPM berapa tenaga keluar (powerband), besarnya Overlap saat TMA, sudut LSA (degCam), ICL (degCA), Durasi, Rasio Pelatuk, dan Celah Klep."
+            diagramId="dial_degree_wheel"
+            recommendedTool="Dial Gauge 0.01 mm + Busur Derajat >= 180 mm + Piston Stop + Feeler Gauge DIN 2275."
+            howToUse="1 degCam noken as = 2 degCA kruk as. Durasi besar + LSA sempit menggeser powerband ke RPM atas (drag); LSA lebar memperhalus idle."
+            implementationSteps={[
+              'Tentukan True TDC di mesin dengan Piston Stop (bukan garis T magnet standar).',
+              'Nol-kan dial di Base Circle dan ukur sudut bukaan/tutup di Checking Lift (1.00 mm atau 1.27 mm / 0.050 in).',
+              'Setel celah klep (Valve Lash) dengan Feeler Gauge saat mesin dingin, dan geser gigi sentrik bila ICL meleset.',
+            ]}
+            fallbackSingleTool="Jika cuma punya Feeler Gauge + busur kertas DIY: set bilah 1.00 mm sebagai pemicu sentuh klep di zero-lash untuk cek IVO/IVC/EVO/EVC."
+            sourceCitation="A. Graham Bell (Four-Stroke Tuning), ISO 463 & DIN 2275"
+          />
+        }
       >
         <div className="space-y-2.5">
           <NumberInputRow
@@ -679,6 +746,22 @@ export function CamshaftStudioView() {
       <Panel
         title="Profile Motion Law, Follower & Geometry"
         subtitle="Conjugate Lobe Synthesis & Curvature Control"
+        action={
+          <MetrologyTooltipButton
+            title="Profile Motion Law, Follower & Geometry"
+            summary="Mengubah bentuk lengkungan fisik noken as 3D (hukum tanjakan ramp), mekanisme pelatuk/follower, ukuran D_base, lift cam, lebar lobe, lubang as hollow, dan trim gigi sentrik."
+            diagramId="regrind_vs_weldup"
+            recommendedTool="Tab Per-Shaft & Mechanic Blueprint + file DXF/CSV + Jangka Sorong / Mikrometer + Mesin Copy-Cam."
+            howToUse="Pilih Follower sesuai head mesin (Rocker Arm, Finger Follower, atau Bucket Flat Tappet) agar sintesa profil bebas undercut, lalu cek tebal dinding as hollow."
+            implementationSteps={[
+              'Turunkan Base Circle Diameter hanya sebatas angka aman agar tidak muncul peringatan CRITICAL Undercut.',
+              'Buka tab Per-Shaft & Mechanic Blueprint untuk cek apakah butuh Papas saja (Base Circle Drop) atau Wajib Las (Weld-Up).',
+              'Gunakan Cam Gear Phasing Trim (-12..+12 degCam) untuk simulasi geser gigi sentrik tanpa memapas ulang cam.',
+            ]}
+            fallbackSingleTool="Di bengkel manual: turunkan base circle lebih dulu secara bulat merata, baru rapikan puncak hidung H_total = D_base_baru + Cam Lift."
+            sourceCitation="Norton Cam Design Handbook Eq. 8.21-8.35 & Shigley Eq. 3-37"
+          />
+        }
       >
         <div className="space-y-2.5">
           <div>
@@ -843,6 +926,22 @@ export function CamshaftStudioView() {
       <Panel
         title="Spring Dynamics, Metallurgy & Fuel Chemistry"
         subtitle="Blair Float / Hertz Stress / Dowson-Higginson EHL"
+        action={
+          <MetrologyTooltipButton
+            title="Spring Dynamics, Metallurgy & Fuel Chemistry"
+            summary="Menghitung batas RPM aman sebelum klep mengambang (Valve Float), sisa jarak ulir per klep (Coil Bind), keausan permukaan Hertz, ketebalan film oli EHL, dan anti-knocking BBM."
+            diagramId="ptv_clay_coilbind"
+            recommendedTool="Valve Spring Tester (pengukur gaya N) + Timbangan digital 0.1 g (berat klep/retainer) + Feeler Gauge."
+            howToUse="Masukkan target Shift/Redline RPM, gaya duduk per klep, kekakuan per (Rate), dan bahan cam. Jaga agar predicted Valve Float RPM minimal 10% di atas target RPM."
+            implementationSteps={[
+              'Timbang klep + retainer + kuku + ~1/3 massa per untuk mengisi Effective Valvetrain Mass (atau ringankan dengan retainer titanium).',
+              'Saat uji fisik di head, tekan klep penuh ke Peak Lift dan pastikan celah ulir per klep >= 1.2 mm (tidak Coil Bind).',
+              'Gunakan oli dengan kadar ZDDP sesuai anjuran (>= 1200 ppm untuk cam flat tappet / las baru) saat break-in awal.',
+            ]}
+            fallbackSingleTool="Jika belum punya alat tes tekanan per, jangan dorong RPM melewati preset per OEM atau kurangi akselerasi puncak cam (4-5-6-7 Poly)."
+            sourceCitation="Blair SAE R-186 (Ch. 8), Dowson-Higginson EHL & SAE ZDDP Tribology"
+          />
+        }
       >
         <div className="space-y-2.5">
           <NumberInputRow
@@ -1087,6 +1186,20 @@ export function CamshaftStudioView() {
               <div className="flex items-center gap-1.5">
                 <ProvenanceTag provenance="theoretical" compact />
                 <ProvenanceTag provenance="empirical" compact />
+                <MetrologyTooltipButton
+                  title="Valvetrain Kinematics, Tribology & Drag Powerband KPI"
+                  summary="Ringkasan real-time hasil analisis noken as: Peak Valve Lift bersih, Kecepatan/Deselerasi hidung (g), batas RPM Valve Float & Surge, Hertz Contact/Radius Minimum, Dynamic CR/Film Oli EHL, dan Powerband RPM / Mach Index Z."
+                  diagramId="dial_degree_wheel"
+                  recommendedTool="Jangka Sorong / Mikrometer + Dial Gauge + Busur Derajat + Plastisin PTV."
+                  howToUse="Gunakan kartu ini untuk menilai apakah desain sudah seimbang: jaga Mach Z <= 0.62 (supaya klep tidak mencekik napas), Valve Float RPM di atas Redline, dan Dynamic CR aman sesuai oktan BBM."
+                  implementationSteps={[
+                    'Cek Peak Valve Lift In/Ex: pastikan muat terhadap celah Coil Bind per klep & aman dari tabrakan piston (PTV).',
+                    'Cek Mach Z: jika > 0.62 berarti diameter klep terlalu kecil untuk RPM target (naikkan lift atau perbesar klep).',
+                    'Cek Film EHL & Hertz: pastikan tebal lapisan oli cukup agar permukaan lobe awet dan tidak cepat tergerus.',
+                  ]}
+                  fallbackSingleTool="Patokan bengkel rumahan: pastikan Valve Float hijau, Hertz hijau, dan selalu lakukan cek clay PTV + celah per manual di head."
+                  sourceCitation="Taylor Mach Z, Blair STA, Dowson-Higginson EHL & Heywood Ch. 9"
+                />
               </div>
             </div>
 
