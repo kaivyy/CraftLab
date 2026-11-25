@@ -10,6 +10,8 @@ import {
 import {
   applyPistonPresetToCamParams,
   buildCamshaftAssemblySpec,
+  CAM_TARGET_ENGINE_PROFILES,
+  computeEngineDisplacementCc,
   getCylinderCountForConfig,
 } from '@/modules/camshaft/camEngineLayout';
 import { evaluateCamshaftHealth } from '@/modules/camshaft/camValidation';
@@ -24,7 +26,6 @@ import type {
   CamUnitSystem,
   CamValvetrainArch,
 } from '@/modules/camshaft/types';
-import { PISTON_ENGINE_PRESETS } from '@/modules/piston-engine/pistonEngine';
 import { CamshaftViewport } from '@/three/viewport/CamshaftViewport';
 import { CamshaftChartsPanel } from '@/components/charts/CamshaftChartsPanel';
 import {
@@ -103,6 +104,40 @@ export function CamshaftStudioView() {
   const fromDispLen = (v: number) => (isImp ? v * 25.4 : v);
   const tc = analysis.timingCard;
   const dyn = analysis.dynamics;
+  const displacementCc = useMemo(
+    () =>
+      computeEngineDisplacementCc(
+        camshaftParams.boreMm,
+        camshaftParams.strokeMm,
+        camshaftParams.cylinderCount
+      ),
+    [camshaftParams.boreMm, camshaftParams.strokeMm, camshaftParams.cylinderCount]
+  );
+  const activeTargetProfile = useMemo(
+    () => CAM_TARGET_ENGINE_PROFILES.find((p) => p.id === camshaftParams.targetEnginePresetId),
+    [camshaftParams.targetEnginePresetId]
+  );
+
+  const updateTargetSpecField = (
+    key:
+      | 'boreMm'
+      | 'strokeMm'
+      | 'conRodLengthMm'
+      | 'staticCompressionRatio'
+      | 'intakeValveDiaMm'
+      | 'exhaustValveDiaMm',
+    rawValue: number,
+    minVal: number,
+    maxVal: number
+  ) => {
+    if (!Number.isFinite(rawValue)) return;
+    const clamped = Math.min(maxVal, Math.max(minVal, rawValue));
+    applyCamshaftPreset({
+      ...camshaftParams,
+      [key]: clamped,
+      targetEnginePresetId: 'custom_target_engine',
+    });
+  };
 
   const isFlatFollower =
     camshaftParams.followerType === 'flat_tappet' ||
@@ -273,7 +308,7 @@ export function CamshaftStudioView() {
                   : 'border-[#292929] bg-[#141414] text-[#D4D4D4]'
               }`}
             >
-              Preset OEM / Drag (15)
+              Preset OEM / Drag ({CAMSHAFT_PRESETS.length})
             </button>
             <button
               type="button"
@@ -320,23 +355,187 @@ export function CamshaftStudioView() {
           )}
 
           <div>
-            <span className="block text-[10px] uppercase tracking-wider text-[#8A8A8A] mb-1">
-              Link Target CraftLab Piston Engine
-            </span>
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <span className="text-[10px] uppercase tracking-wider text-[#8A8A8A] truncate">
+                Link Target Piston Engine
+              </span>
+              <span className="text-[10px] font-mono-num font-semibold text-[#00D9FF] whitespace-nowrap shrink-0">
+                Total: {displacementCc.toFixed(1)} cc
+              </span>
+            </div>
             <CadDropdown
               ariaLabel="Target CraftLab Piston Engine"
+              menuAlign="right"
+              className="[&_[role='listbox']]:max-w-[300px]"
               value={camshaftParams.targetEnginePresetId}
-              options={PISTON_ENGINE_PRESETS.filter((p) => p.params.layout !== 'radial').map(
-                (p) => ({
+              options={[
+                ...CAM_TARGET_ENGINE_PROFILES.map((p) => ({
                   value: p.id,
                   label: p.label,
                   shortLabel: p.shortLabel,
-                })
-              )}
+                  badge: `${computeEngineDisplacementCc(p.boreMm, p.strokeMm, p.cylinderCount).toFixed(0)} cc`,
+                })),
+                {
+                  value: 'custom_target_engine',
+                  label: 'Custom Bore / Stroke / Bore-Up (Manual)',
+                  shortLabel: 'Custom Bore-Up',
+                  badge: `${displacementCc.toFixed(0)} cc`,
+                },
+              ]}
               onChange={(pid) => {
                 applyCamshaftPreset(applyPistonPresetToCamParams(camshaftParams, pid));
               }}
             />
+          </div>
+
+          <div className="bg-[#0D0D0D] border border-[#292929] p-2 rounded-[2px] space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-[#B8B8B8]">
+                Spec Mesin Target (Edit Bore-Up / Stroke-Up)
+              </span>
+              <span className="text-[10px] font-mono-num text-[#28C78A]">
+                {displacementCc.toFixed(1)} cc ({camshaftParams.cylinderCount} Cyl)
+              </span>
+            </div>
+            {activeTargetProfile && (
+              <div className="text-[10px] text-[#8A8A8A] truncate">
+                Ref: {activeTargetProfile.sourceReference}
+              </div>
+            )}
+            <div className="grid grid-cols-2 gap-1.5">
+              <label className="block space-y-0.5">
+                <span className="block text-[10px] text-[#8A8A8A]">
+                  Bore ({lenUnit})
+                </span>
+                <input
+                  id="target-bore"
+                  type="number"
+                  step={isImp ? 0.005 : 0.1}
+                  min={toDispLen(35)}
+                  max={toDispLen(130)}
+                  value={toDispLen(camshaftParams.boreMm)}
+                  onChange={(e) =>
+                    updateTargetSpecField(
+                      'boreMm',
+                      fromDispLen(Number(e.target.value)),
+                      35,
+                      130
+                    )
+                  }
+                  className="w-full bg-[#141414] border border-[#292929] px-1.5 py-1 text-[11px] font-mono-num text-[#F5F5F5] rounded-[2px] focus:border-[#00D9FF] outline-none"
+                />
+              </label>
+              <label className="block space-y-0.5">
+                <span className="block text-[10px] text-[#8A8A8A]">
+                  Stroke ({lenUnit})
+                </span>
+                <input
+                  id="target-stroke"
+                  type="number"
+                  step={isImp ? 0.005 : 0.1}
+                  min={toDispLen(35)}
+                  max={toDispLen(125)}
+                  value={toDispLen(camshaftParams.strokeMm)}
+                  onChange={(e) =>
+                    updateTargetSpecField(
+                      'strokeMm',
+                      fromDispLen(Number(e.target.value)),
+                      35,
+                      125
+                    )
+                  }
+                  className="w-full bg-[#141414] border border-[#292929] px-1.5 py-1 text-[11px] font-mono-num text-[#F5F5F5] rounded-[2px] focus:border-[#00D9FF] outline-none"
+                />
+              </label>
+              <label className="block space-y-0.5">
+                <span className="block text-[10px] text-[#8A8A8A]">
+                  ConRod ({lenUnit})
+                </span>
+                <input
+                  id="target-conrod"
+                  type="number"
+                  step={isImp ? 0.01 : 0.5}
+                  min={toDispLen(70)}
+                  max={toDispLen(200)}
+                  value={toDispLen(camshaftParams.conRodLengthMm)}
+                  onChange={(e) =>
+                    updateTargetSpecField(
+                      'conRodLengthMm',
+                      fromDispLen(Number(e.target.value)),
+                      70,
+                      200
+                    )
+                  }
+                  className="w-full bg-[#141414] border border-[#292929] px-1.5 py-1 text-[11px] font-mono-num text-[#F5F5F5] rounded-[2px] focus:border-[#00D9FF] outline-none"
+                />
+              </label>
+              <label className="block space-y-0.5">
+                <span className="block text-[10px] text-[#8A8A8A]">
+                  Static CR (:1)
+                </span>
+                <input
+                  id="target-cr"
+                  type="number"
+                  step={0.1}
+                  min={7.0}
+                  max={16.5}
+                  value={Number(camshaftParams.staticCompressionRatio.toFixed(1))}
+                  onChange={(e) =>
+                    updateTargetSpecField(
+                      'staticCompressionRatio',
+                      Number(e.target.value),
+                      7.0,
+                      16.5
+                    )
+                  }
+                  className="w-full bg-[#141414] border border-[#292929] px-1.5 py-1 text-[11px] font-mono-num text-[#F5F5F5] rounded-[2px] focus:border-[#00D9FF] outline-none"
+                />
+              </label>
+              <label className="block space-y-0.5">
+                <span className="block text-[10px] text-[#8A8A8A]">
+                  In Valve Dia ({lenUnit})
+                </span>
+                <input
+                  id="target-in-valve"
+                  type="number"
+                  step={isImp ? 0.01 : 0.5}
+                  min={toDispLen(14)}
+                  max={toDispLen(65)}
+                  value={toDispLen(camshaftParams.intakeValveDiaMm)}
+                  onChange={(e) =>
+                    updateTargetSpecField(
+                      'intakeValveDiaMm',
+                      fromDispLen(Number(e.target.value)),
+                      14,
+                      65
+                    )
+                  }
+                  className="w-full bg-[#141414] border border-[#292929] px-1.5 py-1 text-[11px] font-mono-num text-[#F5F5F5] rounded-[2px] focus:border-[#00D9FF] outline-none"
+                />
+              </label>
+              <label className="block space-y-0.5">
+                <span className="block text-[10px] text-[#8A8A8A]">
+                  Ex Valve Dia ({lenUnit})
+                </span>
+                <input
+                  id="target-ex-valve"
+                  type="number"
+                  step={isImp ? 0.01 : 0.5}
+                  min={toDispLen(12)}
+                  max={toDispLen(55)}
+                  value={toDispLen(camshaftParams.exhaustValveDiaMm)}
+                  onChange={(e) =>
+                    updateTargetSpecField(
+                      'exhaustValveDiaMm',
+                      fromDispLen(Number(e.target.value)),
+                      12,
+                      55
+                    )
+                  }
+                  className="w-full bg-[#141414] border border-[#292929] px-1.5 py-1 text-[11px] font-mono-num text-[#F5F5F5] rounded-[2px] focus:border-[#00D9FF] outline-none"
+                />
+              </label>
+            </div>
           </div>
 
           <div className="grid grid-cols-2 gap-1.5">
@@ -857,7 +1056,7 @@ export function CamshaftStudioView() {
               Dynamics &amp; Torsion: sigma_H = sqrt((F*E&apos;)/(pi*L*R_eq)) | Float omega = sqrt(F_s/(m_eq*|a_neg|)) | theta_twist = T*L/(G*pi/32*(D^4-d^4))
             </div>
             <div className="bg-[#111111] border border-[#292929] p-1.5 rounded-[2px]">
-              OEM Motorcycle Manuals: Honda K1A BeAT (47x63.1, 32.5/32.1 lobe), K2S Vario 160 (60x55.5, 12.0:1), MC51 CBR250RR (62x41.4, Finger Follower), Suzuki FU150SC (62x48.8, 34.5 lobe), Kawasaki EX250P (62x41.2).
+              OEM Motorcycle Manuals: Honda K1A BeAT (47x63.1, 109.5cc), K60 Vario 125 (52.4x57.9, 124.8cc, CR 11.0:1), K2S Vario 160 (60x55.5, 156.9cc), MC51 CBR250RR (62x41.4, Finger Follower), Suzuki FU150SC (62x48.8, 147.3cc), Kawasaki EX250P (62x41.2, 249.0cc).
             </div>
           </div>
         </div>

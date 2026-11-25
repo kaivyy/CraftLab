@@ -13,6 +13,8 @@ import {
 import {
   applyPistonPresetToCamParams,
   buildCamshaftAssemblySpec,
+  CAM_TARGET_ENGINE_PROFILES,
+  computeEngineDisplacementCc,
   getCylinderCountForConfig,
 } from '@/modules/camshaft/camEngineLayout';
 import { evaluateCamshaftHealth } from '@/modules/camshaft/camValidation';
@@ -197,8 +199,8 @@ describe('CRAFTLAB Camshaft Designer & Valvetrain Engineering Module', () => {
       expect(dohc.totalLobeCount, `${cfg} dohc lobes`).toBe(cyls * 2);
     }
 
-    // All 15 presets (including 1-Cyl BeAT/Vario/Satria & Inline-2 Ninja 250/CBR250RR) evaluate cleanly
-    expect(CAMSHAFT_PRESETS).toHaveLength(15);
+    // All 16 presets (including 1-Cyl BeAT/Vario 125/Vario 160/Satria & Inline-2 Ninja 250/CBR250RR) evaluate cleanly
+    expect(CAMSHAFT_PRESETS).toHaveLength(16);
     for (const preset of CAMSHAFT_PRESETS) {
       const res = computeCamshaftAnalysis(preset.params);
       const asm = buildCamshaftAssemblySpec(preset.params);
@@ -215,6 +217,38 @@ describe('CRAFTLAB Camshaft Designer & Valvetrain Engineering Module', () => {
     const syncedSingle = applyPistonPresetToCamParams(DEFAULT_CAMSHAFT_PARAMS, 'single_250');
     expect(syncedSingle.engineConfig).toBe('single_1');
     expect(syncedSingle.cylinderCount).toBe(1);
+
+    // Small-displacement motorcycle target engine profiles (110cc..250cc) & Bore-Up displacement calculation
+    expect(computeEngineDisplacementCc(47.0, 63.1, 1)).toBeCloseTo(109.5, 1);
+    expect(computeEngineDisplacementCc(52.4, 57.9, 1)).toBeCloseTo(124.9, 1);
+    expect(computeEngineDisplacementCc(62.0, 41.2, 2)).toBeCloseTo(248.8, 1);
+
+    for (const smallId of [
+      'single_110_beat',
+      'single_125_vario',
+      'single_150_satria',
+      'single_155_vva',
+      'single_160_vario',
+      'single_200_drag_boreup',
+      'inline_2_250_ninja',
+      'inline_2_250_cbr250rr',
+    ]) {
+      const profile = CAM_TARGET_ENGINE_PROFILES.find((p) => p.id === smallId);
+      expect(profile, `${smallId} target engine profile exists`).toBeDefined();
+      const mapped = applyPistonPresetToCamParams(DEFAULT_CAMSHAFT_PARAMS, smallId);
+      expect(mapped.targetEnginePresetId).toBe(smallId);
+      expect(mapped.boreMm).toBe(profile!.boreMm);
+      expect(mapped.strokeMm).toBe(profile!.strokeMm);
+      expect(mapped.shaftCoreBoreMm).toBeLessThanOrEqual(mapped.shaftDiameterMm - 7);
+    }
+
+    const customTarget = applyPistonPresetToCamParams(
+      { ...DEFAULT_CAMSHAFT_PARAMS, boreMm: 64.5, strokeMm: 58.0 },
+      'custom_target_engine'
+    );
+    expect(customTarget.targetEnginePresetId).toBe('custom_target_engine');
+    expect(customTarget.boreMm).toBe(64.5);
+    expect(customTarget.strokeMm).toBe(58.0);
   });
 
   it('models hollow shaft torsion, physics danger triggers, 4-stroke phases & OEM regrind blueprint', () => {

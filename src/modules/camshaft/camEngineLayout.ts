@@ -350,46 +350,266 @@ function buildJournalPositions(xMin: number, xMax: number, count: number): numbe
   return out;
 }
 
-/** Map an existing CraftLab Piston Engine preset to matching Camshaft Designer parameters. */
-export function applyPistonPresetToCamParams(
-  current: CamshaftDesignParams,
-  pistonPresetId: string
-): CamshaftDesignParams {
-  const found = PISTON_ENGINE_PRESETS.find((p) => p.id === pistonPresetId);
-  if (!found) return current;
+/**
+ * Compute swept engine displacement in cubic centimeters (cc).
+ * V_d = (pi / 4) * B^2 * S * N_cyl / 1000 [cc].
+ */
+export function computeEngineDisplacementCc(
+  boreMm: number,
+  strokeMm: number,
+  cylinderCount: number
+): number {
+  const safeBore = Math.max(10, boreMm);
+  const safeStroke = Math.max(10, strokeMm);
+  const safeCyl = Math.max(1, Math.round(cylinderCount));
+  return ((Math.PI * 0.25 * safeBore * safeBore * safeStroke) / 1000) * safeCyl;
+}
+
+export interface CamTargetEngineProfile {
+  id: string;
+  label: string;
+  shortLabel: string;
+  category: 'motorcycle_single' | 'motorcycle_twin' | 'automotive_piston';
+  pistonStudioPresetId: string | null;
+  engineConfig: CamEngineConfigId;
+  valvetrainArch: CamValvetrainArch;
+  cylinderCount: number;
+  bankAngleDeg: number;
+  boreMm: number;
+  strokeMm: number;
+  conRodLengthMm: number;
+  staticCompressionRatio: number;
+  intakeValveDiaMm: number;
+  exhaustValveDiaMm: number;
+  designRpm: number;
+  baseCircleDiameterMm: number;
+  shaftDiameterMm: number;
+  journalDiameterMm: number;
+  sourceReference: string;
+}
+
+function mapPistonPresetLayout(
+  layout: string,
+  cylinderCount: number
+): CamEngineConfigId {
+  if (layout === 'single' || cylinderCount === 1) return 'single_1';
+  if (layout === 'inline') {
+    if (cylinderCount === 2) return 'inline_2';
+    return cylinderCount >= 6 ? 'inline_6' : 'inline_4';
+  }
+  if (layout === 'boxer') {
+    return cylinderCount <= 4 ? 'boxer_4' : 'boxer_6';
+  }
+  if (layout === 'v_angle') {
+    if (cylinderCount <= 2) return 'v_twin';
+    if (cylinderCount === 4) return 'v4';
+    if (cylinderCount === 6) return 'v6';
+    if (cylinderCount === 8) return 'v8';
+    if (cylinderCount === 10) return 'v10';
+    return 'v12';
+  }
+  return 'v8';
+}
+
+const MOTORCYCLE_TARGET_ENGINE_PROFILES: CamTargetEngineProfile[] = [
+  {
+    id: 'single_110_beat',
+    label: '1-Cyl 110cc SOHC 2V - Honda BeAT eSP (47.0 x 63.1 mm, CR 10.0:1)',
+    shortLabel: '1-Cyl 110cc BeAT',
+    category: 'motorcycle_single',
+    pistonStudioPresetId: 'single_250',
+    engineConfig: 'single_1',
+    valvetrainArch: 'sohc',
+    cylinderCount: 1,
+    bankAngleDeg: 0,
+    boreMm: 47.0,
+    strokeMm: 63.1,
+    conRodLengthMm: 102.0,
+    staticCompressionRatio: 10.0,
+    intakeValveDiaMm: 25.5,
+    exhaustValveDiaMm: 21.0,
+    designRpm: 8500,
+    baseCircleDiameterMm: 26.8,
+    shaftDiameterMm: 18.0,
+    journalDiameterMm: 28.0,
+    sourceReference: 'Honda K1A Service Manual (109.5 cc)',
+  },
+  {
+    id: 'single_125_vario',
+    label: '1-Cyl 125cc SOHC 2V - Honda Vario 125 eSP (52.4 x 57.9 mm, CR 11.0:1)',
+    shortLabel: '1-Cyl 125cc Vario',
+    category: 'motorcycle_single',
+    pistonStudioPresetId: 'single_250',
+    engineConfig: 'single_1',
+    valvetrainArch: 'sohc',
+    cylinderCount: 1,
+    bankAngleDeg: 0,
+    boreMm: 52.4,
+    strokeMm: 57.9,
+    conRodLengthMm: 101.0,
+    staticCompressionRatio: 11.0,
+    intakeValveDiaMm: 26.0,
+    exhaustValveDiaMm: 21.0,
+    designRpm: 8500,
+    baseCircleDiameterMm: 27.0,
+    shaftDiameterMm: 18.0,
+    journalDiameterMm: 28.0,
+    sourceReference: 'Honda K60/K2V Service Manual (124.8 cc, 11.1 PS @ 8500 RPM)',
+  },
+  {
+    id: 'single_150_satria',
+    label: '1-Cyl 150cc DOHC 4V - Suzuki Satria F150 FI (62.0 x 48.8 mm, CR 11.5:1)',
+    shortLabel: '1-Cyl 150cc Satria',
+    category: 'motorcycle_single',
+    pistonStudioPresetId: 'single_250',
+    engineConfig: 'single_1',
+    valvetrainArch: 'dohc',
+    cylinderCount: 1,
+    bankAngleDeg: 0,
+    boreMm: 62.0,
+    strokeMm: 48.8,
+    conRodLengthMm: 95.0,
+    staticCompressionRatio: 11.5,
+    intakeValveDiaMm: 24.0,
+    exhaustValveDiaMm: 21.0,
+    designRpm: 11500,
+    baseCircleDiameterMm: 27.6,
+    shaftDiameterMm: 18.0,
+    journalDiameterMm: 22.0,
+    sourceReference: 'Suzuki FU150SC Service Manual (147.3 cc)',
+  },
+  {
+    id: 'single_155_vva',
+    label: '1-Cyl 155cc SOHC 4V - Sport/Scooter 155 VVA Class (58.0 x 58.7 mm, CR 11.6:1)',
+    shortLabel: '1-Cyl 155cc 4V',
+    category: 'motorcycle_single',
+    pistonStudioPresetId: 'single_250',
+    engineConfig: 'single_1',
+    valvetrainArch: 'sohc',
+    cylinderCount: 1,
+    bankAngleDeg: 0,
+    boreMm: 58.0,
+    strokeMm: 58.7,
+    conRodLengthMm: 100.0,
+    staticCompressionRatio: 11.6,
+    intakeValveDiaMm: 20.5,
+    exhaustValveDiaMm: 17.5,
+    designRpm: 10500,
+    baseCircleDiameterMm: 27.4,
+    shaftDiameterMm: 18.5,
+    journalDiameterMm: 29.0,
+    sourceReference: '155cc Liquid-Cooled SOHC 4V Spec (155.1 cc, 58.0 x 58.7 mm)',
+  },
+  {
+    id: 'single_160_vario',
+    label: '1-Cyl 160cc SOHC 4V - Honda Vario 160 eSP+ (60.0 x 55.5 mm, CR 12.0:1)',
+    shortLabel: '1-Cyl 160cc Vario',
+    category: 'motorcycle_single',
+    pistonStudioPresetId: 'single_250',
+    engineConfig: 'single_1',
+    valvetrainArch: 'sohc',
+    cylinderCount: 1,
+    bankAngleDeg: 0,
+    boreMm: 60.0,
+    strokeMm: 55.5,
+    conRodLengthMm: 100.0,
+    staticCompressionRatio: 12.0,
+    intakeValveDiaMm: 20.0,
+    exhaustValveDiaMm: 17.5,
+    designRpm: 9200,
+    baseCircleDiameterMm: 27.6,
+    shaftDiameterMm: 18.5,
+    journalDiameterMm: 30.0,
+    sourceReference: 'Honda K2S Service Manual (156.9 cc)',
+  },
+  {
+    id: 'single_200_drag_boreup',
+    label: '1-Cyl 200cc Drag Bore-Up 2V/4V Class (66.0 x 58.0 mm, CR 12.6:1)',
+    shortLabel: '1-Cyl 200cc Drag',
+    category: 'motorcycle_single',
+    pistonStudioPresetId: 'single_250',
+    engineConfig: 'single_1',
+    valvetrainArch: 'sohc',
+    cylinderCount: 1,
+    bankAngleDeg: 0,
+    boreMm: 66.0,
+    strokeMm: 58.0,
+    conRodLengthMm: 102.0,
+    staticCompressionRatio: 12.6,
+    intakeValveDiaMm: 31.0,
+    exhaustValveDiaMm: 26.0,
+    designRpm: 11500,
+    baseCircleDiameterMm: 28.0,
+    shaftDiameterMm: 19.0,
+    journalDiameterMm: 30.0,
+    sourceReference: 'Indonesian 200cc Drag Bore-Up Reference (198.4 cc, 66.0 x 58.0 mm)',
+  },
+  {
+    id: 'inline_2_250_ninja',
+    label: 'Inline-2 250cc DOHC 8V - Kawasaki Ninja 250 (62.0 x 41.2 mm, CR 11.6:1)',
+    shortLabel: 'I2 250cc Ninja',
+    category: 'motorcycle_twin',
+    pistonStudioPresetId: 'inline_2_650',
+    engineConfig: 'inline_2',
+    valvetrainArch: 'dohc',
+    cylinderCount: 2,
+    bankAngleDeg: 0,
+    boreMm: 62.0,
+    strokeMm: 41.2,
+    conRodLengthMm: 92.0,
+    staticCompressionRatio: 11.6,
+    intakeValveDiaMm: 24.0,
+    exhaustValveDiaMm: 20.5,
+    designRpm: 12500,
+    baseCircleDiameterMm: 28.0,
+    shaftDiameterMm: 19.0,
+    journalDiameterMm: 23.0,
+    sourceReference: 'Kawasaki EX250P Service Manual (249.0 cc)',
+  },
+  {
+    id: 'inline_2_250_cbr250rr',
+    label: 'Inline-2 250cc DOHC 8V - Honda CBR250RR MC51 (62.0 x 41.4 mm, CR 12.5:1)',
+    shortLabel: 'I2 250cc CBR250RR',
+    category: 'motorcycle_twin',
+    pistonStudioPresetId: 'inline_2_650',
+    engineConfig: 'inline_2',
+    valvetrainArch: 'dohc',
+    cylinderCount: 2,
+    bankAngleDeg: 0,
+    boreMm: 62.0,
+    strokeMm: 41.4,
+    conRodLengthMm: 92.0,
+    staticCompressionRatio: 12.5,
+    intakeValveDiaMm: 24.0,
+    exhaustValveDiaMm: 21.5,
+    designRpm: 13500,
+    baseCircleDiameterMm: 27.0,
+    shaftDiameterMm: 19.0,
+    journalDiameterMm: 23.0,
+    sourceReference: 'Honda MC51 2023-2025 Manual (249.7 cc)',
+  },
+];
+
+const PISTON_STUDIO_TARGET_PROFILES: CamTargetEngineProfile[] = PISTON_ENGINE_PRESETS.filter(
+  (p) => p.params.layout !== 'radial'
+).map((found) => {
   const p = found.params;
   const vt = resolveValvetrainArchitecture(p);
   const valvetrainArch: CamValvetrainArch =
     vt === 'ohv_pushrod' ? 'ohv' : vt === 'sohc' ? 'sohc' : 'dohc';
-
-  let engineConfig: CamEngineConfigId = 'v8';
-  if (p.layout === 'single' || p.cylinderCount === 1) {
-    engineConfig = 'single_1';
-  } else if (p.layout === 'inline') {
-    engineConfig =
-      p.cylinderCount === 2
-        ? 'inline_2'
-        : p.cylinderCount >= 6
-          ? 'inline_6'
-          : 'inline_4';
-  } else if (p.layout === 'boxer') {
-    engineConfig = p.cylinderCount <= 4 ? 'boxer_4' : 'boxer_6';
-  } else if (p.layout === 'v_angle') {
-    if (p.cylinderCount <= 2) engineConfig = 'v_twin';
-    else if (p.cylinderCount === 4) engineConfig = 'v4';
-    else if (p.cylinderCount === 6) engineConfig = 'v6';
-    else if (p.cylinderCount === 8) engineConfig = 'v8';
-    else if (p.cylinderCount === 10) engineConfig = 'v10';
-    else engineConfig = 'v12';
-  }
-
+  const engineConfig = mapPistonPresetLayout(p.layout, p.cylinderCount);
+  const cylCount = getCylinderCountForConfig(engineConfig);
   const baseCircle = Number(Math.max(24, p.boreMm * 0.38).toFixed(1));
+  const shaftDia = Math.min(baseCircle - 6, Number(Math.max(16, p.boreMm * 0.25).toFixed(1)));
   return {
-    ...current,
-    targetEnginePresetId: found.id,
+    id: found.id,
+    label: found.label,
+    shortLabel: found.shortLabel,
+    category: 'automotive_piston',
+    pistonStudioPresetId: found.id,
     engineConfig,
     valvetrainArch,
-    cylinderCount: getCylinderCountForConfig(engineConfig),
+    cylinderCount: cylCount,
     bankAngleDeg: p.bankAngleDeg,
     boreMm: p.boreMm,
     strokeMm: p.strokeMm,
@@ -399,7 +619,56 @@ export function applyPistonPresetToCamParams(
     exhaustValveDiaMm: Number((p.boreMm * (valvetrainArch === 'dohc' ? 0.345 : 0.39)).toFixed(1)),
     designRpm: p.redlineRpm,
     baseCircleDiameterMm: baseCircle,
-    shaftDiameterMm: Math.min(baseCircle - 6, Number(Math.max(16, p.boreMm * 0.25).toFixed(1))),
+    shaftDiameterMm: shaftDia,
     journalDiameterMm: Number(Math.max(24, p.boreMm * 0.36).toFixed(1)),
+    sourceReference: `CraftLab Piston Studio (${found.shortLabel})`,
+  };
+});
+
+/**
+ * Combined Target Engine Catalog covering Indonesian small-displacement 110cc-250cc motorcycles
+ * alongside all 15 non-radial CraftLab Piston Studio engine architectures.
+ */
+export const CAM_TARGET_ENGINE_PROFILES: CamTargetEngineProfile[] = [
+  ...MOTORCYCLE_TARGET_ENGINE_PROFILES,
+  ...PISTON_STUDIO_TARGET_PROFILES,
+];
+
+/** Map an existing CraftLab Piston Engine or small-displacement target preset to Camshaft Designer parameters. */
+export function applyPistonPresetToCamParams(
+  current: CamshaftDesignParams,
+  pistonPresetId: string
+): CamshaftDesignParams {
+  if (pistonPresetId === 'custom_target_engine') {
+    return {
+      ...current,
+      targetEnginePresetId: 'custom_target_engine',
+    };
+  }
+
+  const profile = CAM_TARGET_ENGINE_PROFILES.find((e) => e.id === pistonPresetId);
+  if (!profile) return current;
+
+  const safeMaxCoreBore = Math.max(0, Number((profile.shaftDiameterMm - 8).toFixed(1)));
+  const clampedCoreBore = Math.min(current.shaftCoreBoreMm ?? 0, safeMaxCoreBore);
+
+  return {
+    ...current,
+    targetEnginePresetId: profile.id,
+    engineConfig: profile.engineConfig,
+    valvetrainArch: profile.valvetrainArch,
+    cylinderCount: profile.cylinderCount,
+    bankAngleDeg: profile.bankAngleDeg,
+    boreMm: profile.boreMm,
+    strokeMm: profile.strokeMm,
+    conRodLengthMm: profile.conRodLengthMm,
+    staticCompressionRatio: profile.staticCompressionRatio,
+    intakeValveDiaMm: profile.intakeValveDiaMm,
+    exhaustValveDiaMm: profile.exhaustValveDiaMm,
+    designRpm: profile.designRpm,
+    baseCircleDiameterMm: profile.baseCircleDiameterMm,
+    shaftDiameterMm: profile.shaftDiameterMm,
+    shaftCoreBoreMm: clampedCoreBore,
+    journalDiameterMm: profile.journalDiameterMm,
   };
 }
