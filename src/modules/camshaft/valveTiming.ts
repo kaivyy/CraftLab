@@ -248,6 +248,24 @@ export function evaluateValveLiftAtCrankAngle(
   };
 }
 
+/**
+ * Exact slider-crank piston crown depth below TDC (mm) at crankAngleFromTdcRad.
+ */
+export function computeSliderCrankDepthMm(
+  crankAngleFromTdcRad: number,
+  strokeMm: number,
+  conRodLengthMm: number,
+  minRodRatio = 1.05
+): number {
+  const r = strokeMm * 0.5;
+  const lRod = Math.max(r * minRodRatio, conRodLengthMm);
+  const rSin = r * Math.sin(crankAngleFromTdcRad);
+  return (
+    r * (1 - Math.cos(crankAngleFromTdcRad)) +
+    (lRod - Math.sqrt(Math.max(0, lRod * lRod - rSin * rSin)))
+  );
+}
+
 export function computeDynamicCompressionRatioFromIvc(
   staticCompressionRatio: number,
   strokeMm: number,
@@ -271,13 +289,8 @@ export function computeDynamicCompressionRatioFromIvc(
   }
 
   const ivcNorm = normalizeCrankAngleDeg(ivcCycleCrankDeg);
-  const r = strokeMm * 0.5;
-  const lRod = Math.max(r * 1.05, conRodLengthMm);
   const thetaBeforeCompTdcRad = ((360 - ivcNorm) * Math.PI) / 180;
-  const rSin = r * Math.sin(thetaBeforeCompTdcRad);
-  const sFromTdc =
-    r * (1 - Math.cos(thetaBeforeCompTdcRad)) +
-    (lRod - Math.sqrt(Math.max(0, lRod * lRod - rSin * rSin)));
+  const sFromTdc = computeSliderCrankDepthMm(thetaBeforeCompTdcRad, strokeMm, conRodLengthMm);
   const sweptFrac = Math.max(0, Math.min(1, sFromTdc / strokeMm));
   return 1 + (staticCompressionRatio - 1) * sweptFrac;
 }

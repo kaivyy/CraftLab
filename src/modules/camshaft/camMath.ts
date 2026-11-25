@@ -17,7 +17,11 @@ import type {
   CustomSplineControlPoint,
   ValveTimingOptions,
 } from './types';
-import { computeValveTimingAnalysis, evaluateValveLiftAtCrankAngle } from './valveTiming';
+import {
+  computeSliderCrankDepthMm,
+  computeValveTimingAnalysis,
+  evaluateValveLiftAtCrankAngle,
+} from './valveTiming';
 
 const DEG2RAD = Math.PI / 180;
 const RAD2DEG = 180 / Math.PI;
@@ -29,6 +33,20 @@ function sanitizeFinite(val: number | undefined, fallback: number, min?: number,
   if (min !== undefined && out < min) out = min;
   if (max !== undefined && out > max) out = max;
   return out;
+}
+
+/** Sanitize crank stroke and connecting-rod geometry with generous industrial/marine bounds. */
+function sanitizeCrankGeometryMm(
+  strokeMmInput: number | undefined,
+  conRodLengthMmInput: number | undefined
+): { strokeMm: number; conRodLengthMm: number } {
+  const strokeMm = sanitizeFinite(strokeMmInput, 60, 20, 250);
+  const crankRadiusMm = strokeMm * 0.5;
+  const conRodLengthMm = Math.max(
+    crankRadiusMm * 1.35,
+    sanitizeFinite(conRodLengthMmInput, 110, 40, 450)
+  );
+  return { strokeMm, conRodLengthMm };
 }
 
 export interface CamMaterialSpec {
@@ -725,12 +743,16 @@ export function computeCamshaftAnalysis(
   const overlapSeatDegCA = ivoSeatBTDC + evcSeatATDC;
 
   // Dynamic Compression Ratio driven by curve-derived seat IVC (Heywood/Wallace fallback only if non-finite)
+  const crankGeom = sanitizeCrankGeometryMm(params.strokeMm, params.conRodLengthMm);
   const ivcSeatABDC = inSeat.seatDurationDegCA * 0.5 + iclDegCA - 180;
-  const ivcAfterTdcDeg = 180 + Math.max(25, Math.min(125, ivcSeatABDC));
-  const rCrank = params.strokeMm * 0.5;
-  const lRod = Math.max(rCrank * 1.35, params.conRodLengthMm);
-  const sFromTdc = computeSliderCrankDepthMm(ivcAfterTdcDeg, rCrank, lRod);
-  const sweptFracRemaining = Math.max(0.25, Math.min(1, sFromTdc / Math.max(20, params.strokeMm)));
+  const ivcAfterTdcRad = (180 + Math.max(25, Math.min(125, ivcSeatABDC))) * DEG2RAD;
+  const sFromTdc = computeSliderCrankDepthMm(
+    ivcAfterTdcRad,
+    crankGeom.strokeMm,
+    crankGeom.conRodLengthMm,
+    1.35
+  );
+  const sweptFracRemaining = Math.max(0.25, Math.min(1, sFromTdc / crankGeom.strokeMm));
   const fallbackDynamicCompressionRatio =
     1 + (Math.max(5, params.staticCompressionRatio) - 1) * sweptFracRemaining;
   const dynamicCompressionRatio = Number.isFinite(valveTiming.phaseComparison.adjustedDcr)
@@ -763,8 +785,6 @@ export function computeCamshaftAnalysis(
   //   Intake centerline  = iclDegCA + trimCA
   //   Exhaust centerline = 720 - eclDegCA + trimCA
   const trimCA = (params.lobeAngularTrimDegCam ?? 0) * 2;
-  const rCrankPtv = Math.max(10, sanitizeFinite(params.strokeMm, 60, 20, 150) * 0.5);
-  const lRodPtv = Math.max(rCrankPtv * 1.35, sanitizeFinite(params.conRodLengthMm, 110, 40, 260));
   const defaultValveInclDeg =
     params.fuelType === 'diesel_cetane51'
       ? 0
@@ -803,7 +823,12 @@ export function computeCamshaftAnalysis(
     const exLocalCamDeg = (ca - (720 - eclDegCA + trimCA)) * 0.5;
     const inS = sampleCamProfileAtDegCam(intakeProfile, inLocalCamDeg);
     const exS = sampleCamProfileAtDegCam(exhaustProfile, exLocalCamDeg);
-    const pistonDepthFromTdcMm = computeSliderCrankDepthMm(ca, rCrankPtv, lRodPtv);
+    const pistonDepthFromTdcMm = computeSliderCrankDepthMm(
+      ca * DEG2RAD,
+      crankGeom.strokeMm,
+      crankGeom.conRodLengthMm,
+      1.35
+    );
     const intakePtvClearanceMm =
       pistonDepthFromTdcMm + nominalDeckClearanceMm + seatRecessMm - inS.valveLiftMm * cosValvePtv;
     const exhaustPtvClearanceMm =
@@ -1420,18 +1445,4 @@ export function getFourStrokePhaseAtCrankDeg(
 
 function minCamCurvatureRadiusOrFallback(v: number): number {
   return Number.isFinite(v) && Math.abs(v) > 0.25 ? v : 1.0;
-}
-
-/** Exact slider-crank piston crown depth below TDC (mm) at crankshaft angle relative to TDC. */
-function computeSliderCrankDepthMm(
-  crankAngleDeg: number,
-  crankRadiusMm: number,
-  conRodLengthMm: number
-): number {
-  const rad = crankAngleDeg * DEG2RAD;
-  const rSin = crankRadiusMm * Math.sin(rad);
-  return (
-    crankRadiusMm * (1 - Math.cos(rad)) +
-    (conRodLengthMm - Math.sqrt(Math.max(1, conRodLengthMm * conRodLengthMm - rSin * rSin)))
-  );
 }
