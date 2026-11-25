@@ -7,7 +7,9 @@ import {
 } from './indonesiaEngineCatalog';
 import type {
   CamEngineConfigId,
+  CamHeadGeometrySpec,
   CamLobePlacement,
+  CamshaftAnalysisResult,
   CamshaftAssemblySpec,
   CamshaftDesignParams,
   CamshaftShaftSpec,
@@ -203,7 +205,11 @@ export function resolveValvetrainBlueprint(
     rockerStyle = 'ohv_pushrod_rocker';
   } else if (params.followerType === 'finger_follower') {
     rockerStyle = 'finger_follower';
-  } else if (params.followerType === 'rocker_arm') {
+  } else if (
+    params.followerType === 'rocker_arm' ||
+    (params.valvetrainArch === 'sohc' && params.rockerArmRatio > 1.05)
+  ) {
+    // Any single-cam SOHC lever-ratio valvetrain (rocker or mushroom-tipped rocker) uses overhead seesaw/forked rockers
     rockerStyle =
       params.valvetrainArch === 'sohc' &&
       (intakeValvesPerCyl === 2 || exhaustValvesPerCyl === 2)
@@ -212,6 +218,112 @@ export function resolveValvetrainBlueprint(
   } else {
     rockerStyle = 'direct_bucket';
   }
+
+  // Solve cylinder head valve-seat coordinates bottom-up so all 2V/3V/4V heads maintain >= 2 mm valve bridge
+  const degToRad = Math.PI / 180;
+  const tInRad = intakeValveTiltDeg * degToRad;
+  const tExRad = exhaustValveTiltDeg * degToRad;
+  const rInMm = Math.max(5.5, params.intakeValveDiaMm * 0.5);
+  const rExMm = Math.max(5.0, params.exhaustValveDiaMm * 0.5);
+  const rBaseMm = params.baseCircleDiameterMm * 0.5;
+  const rRollerMm = params.rollerRadiusMm;
+  const peakValveLiftMm =
+    Math.max(params.intakeCamLiftMm, params.exhaustCamLiftMm) *
+    Math.max(1.0, params.rockerArmRatio);
+  const springRestHeightMm = Math.max(20, peakValveLiftMm * 2.8 + 8);
+  const valveStemLengthMm = springRestHeightMm * 1.42;
+
+  let intakePairHalfXMm = 0;
+  let exhaustPairHalfXMm = 0;
+  let intakeHeadCenterXMm = 0;
+  let exhaustHeadCenterXMm = 0;
+  let intakeHeadCenterZMm = 0;
+  let exhaustHeadCenterZMm = 0;
+  let intakeCamCenterZMm = 0;
+  let exhaustCamCenterZMm = 0;
+  let intakeCamLeverMm = Math.max(12, params.fingerPivotLengthMm * 0.52);
+  let intakeValveLeverMm = intakeCamLeverMm * Math.max(1.0, params.rockerArmRatio);
+  let exhaustCamLeverMm = intakeCamLeverMm;
+  let exhaustValveLeverMm = intakeValveLeverMm;
+  let rockerReachesInward = false;
+  let closedValveBridgeMm = 3.6;
+
+  if (rockerStyle === 'ohv_pushrod_rocker') {
+    const bridge = Math.max(3.2, params.boreMm * 0.045);
+    intakeHeadCenterXMm = -(rExMm + bridge * 0.5);
+    exhaustHeadCenterXMm = rInMm + bridge * 0.5;
+    closedValveBridgeMm = bridge;
+  } else {
+    const gapX = Math.max(2.4, Math.min(4.8, params.boreMm * 0.05));
+    intakePairHalfXMm = intakeValvesPerCyl === 2 ? rInMm + gapX * 0.5 : 0;
+    exhaustPairHalfXMm = exhaustValvesPerCyl === 2 ? rExMm + gapX * 0.5 : 0;
+    const estOverlapInward =
+      peakValveLiftMm * 0.5 * (Math.sin(Math.abs(tInRad)) + Math.sin(Math.abs(tExRad)));
+    const bridgeZ = Math.max(3.6, params.boreMm * 0.055, estOverlapInward + 2.8);
+    intakeHeadCenterZMm = rInMm + bridgeZ * 0.5;
+    exhaustHeadCenterZMm = -(rExMm + bridgeZ * 0.5);
+    closedValveBridgeMm = bridgeZ;
+
+    if (params.valvetrainArch === 'sohc' && (rockerStyle === 'seesaw_rocker' || rockerStyle === 'forked_y_rocker')) {
+      const ratio = Math.max(1.0, params.rockerArmRatio);
+      const reachIn = intakeHeadCenterZMm + valveStemLengthMm * Math.sin(tInRad);
+      const reachEx = Math.abs(exhaustHeadCenterZMm) + valveStemLengthMm * Math.sin(Math.abs(tExRad));
+      intakeCamLeverMm = Math.max(11, reachIn / (1 + ratio));
+      intakeValveLeverMm = intakeCamLeverMm * ratio;
+      exhaustCamLeverMm = Math.max(11, reachEx / (1 + ratio));
+      exhaustValveLeverMm = exhaustCamLeverMm * ratio;
+    } else if (params.valvetrainArch === 'dohc' && (rockerStyle === 'seesaw_rocker' || rockerStyle === 'forked_y_rocker')) {
+      rockerReachesInward = true;
+      const dCam = Math.max(10, Math.min(13.5, params.fingerPivotLengthMm * 0.42));
+      const dVal = dCam * Math.max(1.0, params.rockerArmRatio);
+      intakeCamLeverMm = dCam;
+      intakeValveLeverMm = dVal;
+      exhaustCamLeverMm = dCam;
+      exhaustValveLeverMm = dVal;
+      intakeCamCenterZMm =
+        intakeHeadCenterZMm + valveStemLengthMm * Math.sin(tInRad) + (dCam + dVal);
+      exhaustCamCenterZMm =
+        exhaustHeadCenterZMm + valveStemLengthMm * Math.sin(tExRad) - (dCam + dVal);
+    } else if (rockerStyle === 'finger_follower') {
+      const dCam = Math.max(12, params.fingerPivotLengthMm * 0.55);
+      const dVal = dCam * Math.max(1.12, params.rockerArmRatio);
+      intakeCamLeverMm = dCam;
+      intakeValveLeverMm = dVal;
+      exhaustCamLeverMm = dCam;
+      exhaustValveLeverMm = dVal;
+      const valLocalY = -(rBaseMm + rRollerMm * 1.56 + valveStemLengthMm);
+      const dzIn = valLocalY * Math.sin(tInRad) - (dVal - dCam) * Math.cos(tInRad);
+      const dzEx = valLocalY * Math.sin(tExRad) + (dVal - dCam) * Math.cos(tExRad);
+      intakeCamCenterZMm = intakeHeadCenterZMm - dzIn;
+      exhaustCamCenterZMm = exhaustHeadCenterZMm - dzEx;
+    } else {
+      // direct_bucket (DOHC or rare OHC direct tappet): cam centerline sits coaxially above tilted valve axis
+      const bucketStackMm =
+        params.followerType === 'roller_follower' ? rRollerMm * 2.15 : 11.4;
+      const axisLenMm = rBaseMm + bucketStackMm + valveStemLengthMm;
+      intakeCamCenterZMm = intakeHeadCenterZMm + axisLenMm * Math.sin(tInRad);
+      exhaustCamCenterZMm = exhaustHeadCenterZMm + axisLenMm * Math.sin(tExRad);
+    }
+  }
+
+  const headGeometry: CamHeadGeometrySpec = {
+    springRestHeightMm,
+    valveStemLengthMm,
+    intakePairHalfXMm,
+    exhaustPairHalfXMm,
+    intakeHeadCenterXMm,
+    exhaustHeadCenterXMm,
+    intakeHeadCenterZMm,
+    exhaustHeadCenterZMm,
+    intakeCamCenterZMm,
+    exhaustCamCenterZMm,
+    intakeCamLeverMm,
+    intakeValveLeverMm,
+    exhaustCamLeverMm,
+    exhaustValveLeverMm,
+    rockerReachesInward,
+    closedValveBridgeMm,
+  };
 
   const hasForkCapableRocker =
     rockerStyle === 'forked_y_rocker' || rockerStyle === 'seesaw_rocker';
@@ -267,6 +379,7 @@ export function resolveValvetrainBlueprint(
     camToValveDirection: hasPushrod ? 'upward_ohv_pushrod' : 'downward_ohc',
     intakeCamContactAngleDeg,
     exhaustCamContactAngleDeg,
+    headGeometry,
   };
 }
 
@@ -328,8 +441,6 @@ export function buildCamshaftAssemblySpec(params: CamshaftDesignParams): Camshaf
   const bankSpreadDeg = desc.isBoxer ? 180 : desc.bankAngleDeg;
   const halfBankRad = ((bankSpreadDeg * 0.5) * Math.PI) / 180;
   const headHeightAboveCrankMm = Math.max(145, params.strokeMm * 0.5 + params.conRodLengthMm * 1.15);
-  const camCenterSpacingMm =
-    params.boreMm * (0.56 + Math.min(0.34, (blueprint.valveIncludedAngleDeg / 50) * 0.3));
   const halfLobeSpace = params.lobeSpacingMm * 0.5;
 
   const shafts: CamshaftShaftSpec[] = [];
@@ -437,7 +548,11 @@ export function buildCamshaftAssemblySpec(params: CamshaftDesignParams): Camshaf
       const zSign = desc.isVOrBoxer && bIdx === 1 ? -1 : 1;
 
       for (const role of ['intake', 'exhaust'] as const) {
-        const zOff = zSign * (role === 'intake' ? camCenterSpacingMm * 0.5 : -camCenterSpacingMm * 0.5);
+        const zOff =
+          zSign *
+          (role === 'intake'
+            ? blueprint.headGeometry.intakeCamCenterZMm
+            : blueprint.headGeometry.exhaustCamCenterZMm);
         const shiftDegCam = role === 'intake' ? inShiftDegCam : exShiftDegCam;
         const contactAngleDeg =
           role === 'intake'
@@ -482,6 +597,73 @@ export function buildCamshaftAssemblySpec(params: CamshaftDesignParams): Camshaf
     maxShaftLengthMm: Math.max(...shafts.map((s) => s.lengthMm)),
     valvetrainBlueprint: blueprint,
   };
+}
+
+/**
+ * Pure 3D Cylinder #1 valve-head collision & bore-clearance verifier (millimeters).
+ * Reproduces the exact 3D kinematics rendered by CamshaftAssemblyModel for a given lift pair.
+ */
+export function computeCylinder1ValveClearanceMm(
+  params: CamshaftDesignParams,
+  _analysis: CamshaftAnalysisResult,
+  assembly: CamshaftAssemblySpec,
+  intakeValveLiftMm = 0,
+  exhaustValveLiftMm = 0
+): {
+  minInExGapMm: number;
+  minInInGapMm: number;
+  minExExGapMm: number;
+  crossed: boolean;
+} {
+  const bp = assembly.valvetrainBlueprint;
+  const hg = bp.headGeometry;
+  const degToRad = Math.PI / 180;
+  const tIn = bp.intakeValveTiltDeg * degToRad;
+  const tEx = bp.exhaustValveTiltDeg * degToRad;
+  const rIn = Math.max(5.5, params.intakeValveDiaMm * 0.5);
+  const rEx = Math.max(5.0, params.exhaustValveDiaMm * 0.5);
+
+  const inXs =
+    bp.intakeValvesPerCyl === 2
+      ? [hg.intakeHeadCenterXMm - hg.intakePairHalfXMm, hg.intakeHeadCenterXMm + hg.intakePairHalfXMm]
+      : [hg.intakeHeadCenterXMm];
+  const exXs =
+    bp.exhaustValvesPerCyl === 2
+      ? [hg.exhaustHeadCenterXMm - hg.exhaustPairHalfXMm, hg.exhaustHeadCenterXMm + hg.exhaustPairHalfXMm]
+      : [hg.exhaustHeadCenterXMm];
+
+  const inHeads = inXs.map((x) => ({
+    x,
+    y: -intakeValveLiftMm * Math.cos(tIn),
+    z: hg.intakeHeadCenterZMm - intakeValveLiftMm * Math.sin(tIn),
+  }));
+  const exHeads = exXs.map((x) => ({
+    x,
+    y: -exhaustValveLiftMm * Math.cos(tEx),
+    z: hg.exhaustHeadCenterZMm - exhaustValveLiftMm * Math.sin(tEx),
+  }));
+
+  let minInExGapMm = Infinity;
+  for (const a of inHeads) {
+    for (const b of exHeads) {
+      const dist = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+      minInExGapMm = Math.min(minInExGapMm, dist - (rIn + rEx));
+    }
+  }
+  const minInInGapMm =
+    inHeads.length === 2
+      ? Math.hypot(inHeads[1].x - inHeads[0].x, inHeads[1].y - inHeads[0].y, inHeads[1].z - inHeads[0].z) -
+        2 * rIn
+      : 99;
+  const minExExGapMm =
+    exHeads.length === 2
+      ? Math.hypot(exHeads[1].x - exHeads[0].x, exHeads[1].y - exHeads[0].y, exHeads[1].z - exHeads[0].z) -
+        2 * rEx
+      : 99;
+  const crossed =
+    bp.rockerStyle !== 'ohv_pushrod_rocker' && (inHeads[0].z < 0 || exHeads[0].z > 0);
+
+  return { minInExGapMm, minInInGapMm, minExExGapMm, crossed };
 }
 
 function buildJournalPositions(xMin: number, xMax: number, count: number): number[] {

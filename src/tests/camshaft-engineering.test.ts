@@ -14,6 +14,7 @@ import {
   applyPistonPresetToCamParams,
   buildCamshaftAssemblySpec,
   CAM_TARGET_ENGINE_PROFILES,
+  computeCylinder1ValveClearanceMm,
   computeEngineDisplacementCc,
   getCylinderCountForConfig,
 } from '@/modules/camshaft/camEngineLayout';
@@ -684,6 +685,7 @@ describe('CRAFTLAB Camshaft Designer & Valvetrain Engineering Module', () => {
 
     for (const preset of CAMSHAFT_PRESETS) {
       const asm = buildCamshaftAssemblySpec(preset.params);
+      const res = computeCamshaftAnalysis(preset.params);
       expect(asm.valvetrainBlueprint.archLabel.length).toBeGreaterThan(10);
       expect(asm.valvetrainBlueprint.valvesPerCylinder).toBeGreaterThanOrEqual(2);
       expect(asm.valvetrainBlueprint.valvesPerCylinder).toBeLessThanOrEqual(4);
@@ -692,6 +694,56 @@ describe('CRAFTLAB Camshaft Designer & Valvetrain Engineering Module', () => {
           expect(Number.isFinite(lb.contactAngleDeg)).toBe(true);
         }
       }
+
+      // Strict 3D valve-to-valve non-collision check across closed, overlap TDC, and peak lift states
+      const closed = computeCylinder1ValveClearanceMm(preset.params, res, asm, 0, 0);
+      const ov = res.cycleSeries720[180];
+      const overlap = computeCylinder1ValveClearanceMm(
+        preset.params,
+        res,
+        asm,
+        ov?.intakeValveLiftMm ?? 0,
+        ov?.exhaustValveLiftMm ?? 0
+      );
+      const peakIn = computeCylinder1ValveClearanceMm(
+        preset.params,
+        res,
+        asm,
+        res.timingCard.intakePeakValveLiftMm,
+        0
+      );
+      const peakEx = computeCylinder1ValveClearanceMm(
+        preset.params,
+        res,
+        asm,
+        0,
+        res.timingCard.exhaustPeakValveLiftMm
+      );
+      expect(closed.crossed, `${preset.id} closed valve side crossed`).toBe(false);
+      expect(closed.minInExGapMm, `${preset.id} closed IN-EX clearance`).toBeGreaterThanOrEqual(2.0);
+      expect(closed.minInInGapMm, `${preset.id} closed IN-IN clearance`).toBeGreaterThanOrEqual(2.0);
+      expect(closed.minExExGapMm, `${preset.id} closed EX-EX clearance`).toBeGreaterThanOrEqual(2.0);
+      expect(overlap.crossed, `${preset.id} overlap valve side crossed`).toBe(false);
+      expect(overlap.minInExGapMm, `${preset.id} overlap IN-EX clearance`).toBeGreaterThanOrEqual(1.5);
+      expect(peakIn.minInExGapMm, `${preset.id} peak IN clearance`).toBeGreaterThanOrEqual(1.5);
+      expect(peakEx.minInExGapMm, `${preset.id} peak EX clearance`).toBeGreaterThanOrEqual(1.5);
+    }
+
+    for (const target of CAM_TARGET_ENGINE_PROFILES) {
+      const mapped = applyPistonPresetToCamParams(DEFAULT_CAMSHAFT_PARAMS, target.id);
+      const asm = buildCamshaftAssemblySpec(mapped);
+      const res = computeCamshaftAnalysis(mapped);
+      const closed = computeCylinder1ValveClearanceMm(mapped, res, asm, 0, 0);
+      const ov = res.cycleSeries720[180];
+      const overlap = computeCylinder1ValveClearanceMm(
+        mapped,
+        res,
+        asm,
+        ov?.intakeValveLiftMm ?? 0,
+        ov?.exhaustValveLiftMm ?? 0
+      );
+      expect(closed.minInExGapMm, `target ${target.id} closed clearance`).toBeGreaterThanOrEqual(2.0);
+      expect(overlap.minInExGapMm, `target ${target.id} overlap clearance`).toBeGreaterThanOrEqual(1.5);
     }
   });
 });

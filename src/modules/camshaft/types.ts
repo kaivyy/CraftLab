@@ -296,6 +296,26 @@ export type CamValvetrainRockerStyle =
   | 'forked_y_rocker'
   | 'ohv_pushrod_rocker';
 
+export interface CamHeadGeometrySpec {
+  springRestHeightMm: number;
+  valveStemLengthMm: number;
+  intakePairHalfXMm: number;
+  exhaustPairHalfXMm: number;
+  intakeHeadCenterXMm: number;
+  exhaustHeadCenterXMm: number;
+  intakeHeadCenterZMm: number;
+  exhaustHeadCenterZMm: number;
+  intakeCamCenterZMm: number;
+  exhaustCamCenterZMm: number;
+  intakeCamLeverMm: number;
+  intakeValveLeverMm: number;
+  exhaustCamLeverMm: number;
+  exhaustValveLeverMm: number;
+  /** True when DOHC rocker arms reach inward from outboard cams toward valves. */
+  rockerReachesInward: boolean;
+  closedValveBridgeMm: number;
+}
+
 export interface CamValvetrainBlueprint {
   archLabel: string;
   chamberGeometry: 'pentroof' | 'semi_hemi' | 'wedge_ohv' | 'flat_diesel';
@@ -313,6 +333,7 @@ export interface CamValvetrainBlueprint {
   camToValveDirection: 'downward_ohc' | 'upward_ohv_pushrod';
   intakeCamContactAngleDeg: number;
   exhaustCamContactAngleDeg: number;
+  headGeometry: CamHeadGeometrySpec;
 }
 
 export interface CamshaftShaftSpec {
