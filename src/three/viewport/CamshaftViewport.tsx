@@ -12,7 +12,6 @@ import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import {
   AlertTriangle,
   Crosshair,
-  Download,
   Maximize2,
   Minimize,
   Pause,
@@ -134,6 +133,14 @@ const CAMERA_VIEWS: Array<{ id: CameraPreset; label: string }> = [
   { id: 'right', label: 'Right' },
 ];
 
+const EXPORT_FORMATS = [
+  { value: 'stl' as const, label: 'STL (.stl 3D Mesh)', shortLabel: 'STL' },
+  { value: 'obj' as const, label: 'OBJ (.obj 3D Mesh)', shortLabel: 'OBJ' },
+  { value: 'glb' as const, label: 'GLB (.glb Binary CAD)', shortLabel: 'GLB' },
+  { value: 'dxf' as const, label: 'DXF (.dxf 2D Profile)', shortLabel: 'DXF' },
+  { value: 'csv' as const, label: 'CSV (.csv Telemetry)', shortLabel: 'CSV' },
+];
+
 export function CamshaftViewport({
   params,
   analysis,
@@ -143,6 +150,7 @@ export function CamshaftViewport({
   selectedShaftId,
   onSelectShaftId,
   onChangeManualCrankDeg,
+  onChangeUnitSystem,
 }: {
   params: CamshaftDesignParams;
   analysis: CamshaftAnalysisResult;
@@ -152,6 +160,7 @@ export function CamshaftViewport({
   selectedShaftId: string;
   onSelectShaftId: (shaftId: string) => void;
   onChangeManualCrankDeg: (degCA: number) => void;
+  onChangeUnitSystem: (unit: CamUnitSystem) => void;
 }) {
   const { viewport, setViewport, triggerCameraPreset, setAssemblyProgress, toggleEngine } =
     useAppStore();
@@ -159,6 +168,7 @@ export function CamshaftViewport({
   const [showDimensions, setShowDimensions] = useState(true);
   const [lobeFocusMode, setLobeFocusMode] = useState(false);
   const [speedMultiplier, setSpeedMultiplier] = useState(0.5);
+  const [lastExportFmt, setLastExportFmt] = useState<'stl' | 'obj' | 'glb' | 'csv' | 'dxf'>('stl');
   const [exportStatus, setExportStatus] = useState<string | null>(null);
   const isPageVisible = usePageVisibility();
 
@@ -216,99 +226,99 @@ export function CamshaftViewport({
           : 'relative w-full bg-[#0D0D0D] flex flex-col'
       }
     >
-      {/* Top Camera, Section, Dimensions & CAD Export Bar */}
-      <div className="shrink-0 bg-[#0D0D0D] border-b border-[#292929] px-2 py-1.5 flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-1.5 z-30">
-        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-1.5 w-full sm:w-auto">
-          <div className="grid grid-cols-6 sm:flex sm:items-center gap-1 w-full sm:w-auto">
-            {CAMERA_VIEWS.map((v) => (
-              <button
-                key={v.id}
-                type="button"
-                onClick={() => triggerCameraPreset(v.id)}
-                className={`w-full sm:w-auto min-h-[32px] sm:min-h-[28px] px-1 sm:px-2 inline-flex items-center justify-center text-[11px] rounded-[2px] border ${
-                  viewport.cameraPreset === v.id
-                    ? 'bg-[#171717] border-[#00D9FF]/60 text-[#00D9FF]'
-                    : 'bg-[#111111] border-[#292929] text-[#D4D4D4]'
-                }`}
-              >
-                {v.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="grid grid-cols-4 sm:flex sm:items-center gap-1 w-full sm:w-auto">
-            <CadDropdown
-              ariaLabel="Camshaft Visualization Mode"
-              prefix="View"
-              value={viewport.visualizationMode}
-              options={VIZ_MODES.map((m) => ({ value: m.id, label: m.label }))}
-              onChange={(val) => setViewport({ visualizationMode: val })}
-              className="w-full sm:w-[128px] [&>button]:min-h-[28px] [&>button]:px-1.5 sm:[&>button]:px-2.5 [&>button]:text-[10px] sm:[&>button]:text-[11px] [&>button]:gap-0.5"
-            />
-            <button
-              type="button"
-              onClick={() => setShowDimensions(!showDimensions)}
-              aria-pressed={showDimensions}
-              className={`w-full sm:w-auto min-h-[28px] inline-flex items-center justify-center gap-0.5 sm:gap-1 px-1 sm:px-2 text-[10px] sm:text-[11px] rounded-[2px] border whitespace-nowrap ${
-                showDimensions
-                  ? 'border-[#28C78A]/60 bg-[#28C78A]/15 text-[#28C78A]'
-                  : 'border-[#292929] bg-[#111111] text-[#8A8A8A]'
-              }`}
-            >
-              <Ruler className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" aria-hidden="true" />
-              <span>Dims</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setLobeFocusMode(!lobeFocusMode)}
-              aria-pressed={lobeFocusMode}
-              aria-label="Lobe Focus"
-              title="Zoom closely onto Cylinder #1 cam lobe curvature & follower contact"
-              className={`w-full sm:w-auto min-h-[28px] inline-flex items-center justify-center gap-0.5 sm:gap-1 px-1 sm:px-2 text-[10px] sm:text-[11px] rounded-[2px] border whitespace-nowrap ${
-                lobeFocusMode
-                  ? 'border-[#00D9FF]/70 bg-[#00D9FF]/15 text-[#00D9FF]'
-                  : 'border-[#292929] bg-[#111111] text-[#D4D4D4] hover:border-[#00D9FF]/50'
-              }`}
-            >
-              <Crosshair className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" aria-hidden="true" />
-              <span className="sm:hidden">Focus</span>
-              <span className="hidden sm:inline">Lobe Focus</span>
-            </button>
-            <CadDropdown
-              ariaLabel="Per-Shaft Isolation Selector"
-              prefix="Shaft"
-              menuAlign="right"
-              value={selectedShaftId}
-              options={[
-                { value: 'all', label: `All Shafts (${assembly.totalCamshaftCount})`, shortLabel: `All (${assembly.totalCamshaftCount})` },
-                ...assembly.shafts.map((sh) => ({
-                  value: sh.id,
-                  label: `${sh.label} (${sh.lobes.length} lobes)`,
-                  shortLabel: sh.label,
-                })),
-              ]}
-              onChange={(val) => onSelectShaftId(val)}
-              className="w-full sm:w-[155px] [&>button]:min-h-[28px] [&>button]:px-1.5 sm:[&>button]:px-2.5 [&>button]:text-[10px] sm:[&>button]:text-[11px] [&>button]:gap-0.5"
-            />
-          </div>
+      {/* Top Camera, Section, Dimensions & CAD Export Bar (Kanan-Kiri) */}
+      <div className="shrink-0 bg-[#0D0D0D] border-b border-[#292929] px-2 py-1.5 grid grid-cols-2 sm:flex sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-1 sm:gap-1.5 z-30">
+        {/* Left side (Kiri): Cam angle, View mode, Shaft selector */}
+        <div className="col-span-2 grid grid-cols-3 sm:flex sm:items-center gap-1 w-full sm:w-auto">
+          <CadDropdown
+            ariaLabel="Camshaft Camera Angle"
+            prefix="Cam"
+            value={viewport.cameraPreset === 'reset' ? 'isometric' : viewport.cameraPreset}
+            options={CAMERA_VIEWS.map((v) => ({
+              value: v.id,
+              label: v.label,
+              shortLabel: v.label,
+            }))}
+            onChange={(val) => triggerCameraPreset(val)}
+            className="w-full sm:w-[88px] [&>button]:min-h-[28px] [&>button]:px-1.5 [&>button]:text-[10px] sm:[&>button]:text-[11px] [&>button]:gap-0.5"
+          />
+          <CadDropdown
+            ariaLabel="Camshaft Visualization Mode"
+            prefix="View"
+            value={viewport.visualizationMode}
+            options={VIZ_MODES.map((m) => ({ value: m.id, label: m.label }))}
+            onChange={(val) => setViewport({ visualizationMode: val })}
+            className="w-full sm:w-[100px] [&>button]:min-h-[28px] [&>button]:px-1.5 [&>button]:text-[10px] sm:[&>button]:text-[11px] [&>button]:gap-0.5"
+          />
+          <CadDropdown
+            ariaLabel="Per-Shaft Isolation Selector"
+            prefix="Shaft"
+            menuAlign="right"
+            value={selectedShaftId}
+            options={[
+              { value: 'all', label: `All Shafts (${assembly.totalCamshaftCount})`, shortLabel: `All (${assembly.totalCamshaftCount})` },
+              ...assembly.shafts.map((sh) => ({
+                value: sh.id,
+                label: `${sh.label} (${sh.lobes.length} lobes)`,
+                shortLabel: sh.label,
+              })),
+            ]}
+            onChange={(val) => onSelectShaftId(val)}
+            className="w-full sm:w-[120px] [&>button]:min-h-[28px] [&>button]:px-1.5 [&>button]:text-[10px] sm:[&>button]:text-[11px] [&>button]:gap-0.5"
+          />
         </div>
 
-        <div className="grid grid-cols-6 sm:flex sm:flex-wrap sm:items-center gap-1 w-full sm:w-auto">
-          {(['stl', 'obj', 'glb', 'dxf', 'csv'] as const).map((fmt) => (
-            <button
-              key={fmt}
-              type="button"
-              onClick={() => void handleExport(fmt)}
-              className="w-full sm:w-auto min-h-[28px] inline-flex items-center justify-center gap-0.5 sm:gap-1 px-1 sm:px-2 text-[10px] sm:text-[11px] font-mono-num rounded-[2px] border border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF] hover:text-[#00D9FF] whitespace-nowrap"
-            >
-              <Download className="w-2.5 h-2.5 sm:w-3 sm:h-3 shrink-0" aria-hidden="true" />
-              <span>{fmt.toUpperCase()}</span>
-            </button>
-          ))}
+        {/* Left toggles (Kiri): Dims + Focus */}
+        <div className="grid grid-cols-2 sm:flex sm:items-center gap-1 sm:mr-auto">
+          <button
+            type="button"
+            onClick={() => setShowDimensions(!showDimensions)}
+            aria-pressed={showDimensions}
+            className={`w-full sm:w-auto min-h-[28px] inline-flex items-center justify-center gap-0.5 sm:gap-1 px-1.5 text-[10px] sm:text-[11px] rounded-[2px] border whitespace-nowrap ${
+              showDimensions
+                ? 'border-[#28C78A]/60 bg-[#28C78A]/15 text-[#28C78A]'
+                : 'border-[#292929] bg-[#111111] text-[#8A8A8A]'
+            }`}
+          >
+            <Ruler className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" aria-hidden="true" />
+            <span>Dims</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setLobeFocusMode(!lobeFocusMode)}
+            aria-pressed={lobeFocusMode}
+            aria-label="Lobe Focus"
+            title="Zoom closely onto Cylinder #1 cam lobe curvature & follower contact"
+            className={`w-full sm:w-auto min-h-[28px] inline-flex items-center justify-center gap-0.5 sm:gap-1 px-1.5 text-[10px] sm:text-[11px] rounded-[2px] border whitespace-nowrap ${
+              lobeFocusMode
+                ? 'border-[#00D9FF]/70 bg-[#00D9FF]/15 text-[#00D9FF]'
+                : 'border-[#292929] bg-[#111111] text-[#D4D4D4] hover:border-[#00D9FF]/50'
+            }`}
+          >
+            <Crosshair className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" aria-hidden="true" />
+            <span className="xl:hidden">Focus</span>
+            <span className="hidden xl:inline">Lobe Focus</span>
+          </button>
+        </div>
+
+        {/* Right side (Kanan): Download dropdown + Fullscreen */}
+        <div className="grid grid-cols-2 sm:flex sm:items-center gap-1 sm:ml-auto shrink-0">
+          <CadDropdown
+            ariaLabel="Camshaft CAD & Telemetry Export"
+            menuAlign="right"
+            buttonText="Download"
+            value={lastExportFmt}
+            options={EXPORT_FORMATS}
+            onChange={(fmt) => {
+              setLastExportFmt(fmt);
+              void handleExport(fmt);
+            }}
+            className="w-full sm:w-[94px] [&>button]:min-h-[28px] [&>button]:px-1.5 [&>button]:text-[10px] sm:[&>button]:text-[11px] [&>button]:gap-0.5"
+          />
           <button
             type="button"
             onClick={() => setCssFullscreen(!cssFullscreen)}
-            className="w-full sm:w-auto min-h-[28px] inline-flex items-center justify-center gap-0.5 sm:gap-1 px-1 sm:px-2 text-[10px] sm:text-[11px] rounded-[2px] border border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF] whitespace-nowrap"
+            className="w-full sm:w-auto min-h-[28px] inline-flex items-center justify-center gap-1 px-1.5 text-[10px] sm:text-[11px] rounded-[2px] border border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF] whitespace-nowrap"
           >
             {cssFullscreen ? (
               <Minimize className="w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 shrink-0" aria-hidden="true" />
@@ -481,14 +491,14 @@ export function CamshaftViewport({
         )}
       </div>
 
-      {/* Bottom Synchronization, Crank Angle Scrubber, Speed & Explode Control Dock */}
+      {/* Bottom Synchronization, Crank Angle Scrubber, Speed, Unit & Explode Control Dock */}
       <div className="shrink-0 bg-[#111111] border-t border-[#292929] px-2.5 py-2 space-y-2 md:space-y-0 md:flex md:flex-wrap md:items-center md:justify-between md:gap-1.5 text-xs z-20">
-        <div className="grid grid-cols-2 md:flex items-center gap-1.5 w-full md:w-auto shrink-0">
+        <div className="grid grid-cols-3 md:flex items-center gap-1.5 w-full md:w-auto shrink-0">
           <button
             type="button"
             onClick={toggleEngine}
             aria-pressed={viewport.engineRunning}
-            className={`min-h-[36px] md:min-h-[28px] inline-flex items-center justify-center gap-1.5 px-3 py-1 rounded-[2px] border font-semibold w-full md:w-auto ${
+            className={`min-h-[36px] md:min-h-[28px] inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-[2px] border font-semibold w-full md:w-auto ${
               viewport.engineRunning
                 ? 'bg-[#FF9B45] text-[#080808] border-[#FF9B45]'
                 : 'bg-[#28C78A] text-[#05120C] border-[#28C78A] hover:bg-[#34D399]'
@@ -505,17 +515,30 @@ export function CamshaftViewport({
           <CadDropdown
             ariaLabel="Animation Speed Multiplier"
             prefix="Speed"
-            menuAlign="right"
+            menuAlign="left"
             value={speedMultiplier}
             options={[
-              { value: 0.1, label: '0.1x Inspection' },
-              { value: 0.25, label: '0.25x Slow' },
-              { value: 0.5, label: '0.5x Normal' },
-              { value: 1.0, label: '1.0x Fast' },
-              { value: 2.0, label: '2.0x High' },
+              { value: 0.1, label: '0.1x Inspection', shortLabel: '0.1x' },
+              { value: 0.25, label: '0.25x Slow', shortLabel: '0.25x' },
+              { value: 0.5, label: '0.5x Normal', shortLabel: '0.5x' },
+              { value: 1.0, label: '1.0x Fast', shortLabel: '1.0x' },
+              { value: 2.0, label: '2.0x High', shortLabel: '2.0x' },
             ]}
             onChange={(val) => setSpeedMultiplier(val)}
-            className="relative z-30 w-full md:w-[136px]"
+            className="relative z-30 w-full md:w-[104px] [&>button]:min-h-[36px] md:[&>button]:min-h-[28px] [&>button]:px-2"
+          />
+
+          <CadDropdown
+            ariaLabel="Engineering Unit System"
+            prefix="Unit"
+            menuAlign="right"
+            value={unitSystem}
+            options={[
+              { value: 'metric', label: 'Metric (mm / MPa)', shortLabel: 'Metric' },
+              { value: 'imperial', label: 'Imperial (in / ksi)', shortLabel: 'Imperial' },
+            ]}
+            onChange={(val) => onChangeUnitSystem(val)}
+            className="relative z-30 w-full md:w-[118px] [&>button]:min-h-[36px] md:[&>button]:min-h-[28px]"
           />
         </div>
 

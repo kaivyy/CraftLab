@@ -496,15 +496,27 @@ test.describe('CRAFTLAB Desktop, Tablet & Mobile Verification', () => {
     await chartTabs.getByRole('tab', { name: 'Custom Spline Editor' }).click();
     await expect(page.getByText('Monotone Cubic Hermite Custom Cam Profile Editor')).toBeVisible();
 
-    // Toggle Metric <-> Imperial unit system
-    await page.getByRole('button', { name: 'Imperial (in / ksi)' }).click();
+    // Toggle Metric <-> Imperial unit system via Unit dropdown beside Start/Speed
+    const unitBtn = page.locator('button[title="Engineering Unit System"]');
+    await unitBtn.click();
+    await page.getByRole('listbox', { name: 'Engineering Unit System' }).getByRole('option', { name: /Imperial/i }).click();
     await expect(page.getByText(/Imperial/i).first()).toBeVisible();
-    await page.getByRole('button', { name: 'Metric (mm / MPa)' }).click();
+    await unitBtn.click();
+    await page.getByRole('listbox', { name: 'Engineering Unit System' }).getByRole('option', { name: /Metric/i }).click();
 
-    // Verify all 5 honest CAD/data export buttons exist (no fake STEP)
+    // Verify camera presets moved into Cam dropdown & all 5 honest CAD/data export options inside Download dropdown
+    await page.locator('button[title="Camshaft Camera Angle"]').click();
+    await expect(page.getByRole('listbox', { name: 'Camshaft Camera Angle' }).getByRole('option', { name: 'Front' })).toBeVisible();
+    await page.locator('button[title="Camshaft Camera Angle"]').click();
+
+    await expect(page.getByRole('button', { name: 'Open Piston Studio' })).toHaveCount(0);
+    const downloadTrigger = page.locator('button[title="Camshaft CAD & Telemetry Export"]');
+    await downloadTrigger.click();
+    const exportMenu = page.getByRole('listbox', { name: 'Camshaft CAD & Telemetry Export' });
     for (const fmt of ['STL', 'OBJ', 'GLB', 'DXF', 'CSV']) {
-      await expect(page.getByRole('button', { name: fmt, exact: true })).toBeVisible();
+      await expect(exportMenu.getByRole('option', { name: new RegExp(`^${fmt}`) })).toBeVisible();
     }
+    await downloadTrigger.click();
 
     // Start 2:1 rotation & Stop Cam + Lobe Focus toggle
     await page.getByRole('button', { name: 'Start 2:1' }).click();
@@ -549,36 +561,45 @@ test.describe('CRAFTLAB Desktop, Tablet & Mobile Verification', () => {
     );
     expect(overflowMobile).toBe(false);
 
-    // Verify symmetric 1-row button layout on Camshaft mobile header & compact 1-row viewport toolbars
+    // Verify symmetric 1-row button layout on Camshaft mobile header & compact left-right viewport toolbars
     const guideBox = await page.getByRole('button', { name: /Panduan Alat & Ukur/i }).boundingBox();
     const eqBox = await page.getByRole('button', { name: /Equations & Ref|Hide Equations/i }).boundingBox();
-    const pistonNavBox = await page.getByRole('button', { name: 'Open Piston Studio' }).boundingBox();
-    expect(guideBox && eqBox && pistonNavBox).toBeTruthy();
-    if (guideBox && eqBox && pistonNavBox) {
+    expect(guideBox && eqBox).toBeTruthy();
+    if (guideBox && eqBox) {
       expect(Math.abs(guideBox.y - eqBox.y)).toBeLessThanOrEqual(2);
-      expect(Math.abs(guideBox.y - pistonNavBox.y)).toBeLessThanOrEqual(2);
     }
 
-    // View / Dims / Focus / Shaft all fit cleanly in 1 single row on mobile
+    // Cam / View / Shaft dropdowns fit cleanly in 1 single row on mobile
+    const camAngleBtnBox = await page.locator('button[title="Camshaft Camera Angle"]').boundingBox();
     const viewBtnBox = await page.locator('button[title="Camshaft Visualization Mode"]').boundingBox();
+    const shaftBtnBox = await page.locator('button[title="Per-Shaft Isolation Selector"]').boundingBox();
+    expect(camAngleBtnBox && viewBtnBox && shaftBtnBox).toBeTruthy();
+    if (camAngleBtnBox && viewBtnBox && shaftBtnBox) {
+      expect(Math.abs(camAngleBtnBox.y - viewBtnBox.y)).toBeLessThanOrEqual(2);
+      expect(Math.abs(viewBtnBox.y - shaftBtnBox.y)).toBeLessThanOrEqual(2);
+    }
+
+    // Left (Dims + Focus) and Right (Download + Full) fit cleanly left-to-right in 1 single row on mobile
     const dimsBtnBox = await page.getByRole('button', { name: 'Dims' }).boundingBox();
     const focusBtnBox = await page.getByRole('button', { name: /Lobe Focus/i }).boundingBox();
-    const shaftBtnBox = await page.locator('button[title="Per-Shaft Isolation Selector"]').boundingBox();
-    expect(viewBtnBox && dimsBtnBox && focusBtnBox && shaftBtnBox).toBeTruthy();
-    if (viewBtnBox && dimsBtnBox && focusBtnBox && shaftBtnBox) {
-      expect(Math.abs(viewBtnBox.y - dimsBtnBox.y)).toBeLessThanOrEqual(2);
+    const downloadBox = await page.locator('button[title="Camshaft CAD & Telemetry Export"]').boundingBox();
+    const fullBox = await page.getByRole('button', { name: /Full|Exit/ }).first().boundingBox();
+    expect(dimsBtnBox && focusBtnBox && downloadBox && fullBox).toBeTruthy();
+    if (dimsBtnBox && focusBtnBox && downloadBox && fullBox) {
       expect(Math.abs(dimsBtnBox.y - focusBtnBox.y)).toBeLessThanOrEqual(2);
-      expect(Math.abs(focusBtnBox.y - shaftBtnBox.y)).toBeLessThanOrEqual(2);
+      expect(Math.abs(focusBtnBox.y - downloadBox.y)).toBeLessThanOrEqual(2);
+      expect(Math.abs(downloadBox.y - fullBox.y)).toBeLessThanOrEqual(2);
+      expect(downloadBox.x).toBeGreaterThan(focusBtnBox.x);
     }
 
-    // Download STL..CSV & Full buttons all fit cleanly in 1 single row on mobile
-    const stlBox = await page.getByRole('button', { name: 'STL', exact: true }).boundingBox();
-    const csvBox = await page.getByRole('button', { name: 'CSV', exact: true }).boundingBox();
-    const fullBox = await page.getByRole('button', { name: /Full|Exit/ }).first().boundingBox();
-    expect(stlBox && csvBox && fullBox).toBeTruthy();
-    if (stlBox && csvBox && fullBox) {
-      expect(Math.abs(stlBox.y - csvBox.y)).toBeLessThanOrEqual(2);
-      expect(Math.abs(csvBox.y - fullBox.y)).toBeLessThanOrEqual(2);
+    // Bottom Start 2:1 / Speed / Unit dropdown all sit side-by-side in 1 single row on mobile
+    const startBox = await page.getByRole('button', { name: 'Start 2:1' }).boundingBox();
+    const speedBox = await page.locator('button[title="Animation Speed Multiplier"]').boundingBox();
+    const unitDropdownBox = await page.locator('button[title="Engineering Unit System"]').boundingBox();
+    expect(startBox && speedBox && unitDropdownBox).toBeTruthy();
+    if (startBox && speedBox && unitDropdownBox) {
+      expect(Math.abs(startBox.y - speedBox.y)).toBeLessThanOrEqual(2);
+      expect(Math.abs(speedBox.y - unitDropdownBox.y)).toBeLessThanOrEqual(2);
     }
 
     // Verify touch tap away from thumb on mobile range slider does not accidentally shift value

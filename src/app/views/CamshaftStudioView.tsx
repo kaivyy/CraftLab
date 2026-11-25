@@ -69,7 +69,6 @@ export function CamshaftStudioView() {
     updateCamshaftParam,
     applyCamshaftPreset,
     resetCamshaftParams,
-    setRoute,
   } = useAppStore();
 
   const [savedInitialUi] = useState<SavedCamshaftUi>(() => loadSavedCamshaftUi());
@@ -1272,42 +1271,11 @@ export function CamshaftStudioView() {
           </p>
         </div>
 
-        <div className="grid grid-cols-3 sm:flex sm:flex-wrap items-center gap-1.5 w-full sm:w-auto">
-          <div
-            role="group"
-            aria-label="Engineering Unit System Toggle"
-            className="col-span-3 grid grid-cols-2 sm:inline-flex w-full sm:w-auto rounded-[2px] border border-[#292929] overflow-hidden"
-          >
-            <button
-              type="button"
-              onClick={() => setUnitSystem('metric')}
-              aria-pressed={!isImp}
-              className={`w-full sm:w-auto min-h-[30px] sm:min-h-[28px] px-2.5 text-[11px] font-mono-num inline-flex items-center justify-center text-center ${
-                !isImp
-                  ? 'bg-[#00D9FF] text-[#080808] font-semibold'
-                  : 'bg-[#141414] text-[#D4D4D4]'
-              }`}
-            >
-              Metric (mm / MPa)
-            </button>
-            <button
-              type="button"
-              onClick={() => setUnitSystem('imperial')}
-              aria-pressed={isImp}
-              className={`w-full sm:w-auto min-h-[30px] sm:min-h-[28px] px-2.5 text-[11px] font-mono-num inline-flex items-center justify-center text-center ${
-                isImp
-                  ? 'bg-[#FF9B45] text-[#080808] font-semibold'
-                  : 'bg-[#141414] text-[#D4D4D4]'
-              }`}
-            >
-              Imperial (in / ksi)
-            </button>
-          </div>
-
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-1.5 w-full sm:w-auto">
           <button
             type="button"
             onClick={() => setShowMetrologyGuide(true)}
-            className="w-full sm:w-auto min-h-[30px] sm:min-h-[28px] inline-flex items-center justify-center gap-1 px-1.5 sm:px-2.5 text-[10px] sm:text-[11px] font-medium rounded-[2px] border border-[#00D9FF]/60 bg-[#00D9FF]/10 text-[#00D9FF] hover:bg-[#00D9FF]/20 text-center leading-tight"
+            className="w-full sm:w-auto min-h-[30px] sm:min-h-[28px] inline-flex items-center justify-center gap-1 px-2 sm:px-2.5 text-[10px] sm:text-[11px] font-medium rounded-[2px] border border-[#00D9FF]/60 bg-[#00D9FF]/10 text-[#00D9FF] hover:bg-[#00D9FF]/20 text-center leading-tight"
           >
             <HelpCircle className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" aria-hidden="true" />
             <span>Panduan Alat &amp; Ukur</span>
@@ -1316,17 +1284,9 @@ export function CamshaftStudioView() {
           <button
             type="button"
             onClick={() => setShowEquations(!showEquations)}
-            className="w-full sm:w-auto min-h-[30px] sm:min-h-[28px] inline-flex items-center justify-center px-1.5 sm:px-2.5 text-[10px] sm:text-[11px] rounded-[2px] border border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF] text-center leading-tight"
+            className="w-full sm:w-auto min-h-[30px] sm:min-h-[28px] inline-flex items-center justify-center px-2 sm:px-2.5 text-[10px] sm:text-[11px] rounded-[2px] border border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF] text-center leading-tight"
           >
             {showEquations ? 'Hide Equations' : 'Equations & Ref'}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setRoute('piston_studio')}
-            className="w-full sm:w-auto min-h-[30px] sm:min-h-[28px] inline-flex items-center justify-center px-1.5 sm:px-2.5 text-[10px] sm:text-[11px] rounded-[2px] border border-[#28C78A]/60 bg-[#28C78A]/10 text-[#28C78A] hover:bg-[#28C78A]/20 text-center leading-tight"
-          >
-            Open Piston Studio
           </button>
         </div>
       </div>
@@ -1368,6 +1328,7 @@ export function CamshaftStudioView() {
               selectedShaftId={selectedShaftId}
               onSelectShaftId={setSelectedShaftId}
               onChangeManualCrankDeg={setManualCrankDeg}
+              onChangeUnitSystem={setUnitSystem}
             />
           </div>
 
