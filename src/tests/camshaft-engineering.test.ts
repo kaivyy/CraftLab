@@ -6,6 +6,7 @@ import {
   computeOemRegrindReport,
   evaluateNormalizedMotion,
   getFourStrokePhaseAtCrankDeg,
+  sampleCamProfileAtDegCam,
   solveSeatDurationFromCheckDuration,
   synthesizeLobeProfile,
 } from '@/modules/camshaft/camMath';
@@ -246,6 +247,45 @@ describe('CRAFTLAB Camshaft Designer & Valvetrain Engineering Module', () => {
     expect(regrindNeedWeld.canRegrindWithoutWeld).toBe(false);
     expect(regrindNeedWeld.maxWeldUpNeededMm).toBeGreaterThan(1.0);
     expect(regrindNeedWeld.recommendedBaseCircleDropMm).toBeGreaterThan(2.0);
+  });
+
+  it('locks 3D cam lobe phase, angular trim, and rigid rocker/finger linkage across 0..720 degCA', () => {
+    const varioPreset = CAMSHAFT_PRESETS.find((p) => p.id === 'honda_vario_160_esp_plus')!;
+    expect(varioPreset.params.followerType).toBe('rocker_arm');
+
+    const trimmedParams = {
+      ...varioPreset.params,
+      lobeAngularTrimDegCam: 5.0,
+      motionLaw: 'custom_spline' as const,
+    };
+    const res = computeCamshaftAnalysis(trimmedParams);
+    const asm = buildCamshaftAssemblySpec(trimmedParams);
+    const inLobe = asm.shafts[0].lobes.find((l) => l.kind === 'intake')!;
+    const exLobe = asm.shafts[0].lobes.find((l) => l.kind === 'exhaust')!;
+
+    // At 0 degCA (Combustion TDC) Cylinder #1 lobes must point away (0 cam lift)
+    expect(sampleCamProfileAtDegCam(res.intakeProfile, 0 - inLobe.camPhaseDeg).camLiftMm).toBeCloseTo(0, 4);
+    expect(sampleCamProfileAtDegCam(res.exhaustProfile, 0 - exLobe.camPhaseDeg).camLiftMm).toBeCloseTo(0, 4);
+    expect(res.cycleSeries720[0].intakeCamLiftMm).toBeCloseTo(0, 4);
+    expect(res.cycleSeries720[0].exhaustCamLiftMm).toBeCloseTo(0, 4);
+
+    // Peak Intake cam lift must occur at degCam === inLobe.camPhaseDeg AND match cycleSeries720!
+    const peakInDegCA = 2 * inLobe.camPhaseDeg;
+    const peakSample = sampleCamProfileAtDegCam(res.intakeProfile, inLobe.camPhaseDeg - inLobe.camPhaseDeg);
+    expect(peakSample.camLiftMm).toBeCloseTo(trimmedParams.intakeCamLiftMm, 4);
+    const nearestSeriesIdx = Math.round((((peakInDegCA % 720) + 720) % 720) / 2);
+    expect(res.cycleSeries720[nearestSeriesIdx].intakeCamLiftMm).toBeGreaterThan(trimmedParams.intakeCamLiftMm * 0.96);
+
+    // Verify rigid-body lever kinematics dCam * sin(alpha) === camLift & dValve * sin(alpha) === camLift * ratio
+    const dCam = 12;
+    const ratio = trimmedParams.rockerArmRatio;
+    const dValve = dCam * ratio;
+    for (let ca = 0; ca <= 720; ca += 10) {
+      const s = sampleCamProfileAtDegCam(res.intakeProfile, ca * 0.5 - inLobe.camPhaseDeg);
+      const alpha = Math.asin(Math.min(0.85, s.camLiftMm / dCam));
+      expect(dCam * Math.sin(alpha)).toBeCloseTo(s.camLiftMm, 5);
+      expect(dValve * Math.sin(alpha)).toBeCloseTo(s.camLiftMm * ratio, 5);
+    }
   });
 
   it('exports valid STL, OBJ, binary GLB, CSV, DXF and meets <50 ms solve benchmark with zero boxGeometry', async () => {

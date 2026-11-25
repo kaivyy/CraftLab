@@ -166,7 +166,11 @@ export function CamshaftViewport({
   const isImp = unitSystem === 'imperial';
   const lenScale = isImp ? 1 / 25.4 : 1;
   const lenUnit = unitSystem === 'imperial' ? 'in' : 'mm';
-  const peakInDegCA = Math.round(360 + analysis.timingCard.iclDegCA) % 720;
+  const peakInDegCA =
+    ((Math.round(360 + analysis.timingCard.iclDegCA + (params.lobeAngularTrimDegCam ?? 0) * 2) %
+      720) +
+      720) %
+    720;
 
   const handleExport = async (fmt: 'stl' | 'obj' | 'glb' | 'csv' | 'dxf') => {
     setExportStatus(`Exporting ${fmt.toUpperCase()}...`);

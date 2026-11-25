@@ -559,6 +559,34 @@ export function synthesizeLobeProfile(
   return rawSamples;
 }
 
+/** Smoothly sample a cam profile at any signed lobe-local angle (degCam) with periodic fractional interpolation. */
+export function sampleCamProfileAtDegCam(
+  profile: CamProfileSample[],
+  signedLobeDegCam: number
+): CamProfileSample {
+  if (profile.length === 0) {
+    throw new Error('Cam profile array is empty');
+  }
+  const wrapped = ((((signedLobeDegCam + 180) % 360) + 360) % 360);
+  const i0 = Math.floor(wrapped) % profile.length;
+  const i1 = (i0 + 1) % profile.length;
+  const t = wrapped - Math.floor(wrapped);
+  const s0 = profile[i0];
+  const s1 = profile[i1];
+  if (t < 1e-6 || i0 === i1) return s0;
+  return {
+    ...s0,
+    camAngleDeg: s0.camAngleDeg + (s1.camAngleDeg - s0.camAngleDeg) * t,
+    crankAngleDeg: s0.crankAngleDeg + (s1.crankAngleDeg - s0.crankAngleDeg) * t,
+    camLiftMm: s0.camLiftMm + (s1.camLiftMm - s0.camLiftMm) * t,
+    valveLiftMm: s0.valveLiftMm + (s1.valveLiftMm - s0.valveLiftMm) * t,
+    camVelMmPerRad: s0.camVelMmPerRad + (s1.camVelMmPerRad - s0.camVelMmPerRad) * t,
+    camVelMmPerDeg: s0.camVelMmPerDeg + (s1.camVelMmPerDeg - s0.camVelMmPerDeg) * t,
+    valveVelMs: s0.valveVelMs + (s1.valveVelMs - s0.valveVelMs) * t,
+    contactForceN: s0.contactForceN + (s1.contactForceN - s0.contactForceN) * t,
+  };
+}
+
 /** Build full camshaft thermodynamic timing card (explicit degCam vs degCA), 720-degCA traces, and workshop dynamics. */
 export function computeCamshaftAnalysis(params: CamshaftDesignParams): CamshaftAnalysisResult {
   const intakeProfile = synthesizeLobeProfile(params, 'intake', 360);
@@ -646,21 +674,13 @@ export function computeCamshaftAnalysis(params: CamshaftDesignParams): CamshaftA
   // In standard 4-stroke cycle diagram (0 = TDC Combustion, 180 = BDC Power, 360 = TDC Overlap, 540 = BDC Intake, 720 = TDC Combustion):
   //   Exhaust centerline = 360 - eclDegCA
   //   Intake centerline  = 360 + iclDegCA
-  const lookupLobe = (
-    profile: CamProfileSample[],
-    signedLobeDegCam: number
-  ): CamProfileSample => {
-    const wrapped = ((((signedLobeDegCam + 180) % 360) + 360) % 360);
-    const idx = Math.min(profile.length - 1, Math.max(0, Math.round(wrapped)));
-    return profile[idx];
-  };
-
+  const trimCA = (params.lobeAngularTrimDegCam ?? 0) * 2;
   const cycleSeries720: CamCyclePoint720[] = [];
   for (let ca = 0; ca <= 720; ca += 2) {
-    const inLocalCamDeg = (ca - (360 + iclDegCA)) * 0.5;
-    const exLocalCamDeg = (ca - (360 - eclDegCA)) * 0.5;
-    const inS = lookupLobe(intakeProfile, inLocalCamDeg);
-    const exS = lookupLobe(exhaustProfile, exLocalCamDeg);
+    const inLocalCamDeg = (ca - (360 + iclDegCA + trimCA)) * 0.5;
+    const exLocalCamDeg = (ca - (360 - eclDegCA + trimCA)) * 0.5;
+    const inS = sampleCamProfileAtDegCam(intakeProfile, inLocalCamDeg);
+    const exS = sampleCamProfileAtDegCam(exhaustProfile, exLocalCamDeg);
     cycleSeries720.push({
       crankAngleDeg: ca,
       camAngleDeg: ca * 0.5,

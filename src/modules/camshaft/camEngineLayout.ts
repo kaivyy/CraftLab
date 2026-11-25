@@ -153,8 +153,9 @@ export function buildCamshaftAssemblySpec(params: CamshaftDesignParams): Camshaf
   const cylCount = getCylinderCountForConfig(params.engineConfig);
   const pitchMm = Math.max(params.boreMm * 1.16, params.lobeSpacingMm * 3.15);
   const eclDegCA = params.lobeSeparationAngleDegCam * 2 - params.intakeCenterlineDegCA;
-  const inShiftDegCam = params.intakeCenterlineDegCA * 0.5 + params.lobeAngularTrimDegCam;
-  const exShiftDegCam = -eclDegCA * 0.5 + params.lobeAngularTrimDegCam;
+  // Align Cylinder #1 lobes with 4-stroke cycleSeries720 (0 degCA = Combustion TDC, 360 degCA = Overlap TDC)
+  const inShiftDegCam = 180 + params.intakeCenterlineDegCA * 0.5 + params.lobeAngularTrimDegCam;
+  const exShiftDegCam = 180 - eclDegCA * 0.5 + params.lobeAngularTrimDegCam;
 
   interface CylEntry {
     cylIdx: number;
