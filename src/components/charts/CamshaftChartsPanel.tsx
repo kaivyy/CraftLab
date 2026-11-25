@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Area,
-  AreaChart,
   CartesianGrid,
+  ComposedChart,
   Legend,
   Line,
   LineChart,
@@ -754,6 +754,7 @@ export function CamshaftChartsPanel({
         ca: p.crankAngleDeg,
         inLift: Number((p.intakeValveLiftMm * lenScale).toFixed(4)),
         exLift: Number((p.exhaustValveLiftMm * lenScale).toFixed(4)),
+        pistonProx: Number((Math.max(0, 18 - p.pistonDepthFromTdcMm) * lenScale).toFixed(3)),
       })),
     [analysis.cycleSeries720, lenScale]
   );
@@ -870,10 +871,37 @@ export function CamshaftChartsPanel({
 
       {tab === 'valve_lift' && (
         <div className="border border-[#292929] bg-[#080808] rounded-[2px] p-2.5 space-y-2.5">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 text-[11px] text-[#D4D4D4]">
-            <span>
-              Valve Lift at Valve ({lenUnit}) vs Crankshaft Angle (0-720 degCA, 2 degCA resolution) | Click curve to inspect angle
-            </span>
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 text-[11px] text-[#D4D4D4]">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span>
+                Valve Lift at Valve ({lenUnit}) vs Crankshaft Angle (0-720 degCA, Overlap @ TDC 0/720 CA) | Click curve to inspect angle
+              </span>
+              <span
+                className={`px-1.5 py-0.5 rounded-[2px] border font-mono-num text-[10px] ${
+                  Math.min(analysis.dynamics.minIntakePtvMm, analysis.dynamics.minExhaustPtvMm) < 1.5
+                    ? 'border-[#EF4444]/80 bg-[#7F1D1D]/60 text-[#FECACA]'
+                    : Math.min(analysis.dynamics.minIntakePtvMm, analysis.dynamics.minExhaustPtvMm) < 2.0
+                      ? 'border-[#F59E0B]/80 bg-[#78350F]/50 text-[#FDE68A]'
+                      : 'border-[#28C78A]/60 bg-[#28C78A]/10 text-[#28C78A]'
+                }`}
+              >
+                Min PTV In {(analysis.dynamics.minIntakePtvMm * lenScale).toFixed(isImp ? 3 : 2)} / Ex{' '}
+                {(analysis.dynamics.minExhaustPtvMm * lenScale).toFixed(isImp ? 3 : 2)} {lenUnit}
+              </span>
+              {(analysis.dynamics.requiredIntakePocketMm > 0 ||
+                analysis.dynamics.requiredExhaustPocketMm > 0) && (
+                <span className="px-1.5 py-0.5 rounded-[2px] border border-[#F59E0B]/80 bg-[#78350F]/60 text-[#FDE68A] font-mono-num text-[10px]">
+                  Rec. Pocket{' '}
+                  {(
+                    Math.max(
+                      analysis.dynamics.requiredIntakePocketMm,
+                      analysis.dynamics.requiredExhaustPocketMm
+                    ) * lenScale
+                  ).toFixed(isImp ? 3 : 2)}{' '}
+                  {lenUnit}
+                </span>
+              )}
+            </div>
             <span className="font-mono-num text-[#00D9FF]">
               Peak Valve Lift: In {(snap.intakePeakLiftMm * lenScale).toFixed(isImp ? 3 : 2)} {lenUnit} @{' '}
               {snap.intakePeakCrankAngleDeg !== null ? `${snap.intakePeakCrankAngleDeg.toFixed(1)} CA` : 'N/A'} | Ex{' '}
@@ -884,7 +912,7 @@ export function CamshaftChartsPanel({
 
           <div className="w-full h-[225px] cursor-crosshair">
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart
+              <ComposedChart
                 data={valveLiftData}
                 margin={{ top: 10, right: 16, left: 0, bottom: 14 }}
                 onClick={(state) => {
@@ -967,7 +995,17 @@ export function CamshaftChartsPanel({
                   fillOpacity={0.22}
                   strokeWidth={2}
                 />
-              </AreaChart>
+                <Line
+                  type="monotone"
+                  dataKey="pistonProx"
+                  name={`Piston Crown Proximity @ TDC Overlap (${lenUnit})`}
+                  stroke="#A78BFA"
+                  strokeWidth={1.6}
+                  strokeDasharray="4 3"
+                  dot={false}
+                  isAnimationActive={false}
+                />
+              </ComposedChart>
             </ResponsiveContainer>
           </div>
 

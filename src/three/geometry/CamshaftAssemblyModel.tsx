@@ -2,8 +2,13 @@ import React, { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { Html, Line } from '@react-three/drei';
+import {
+  CAMSHAFT_MM_TO_SCENE,
+  computeCamshaftPiston3DEnvelope,
+} from '@/modules/camshaft/camEngineLayout';
 import { createMillimeterLobeGeometry } from '@/modules/camshaft/camExport';
 import { sampleCamProfileAtDegCam } from '@/modules/camshaft/camMath';
+import { computeSliderCrankDepthMm } from '@/modules/camshaft/valveTiming';
 import type {
   CamshaftAnalysisResult,
   CamshaftAssemblySpec,
@@ -28,7 +33,7 @@ interface CamshaftAssemblyModelProps {
   onLiveCrankDegChange?: (degCA: number) => void;
 }
 
-const MM_TO_SCENE = 0.0042;
+const MM_TO_SCENE = CAMSHAFT_MM_TO_SCENE;
 const DEG_TO_RAD = Math.PI / 180;
 
 interface BankValvetrainRefs {
@@ -364,8 +369,8 @@ function ValveAndSpringUnit({
                 roughness={0.22}
               />
             </mesh>
-            <mesh position={[0, -valveStemLen, 0]}>
-              <cylinderGeometry args={[rValve * 0.28, rValve, 0.012, 22]} />
+            <mesh position={[0, -valveStemLen + 0.005, 0]}>
+              <cylinderGeometry args={[rValve * 0.28, rValve, 0.01, 22]} />
               <meshStandardMaterial
                 color={isIn ? '#38BDF8' : '#FB923C'}
                 metalness={0.88}
@@ -398,6 +403,10 @@ export function CamshaftAssemblyModel({
   const crankGearRef = useRef<THREE.Group>(null);
   const bank0Refs = useRef<BankValvetrainRefs>(createEmptyBankRefs());
   const bank1Refs = useRef<BankValvetrainRefs>(createEmptyBankRefs());
+  const pistonCrown0Ref = useRef<THREE.Group | null>(null);
+  const pistonCrown1Ref = useRef<THREE.Group | null>(null);
+  const pistonCrownMat0Ref = useRef<THREE.MeshStandardMaterial | null>(null);
+  const pistonCrownMat1Ref = useRef<THREE.MeshStandardMaterial | null>(null);
   const dangerPulseMatRefs = useRef<Array<THREE.MeshStandardMaterial | null>>([]);
   const hertzMatRefs = useRef<Array<THREE.MeshStandardMaterial | null>>([]);
   const springMatRefs = useRef<Array<THREE.MeshStandardMaterial | null>>([]);
@@ -405,11 +414,10 @@ export function CamshaftAssemblyModel({
   const liveCrankDegRef = useRef(manualCrankDeg);
   const uiEmitTimerRef = useRef(0);
 
-  useEffect(() => {
-    if (!running) {
-      liveCrankDegRef.current = manualCrankDeg;
-    }
-  }, [manualCrankDeg, running]);
+  const pistonEnv = useMemo(
+    () => computeCamshaftPiston3DEnvelope(params, analysis, assembly),
+    [params, analysis, assembly]
+  );
 
   const clipPlane = useMemo(() => new THREE.Plane(new THREE.Vector3(0, 0, -1), 0), []);
   const blueprint = assembly.valvetrainBlueprint;
@@ -525,20 +533,8 @@ export function CamshaftAssemblyModel({
   const b0OffX = computeBankOffsetsX(b0);
   const b1OffX = computeBankOffsetsX(b1);
 
-  // Cap DOHC cam sprocket radius against BOTH intra-bank spacing AND V-valley centerline clearance
-  const dohcHalfCamSpan =
-    params.valvetrainArch === 'dohc'
-      ? Math.max(rBase * 1.15, (hg.intakeCamCenterZMm - hg.exhaustCamCenterZMm) * 0.5 * MM_TO_SCENE * 0.88)
-      : rJournal * 2.5;
-  const valleyShaftZs = isDualBankConfig
-    ? assembly.shafts
-        .map((s) => Math.abs(s.positionOffsetMm[2]) * MM_TO_SCENE)
-        .filter((z) => z > 0.02)
-    : [];
-  const crossValleyCap =
-    valleyShaftZs.length > 0 ? Math.max(rBase * 1.1, Math.min(...valleyShaftZs) * 0.84) : rJournal * 2.5;
-  const camGearOuterR = Math.min(Math.max(rJournal * 1.42, rBase * 1.55), dohcHalfCamSpan, crossValleyCap);
-  const crankGearOuterR = Math.max(rJournal * 0.72, Math.min(camGearOuterR * 0.65, rBase * 0.9));
+  const camGearOuterR = pistonEnv.camGearOuterR;
+  const crankGearOuterR = pistonEnv.crankGearOuterR;
 
   const geoms = useMemo(() => {
     const inLobe = createMillimeterLobeGeometry(analysis.intakeProfile, params.lobeWidthMm);
@@ -837,6 +833,83 @@ export function CamshaftAssemblyModel({
     }
   };
 
+  const updatePistonCrownRef = (
+    crownGroup: THREE.Group | null,
+    crownMat: THREE.MeshStandardMaterial | null,
+    inLobe: typeof b0.inLobe,
+    exLobe: typeof b0.exLobe,
+    degCA: number,
+    degCam: number
+  ) => {
+    if (!crownGroup) return;
+    const degCABank = degCA - (inLobe?.crankFiringDeg ?? 0);
+    const depthMm = computeSliderCrankDepthMm(
+      degCABank * DEG_TO_RAD,
+      pistonEnv.strokeMm,
+      pistonEnv.conRodLengthMm,
+      1.35
+    );
+    crownGroup.position.y = pistonEnv.computePistonCrownTopY(depthMm);
+
+    if (crownMat) {
+      const inSample = inLobe
+        ? sampleCamProfileAtDegCam(analysis.intakeProfile, degCam - inLobe.camPhaseDeg)
+        : null;
+      const exSample = exLobe
+        ? sampleCamProfileAtDegCam(analysis.exhaustProfile, degCam - exLobe.camPhaseDeg)
+        : null;
+      const inPtv =
+        depthMm +
+        pistonEnv.nominalDeckClearanceMm +
+        pistonEnv.seatRecessMm -
+        (inSample?.valveLiftMm ?? 0) * pistonEnv.cosValvePtv;
+      const exPtv =
+        depthMm +
+        pistonEnv.nominalDeckClearanceMm +
+        pistonEnv.seatRecessMm -
+        (exSample?.valveLiftMm ?? 0) * pistonEnv.cosValvePtv;
+      const minPtv = Math.min(inPtv, exPtv);
+      if (minPtv < 1.5) {
+        crownMat.color.setHex(0xef4444);
+        crownMat.emissive.setHex(0xdc2626);
+        crownMat.emissiveIntensity = 0.35;
+      } else if (minPtv < 2.0) {
+        crownMat.color.setHex(0xf59e0b);
+        crownMat.emissive.setHex(0xd97706);
+        crownMat.emissiveIntensity = 0.2;
+      } else {
+        crownMat.color.setHex(0x94a3b8);
+        crownMat.emissive.setHex(0x000000);
+        crownMat.emissiveIntensity = 0;
+      }
+    }
+  };
+
+  useEffect(() => {
+    if (!running) {
+      liveCrankDegRef.current = manualCrankDeg;
+      const degCam = manualCrankDeg * 0.5;
+      updatePistonCrownRef(
+        pistonCrown0Ref.current,
+        pistonCrownMat0Ref.current,
+        b0.inLobe,
+        b0.exLobe,
+        manualCrankDeg,
+        degCam
+      );
+      if (showDualBankCutaway) {
+        updatePistonCrownRef(
+          pistonCrown1Ref.current,
+          pistonCrownMat1Ref.current,
+          b1.inLobe,
+          b1.exLobe,
+          manualCrankDeg,
+          degCam
+        );
+      }
+    }
+  });
+
   useFrame((state, delta) => {
     const dt = Math.min(0.05, delta);
     if (running) {
@@ -863,8 +936,24 @@ export function CamshaftAssemblyModel({
     }
 
     animateBankRefs(bank0Refs.current, b0.inLobe, b0.exLobe, 1, degCam, state.clock.elapsedTime);
+    updatePistonCrownRef(
+      pistonCrown0Ref.current,
+      pistonCrownMat0Ref.current,
+      b0.inLobe,
+      b0.exLobe,
+      degCA,
+      degCam
+    );
     if (showDualBankCutaway) {
       animateBankRefs(bank1Refs.current, b1.inLobe, b1.exLobe, -1, degCam, state.clock.elapsedTime);
+      updatePistonCrownRef(
+        pistonCrown1Ref.current,
+        pistonCrownMat1Ref.current,
+        b1.inLobe,
+        b1.exLobe,
+        degCA,
+        degCam
+      );
     }
 
     const pulse = 0.45 + 0.55 * Math.abs(Math.sin(state.clock.elapsedTime * 7.5));
@@ -1357,22 +1446,6 @@ export function CamshaftAssemblyModel({
     );
   };
 
-  // Compute exact bank-radial deck radius so bore sleeves align 100% coaxially under V / Boxer / Inline valves
-  const inTiltRad = blueprint.intakeValveTiltDeg * DEG_TO_RAD;
-  const inTiltCos = Math.cos(inTiltRad);
-  const headCenterRadialMm = Math.max(145, params.strokeMm * 0.5 + params.conRodLengthMm * 1.15);
-  const bankHeadRadial = isOhv
-    ? (primaryShaft?.positionOffsetMm[1] ?? 82) * MM_TO_SCENE + ohvHeadLiftH + rRoller * 1.1 - valveTipDrop - valveStemLen * inTiltCos
-    : isSeesawOrFork
-      ? headCenterRadialMm * MM_TO_SCENE + rBase + rRoller - valveTipDrop - valveStemLen * inTiltCos
-      : isFinger
-        ? headCenterRadialMm * MM_TO_SCENE +
-          (-(rBase + rRoller + valveTipDrop + valveStemLen) * inTiltCos - (inDCamLever - inDValveLever) * Math.sin(inTiltRad))
-        : headCenterRadialMm * MM_TO_SCENE -
-          (rBase + valveTipDrop + valveStemLen) * inTiltCos;
-  const boreDeckR = bankHeadRadial - inMaxLift - 0.015;
-  const boreRefHeight = Math.max(0.09, Math.min(0.18, params.strokeMm * 0.38 * MM_TO_SCENE));
-
   const frontSprocketX =
     primaryShaft ? (primaryShaft.xEndMm + 22) * MM_TO_SCENE + explodeProgress * 0.24 : 0;
 
@@ -1615,28 +1688,116 @@ export function CamshaftAssemblyModel({
       {showDualBankCutaway &&
         renderFollowerStation(1, 'exhaust', b1.exhaustShaft, b1.exLobe, bank1Refs, b1OffX.exOffX, rExValve)}
 
-      {/* Coaxial Cylinder Bore Sleeves aligned radially with each cylinder bank */}
-      {boreEntries.map((be) => (
-        <group key={`bore_${be.bankIdx}`} rotation={[be.bankRad, 0, 0]}>
-          <group position={[be.midX, boreDeckR - boreRefHeight * 0.5, 0]}>
-            <mesh>
-              <cylinderGeometry args={[rBore, rBore, boreRefHeight, 32, 1, true]} />
-              <meshStandardMaterial
-                color="#334155"
-                metalness={0.5}
-                roughness={0.6}
-                transparent
-                opacity={0.2}
-                side={THREE.DoubleSide}
-              />
-            </mesh>
-            <mesh position={[0, boreRefHeight * 0.5, 0]} rotation={[Math.PI / 2, 0, 0]}>
-              <torusGeometry args={[rBore, 0.0035, 8, 36]} />
-              <meshStandardMaterial color="#475569" metalness={0.8} roughness={0.3} />
-            </mesh>
+      {/* Coaxial Cylinder Bore Sleeves & Moving Piston Crowns aligned radially with each cylinder bank */}
+      {boreEntries.map((be) => {
+        const ringTubeR = Math.min(0.0022, pistonEnv.pistonBodyH * 0.035);
+        const ringMajorR = Math.max(0.004, pistonEnv.pistonRadius - ringTubeR);
+        const bowlRingTubeR = Math.min(0.0018, pistonEnv.pistonRadius * 0.025);
+        const pinR = Math.min(pistonEnv.pistonBodyH * 0.18, pistonEnv.pistonRadius * 0.28);
+        return (
+          <group key={`bore_${be.bankIdx}`} rotation={[be.bankRad, 0, 0]}>
+            <group position={[be.midX, pistonEnv.boreTopY - pistonEnv.boreLinerH * 0.5, 0]}>
+              <mesh>
+                <cylinderGeometry
+                  args={[pistonEnv.rBore, pistonEnv.rBore, pistonEnv.boreLinerH, 32, 1, true]}
+                />
+                <meshStandardMaterial
+                  color="#334155"
+                  metalness={0.5}
+                  roughness={0.6}
+                  wireframe={wireframe}
+                  transparent
+                  opacity={transparent ? opacity * 0.45 : 0.2}
+                  side={THREE.DoubleSide}
+                />
+              </mesh>
+              <mesh position={[0, pistonEnv.boreLinerH * 0.5, 0]} rotation={[Math.PI / 2, 0, 0]}>
+                <torusGeometry args={[pistonEnv.rBore, 0.0035, 8, 36]} />
+                <meshStandardMaterial color="#475569" metalness={0.8} roughness={0.3} />
+              </mesh>
+              <mesh position={[0, -pistonEnv.boreLinerH * 0.5, 0]} rotation={[Math.PI / 2, 0, 0]}>
+                <torusGeometry args={[pistonEnv.rBore, 0.003, 8, 36]} />
+                <meshStandardMaterial color="#475569" metalness={0.75} roughness={0.35} />
+              </mesh>
+            </group>
+
+            <group position={[be.midX, 0, 0]}>
+              <group
+                ref={(el) => {
+                  if (be.bankIdx === 0) pistonCrown0Ref.current = el;
+                  else pistonCrown1Ref.current = el;
+                }}
+              >
+                {/* Forged Piston Crown + Ring Lands (origin y=0 at top crown face) */}
+                <mesh position={[0, -pistonEnv.pistonBodyH * 0.225, 0]}>
+                  <cylinderGeometry
+                    args={[
+                      pistonEnv.pistonRadius,
+                      pistonEnv.pistonRadius * 0.994,
+                      pistonEnv.pistonBodyH * 0.45,
+                      32,
+                    ]}
+                  />
+                  <meshStandardMaterial
+                    ref={(m) => {
+                      if (be.bankIdx === 0) pistonCrownMat0Ref.current = m;
+                      else pistonCrownMat1Ref.current = m;
+                    }}
+                    color="#94A3B8"
+                    emissive="#000000"
+                    emissiveIntensity={0}
+                    metalness={0.86}
+                    roughness={0.22}
+                    wireframe={wireframe}
+                    transparent={transparent}
+                    opacity={opacity}
+                  />
+                </mesh>
+
+                {/* Slipper Skirt Section */}
+                <mesh position={[0, -pistonEnv.pistonBodyH * 0.725, 0]}>
+                  <cylinderGeometry
+                    args={[
+                      pistonEnv.pistonRadius * 0.985,
+                      pistonEnv.pistonRadius * 0.98,
+                      pistonEnv.pistonBodyH * 0.55,
+                      32,
+                    ]}
+                  />
+                  <meshStandardMaterial
+                    color="#64748B"
+                    metalness={0.82}
+                    roughness={0.28}
+                    wireframe={wireframe}
+                    transparent={transparent}
+                    opacity={opacity}
+                  />
+                </mesh>
+
+                {/* 2 Compression Ring Bands */}
+                <mesh position={[0, -pistonEnv.pistonBodyH * 0.14, 0]} rotation={[Math.PI / 2, 0, 0]}>
+                  <torusGeometry args={[ringMajorR, ringTubeR, 8, 32]} />
+                  <meshStandardMaterial color="#1E293B" metalness={0.9} roughness={0.2} />
+                </mesh>
+                <mesh position={[0, -pistonEnv.pistonBodyH * 0.28, 0]} rotation={[Math.PI / 2, 0, 0]}>
+                  <torusGeometry args={[ringMajorR, ringTubeR, 8, 32]} />
+                  <meshStandardMaterial color="#334155" metalness={0.88} roughness={0.22} />
+                </mesh>
+
+                {/* Crown Bowl Squish Relief Ring & Wrist Pin Boss */}
+                <mesh position={[0, -0.0008, 0]} rotation={[Math.PI / 2, 0, 0]}>
+                  <torusGeometry args={[pistonEnv.pistonRadius * 0.74, bowlRingTubeR, 8, 32]} />
+                  <meshStandardMaterial color="#475569" metalness={0.78} roughness={0.3} />
+                </mesh>
+                <mesh position={[0, -pistonEnv.pistonBodyH * 0.68, 0]} rotation={[0, 0, Math.PI / 2]}>
+                  <cylinderGeometry args={[pinR, pinR, pistonEnv.pistonRadius * 1.72, 16]} />
+                  <meshStandardMaterial color="#CBD5E1" metalness={0.92} roughness={0.16} />
+                </mesh>
+              </group>
+            </group>
           </group>
-        </group>
-      ))}
+        );
+      })}
 
       {showDimensions && b0.inLobe && analysis.dangers.hasUndercut && (
         <Html

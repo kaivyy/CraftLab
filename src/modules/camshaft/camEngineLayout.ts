@@ -801,7 +801,208 @@ export function computeCylinder1ValveClearanceMm(
   return { minInExGapMm, minInInGapMm, minExExGapMm, crossed };
 }
 
-function buildClearJournalPositions(
+export const CAMSHAFT_MM_TO_SCENE = 0.0042;
+
+export interface CamshaftPiston3DEnvelope {
+  mmToScene: number;
+  isDualBankConfig: boolean;
+  strokeMm: number;
+  conRodLengthMm: number;
+  rBore: number;
+  pistonRadius: number;
+  pistonBodyH: number;
+  camGearOuterR: number;
+  crankGearOuterR: number;
+  bankHeadRadial: number;
+  seatRecessMm: number;
+  nominalDeckClearanceMm: number;
+  cosValvePtv: number;
+  boreTopY: number;
+  pistonTopAtTdcY: number;
+  minCrankClearanceY: number;
+  availableTravelY: number;
+  pistonTravelMaxY: number;
+  travelScale: number;
+  pistonBottomAtBdcY: number;
+  boreLinerH: number;
+  boreBottomY: number;
+  computePistonCrownTopY: (pistonDepthFromTdcMm: number) => number;
+}
+
+/**
+ * Compute shared 3D cylinder liner, piston crown, and combustion firedeck envelope
+ * matching CamshaftAssemblyModel across all valvetrain topologies and engine layouts.
+ */
+export function computeCamshaftPiston3DEnvelope(
+  params: CamshaftDesignParams,
+  _analysis: CamshaftAnalysisResult,
+  assembly: CamshaftAssemblySpec
+): CamshaftPiston3DEnvelope {
+  const mmToScene = CAMSHAFT_MM_TO_SCENE;
+  const degToRad = Math.PI / 180;
+  const blueprint = assembly.valvetrainBlueprint;
+  const hg = blueprint.headGeometry;
+  const rockerStyle = blueprint.rockerStyle;
+
+  const safeStrokeMm =
+    typeof params.strokeMm === 'number' && Number.isFinite(params.strokeMm)
+      ? Math.max(20, Math.min(250, params.strokeMm))
+      : 60;
+  const safeConRodMm = Math.max(
+    safeStrokeMm * 0.5 * 1.35,
+    typeof params.conRodLengthMm === 'number' && Number.isFinite(params.conRodLengthMm)
+      ? Math.max(40, Math.min(450, params.conRodLengthMm))
+      : 110
+  );
+
+  const rBase = params.baseCircleDiameterMm * 0.5 * mmToScene;
+  const rJournal = params.journalDiameterMm * 0.5 * mmToScene;
+  const rRoller = params.rollerRadiusMm * mmToScene;
+  const rBore = params.boreMm * 0.5 * mmToScene;
+  const valveStemLen = hg.valveStemLengthMm * mmToScene;
+  const valveTipDrop = hg.valveTipDropBelowPivotMm * mmToScene;
+  const inDCamLever = Math.max(0.032, hg.intakeCamLeverMm * mmToScene);
+  const inDValveLever = Math.max(0.035, hg.intakeValveLeverMm * mmToScene);
+  const ohvHeadLiftH = Math.max(
+    0.26,
+    (params.strokeMm * 0.45 + params.conRodLengthMm * 0.62) * mmToScene
+  );
+
+  const isOhv = rockerStyle === 'ohv_pushrod_rocker';
+  const isFinger = rockerStyle === 'finger_follower';
+  const isSeesawOrFork =
+    rockerStyle === 'seesaw_rocker' || rockerStyle === 'forked_y_rocker';
+  const isDualBankConfig =
+    params.engineConfig.startsWith('v') || params.engineConfig.startsWith('boxer');
+
+  const dohcHalfCamSpan =
+    params.valvetrainArch === 'dohc'
+      ? Math.max(
+          rBase * 1.15,
+          (hg.intakeCamCenterZMm - hg.exhaustCamCenterZMm) * 0.5 * mmToScene * 0.88
+        )
+      : rJournal * 2.5;
+  const valleyShaftZs = isDualBankConfig
+    ? assembly.shafts
+        .map((s) => Math.abs(s.positionOffsetMm[2]) * mmToScene)
+        .filter((z) => z > 0.02)
+    : [];
+  const crossValleyCap =
+    valleyShaftZs.length > 0
+      ? Math.max(rBase * 1.1, Math.min(...valleyShaftZs) * 0.84)
+      : rJournal * 2.5;
+  const camGearOuterR = Math.min(
+    Math.max(rJournal * 1.42, rBase * 1.55),
+    dohcHalfCamSpan,
+    crossValleyCap
+  );
+  const crankGearOuterR = Math.max(
+    rJournal * 0.72,
+    Math.min(camGearOuterR * 0.65, rBase * 0.9)
+  );
+
+  const primaryShaft = assembly.shafts[0];
+  const inTiltRad = blueprint.intakeValveTiltDeg * degToRad;
+  const inTiltCos = Math.cos(inTiltRad);
+  const headCenterRadialMm = Math.max(
+    145,
+    params.strokeMm * 0.5 + params.conRodLengthMm * 1.15
+  );
+  const bankHeadRadial = isOhv
+    ? (primaryShaft?.positionOffsetMm[1] ?? 82) * mmToScene +
+      ohvHeadLiftH +
+      rRoller * 1.1 -
+      valveTipDrop -
+      valveStemLen * inTiltCos
+    : isSeesawOrFork
+      ? headCenterRadialMm * mmToScene +
+        rBase +
+        rRoller -
+        valveTipDrop -
+        valveStemLen * inTiltCos
+      : isFinger
+        ? headCenterRadialMm * mmToScene +
+          (-(rBase + rRoller + valveTipDrop + valveStemLen) * inTiltCos -
+            (inDCamLever - inDValveLever) * Math.sin(inTiltRad))
+        : headCenterRadialMm * mmToScene -
+          (rBase + valveTipDrop + valveStemLen) * inTiltCos;
+
+  const nominalDeckClearanceMm = 1.0;
+  const seatRecessMm =
+    params.fuelType === 'diesel_cetane51' || blueprint.valveIncludedAngleDeg <= 0.5
+      ? 0.0
+      : params.valvetrainArch === 'ohv'
+        ? 0.6
+        : 1.2;
+  const cosValvePtv = Math.cos(
+    Math.min(62, Math.max(0, blueprint.valveIncludedAngleDeg)) *
+      (params.valvetrainArch === 'ohv' ? 1 : 0.5) *
+      degToRad
+  );
+
+  const boreTopY = bankHeadRadial - seatRecessMm * mmToScene;
+  const pistonTopAtTdcY = boreTopY - nominalDeckClearanceMm * mmToScene;
+  const pistonRadius = rBore * 0.992;
+  const pistonBodyH =
+    Math.min(params.boreMm * 0.38, Math.max(14, params.strokeMm * 0.32)) * mmToScene;
+
+  const minCrankClearanceY = isDualBankConfig
+    ? Math.max(rBore * 0.6, crankGearOuterR * 1.05)
+    : 0.02;
+  const availableTravelY = Math.max(0.06, boreTopY - minCrankClearanceY);
+  const fullStrokeScene = safeStrokeMm * mmToScene;
+  const pistonTravelMaxY = Math.min(
+    fullStrokeScene,
+    Math.max(0.04, availableTravelY - pistonBodyH - 0.016)
+  );
+  const travelScale = pistonTravelMaxY / Math.max(1e-6, fullStrokeScene);
+  const pistonBottomAtBdcY = pistonTopAtTdcY - pistonTravelMaxY - pistonBodyH;
+  const boreLinerH =
+    nominalDeckClearanceMm * mmToScene + pistonTravelMaxY + pistonBodyH + 0.014;
+  const boreBottomY = boreTopY - boreLinerH;
+
+  const computePistonCrownTopY = (pistonDepthFromTdcMm: number): number => {
+    const safeDepthMm = Math.max(
+      0,
+      Number.isFinite(pistonDepthFromTdcMm) ? pistonDepthFromTdcMm : 0
+    );
+    if (travelScale >= 0.999) {
+      return pistonTopAtTdcY - Math.min(pistonTravelMaxY, safeDepthMm * mmToScene);
+    }
+    return (
+      pistonTopAtTdcY -
+      Math.min(pistonTravelMaxY, safeDepthMm * mmToScene * travelScale)
+    );
+  };
+
+  return {
+    mmToScene,
+    isDualBankConfig,
+    strokeMm: safeStrokeMm,
+    conRodLengthMm: safeConRodMm,
+    rBore,
+    pistonRadius,
+    pistonBodyH,
+    camGearOuterR,
+    crankGearOuterR,
+    bankHeadRadial,
+    seatRecessMm,
+    nominalDeckClearanceMm,
+    cosValvePtv,
+    boreTopY,
+    pistonTopAtTdcY,
+    minCrankClearanceY,
+    availableTravelY,
+    pistonTravelMaxY,
+    travelScale,
+    pistonBottomAtBdcY,
+    boreLinerH,
+    boreBottomY,
+    computePistonCrownTopY,
+  };
+}
+
+export function buildClearJournalPositions(
   groupCentersMm: number[],
   clusterHalfMm: number,
   journalWidthMm: number

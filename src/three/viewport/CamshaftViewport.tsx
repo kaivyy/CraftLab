@@ -530,6 +530,57 @@ export function CamshaftViewport({
             <span>
               Load: <strong className="text-[#28C78A]">{strokePhase.activeContactForceN} N</strong>
             </span>
+            <span className="inline-flex items-center gap-1">
+              <span>
+                Min PTV: In{' '}
+                <strong
+                  className={
+                    analysis.dynamics.minIntakePtvMm < 1.5
+                      ? 'text-[#EF4444]'
+                      : analysis.dynamics.minIntakePtvMm < 2.0
+                        ? 'text-[#F59E0B]'
+                        : 'text-[#28C78A]'
+                  }
+                >
+                  {(analysis.dynamics.minIntakePtvMm * lenScale).toFixed(isImp ? 3 : 2)}
+                </strong>
+                {' / Ex '}
+                <strong
+                  className={
+                    analysis.dynamics.minExhaustPtvMm < 1.5
+                      ? 'text-[#EF4444]'
+                      : analysis.dynamics.minExhaustPtvMm < 2.0
+                        ? 'text-[#F59E0B]'
+                        : 'text-[#28C78A]'
+                  }
+                >
+                  {(analysis.dynamics.minExhaustPtvMm * lenScale).toFixed(isImp ? 3 : 2)}
+                </strong>{' '}
+                {lenUnit}
+              </span>
+              {(analysis.dynamics.requiredIntakePocketMm > 0 ||
+                analysis.dynamics.requiredExhaustPocketMm > 0) && (
+                <span
+                  className={`px-1 rounded-[2px] border text-[8px] font-semibold ${
+                    Math.min(
+                      analysis.dynamics.minIntakePtvMm,
+                      analysis.dynamics.minExhaustPtvMm
+                    ) < 1.5
+                      ? 'border-[#EF4444]/80 bg-[#7F1D1D]/85 text-[#FECACA]'
+                      : 'border-[#F59E0B]/80 bg-[#78350F]/80 text-[#FDE68A]'
+                  }`}
+                >
+                  Pocket: +
+                  {(
+                    Math.max(
+                      analysis.dynamics.requiredIntakePocketMm,
+                      analysis.dynamics.requiredExhaustPocketMm
+                    ) * lenScale
+                  ).toFixed(isImp ? 2 : 1)}{' '}
+                  {lenUnit}
+                </span>
+              )}
+            </span>
           </div>
         </div>
 
@@ -591,10 +642,20 @@ export function CamshaftViewport({
           />
         </div>
 
-        <div className="flex items-center gap-2 bg-[#0D0D0D] border border-[#292929] rounded-[2px] px-2.5 py-1.5 w-full md:w-auto md:flex-1 md:min-w-[235px]">
+        <div className="flex items-center gap-1.5 bg-[#0D0D0D] border border-[#292929] rounded-[2px] px-2 py-1.5 w-full md:w-auto md:flex-1 md:min-w-[260px]">
           <label htmlFor="cam-crank-deg" className="text-[11px] text-[#8A8A8A] shrink-0">
             Phase
           </label>
+          <button
+            type="button"
+            aria-label="Step crank -2 degCA"
+            onClick={() =>
+              onChangeManualCrankDeg(((Math.round(manualCrankDeg) - 2) % 720 + 720) % 720)
+            }
+            className="min-h-[28px] px-1.5 text-[10px] font-mono-num rounded-[2px] border border-[#292929] bg-[#141414] text-[#CBD5E1] hover:border-[#FF9B45] hover:text-[#FF9B45] shrink-0"
+          >
+            -2
+          </button>
           <SafeRangeSlider
             id="cam-crank-deg"
             min={0}
@@ -602,8 +663,18 @@ export function CamshaftViewport({
             step={2}
             value={manualCrankDeg}
             onChange={(val) => onChangeManualCrankDeg(val)}
-            className="flex-1 min-w-[64px] h-1.5 bg-[#292929] accent-[#FF9B45] rounded-[1px]"
+            className="flex-1 min-w-[48px] h-1.5 bg-[#292929] accent-[#FF9B45] rounded-[1px]"
           />
+          <button
+            type="button"
+            aria-label="Step crank +2 degCA"
+            onClick={() =>
+              onChangeManualCrankDeg(((Math.round(manualCrankDeg) + 2) % 720 + 720) % 720)
+            }
+            className="min-h-[28px] px-1.5 text-[10px] font-mono-num rounded-[2px] border border-[#292929] bg-[#141414] text-[#CBD5E1] hover:border-[#FF9B45] hover:text-[#FF9B45] shrink-0"
+          >
+            +2
+          </button>
           <span className="font-mono-num text-[11px] text-[#FF9B45] shrink-0 whitespace-nowrap text-right">
             {manualCrankDeg}CA / {(manualCrankDeg * 0.5).toFixed(0)}Cam
           </span>

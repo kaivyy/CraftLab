@@ -14,6 +14,7 @@ import {
   applyPistonPresetToCamParams,
   buildCamshaftAssemblySpec,
   CAM_TARGET_ENGINE_PROFILES,
+  computeCamshaftPiston3DEnvelope,
   computeCylinder1ValveClearanceMm,
   computeEngineDisplacementCc,
   getCylinderCountForConfig,
@@ -501,7 +502,7 @@ describe('CRAFTLAB Camshaft Designer & Valvetrain Engineering Module', () => {
       resolve(process.cwd(), 'src/three/geometry/CamshaftAssemblyModel.tsx'),
       'utf-8'
     );
-    expect(camModelSrc.includes('<boxGeometry')).toBe(false);
+    expect(camModelSrc.includes('boxGeometry')).toBe(false);
   });
 
   it('resets modified parameters back to the active preset baseline instead of V8 defaults', () => {
@@ -1127,6 +1128,57 @@ describe('CRAFTLAB Camshaft Designer & Valvetrain Engineering Module', () => {
         ),
         `${preset.id} cycleSeries720 PTV finite`
       ).toBe(true);
+    }
+  });
+
+  it('maintains valid 3D piston crown & bore envelope clearances without wall or crank clipping across all presets and target engines', () => {
+    expect(CAMSHAFT_PRESETS.length).toBeGreaterThanOrEqual(50);
+    for (const preset of CAMSHAFT_PRESETS) {
+      const pRes = computeCamshaftAnalysis(preset.params);
+      const pAsm = buildCamshaftAssemblySpec(preset.params);
+      const env = computeCamshaftPiston3DEnvelope(preset.params, pRes, pAsm);
+
+      expect(env.pistonRadius, `${preset.id} pistonRadius < rBore`).toBeLessThan(env.rBore);
+      expect(env.pistonTopAtTdcY, `${preset.id} pistonTopAtTdcY < boreTopY`).toBeLessThan(env.boreTopY);
+      expect(env.pistonBottomAtBdcY, `${preset.id} pistonBottomAtBdcY > boreBottomY`).toBeGreaterThan(
+        env.boreBottomY
+      );
+      expect(env.boreBottomY, `${preset.id} boreBottomY > 0`).toBeGreaterThan(0);
+
+      const tdcClearanceMm = (env.bankHeadRadial - env.pistonTopAtTdcY) / env.mmToScene;
+      expect(
+        tdcClearanceMm,
+        `${preset.id} 3D TDC crown-to-valve gap matches deck + seat recess`
+      ).toBeCloseTo(env.nominalDeckClearanceMm + env.seatRecessMm, 2);
+
+      // Piston crown at TDC (depth=0) and BDC (depth=stroke) remains strictly inside cylinder liner bounds
+      expect(env.computePistonCrownTopY(0)).toBeCloseTo(env.pistonTopAtTdcY, 6);
+      expect(env.computePistonCrownTopY(env.strokeMm) - env.pistonBodyH).toBeGreaterThan(
+        env.boreBottomY
+      );
+    }
+
+    for (const target of CAM_TARGET_ENGINE_PROFILES) {
+      const mapped = applyPistonPresetToCamParams(DEFAULT_CAMSHAFT_PARAMS, target.id);
+      const pRes = computeCamshaftAnalysis(mapped);
+      const pAsm = buildCamshaftAssemblySpec(mapped);
+      const env = computeCamshaftPiston3DEnvelope(mapped, pRes, pAsm);
+
+      expect(env.pistonRadius, `target ${target.id} pistonRadius < rBore`).toBeLessThan(env.rBore);
+      expect(env.pistonTopAtTdcY, `target ${target.id} pistonTopAtTdcY < boreTopY`).toBeLessThan(
+        env.boreTopY
+      );
+      expect(
+        env.pistonBottomAtBdcY,
+        `target ${target.id} pistonBottomAtBdcY > boreBottomY`
+      ).toBeGreaterThan(env.boreBottomY);
+      expect(env.boreBottomY, `target ${target.id} boreBottomY > 0`).toBeGreaterThan(0);
+
+      const tdcClearanceMm = (env.bankHeadRadial - env.pistonTopAtTdcY) / env.mmToScene;
+      expect(
+        tdcClearanceMm,
+        `target ${target.id} 3D TDC crown-to-valve gap matches deck + seat recess`
+      ).toBeCloseTo(env.nominalDeckClearanceMm + env.seatRecessMm, 2);
     }
   });
 });
