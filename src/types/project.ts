@@ -1,4 +1,6 @@
 import type { AircraftDesignState } from './aircraft';
+import type { PistonEngineParams } from '@/modules/piston-engine/pistonEngine';
+import type { CamshaftDesignParams } from '@/modules/camshaft/types';
 
 export type ProjectCategory =
   | 'rc_aircraft'
@@ -29,6 +31,9 @@ export interface ProjectVersionSnapshot {
   createdAt: string;
   notes: string;
   aircraftData?: AircraftDesignState;
+  pistonEngineData?: PistonEngineParams;
+  camshaftData?: CamshaftDesignParams;
+  linkedCamToPiston?: boolean;
 }
 
 export interface ProjectActivityItem {
@@ -51,6 +56,36 @@ export interface ProjectRecord {
   updatedAt: string;
   tags: string[];
   aircraftData?: AircraftDesignState;
+  pistonEngineData?: PistonEngineParams;
+  camshaftData?: CamshaftDesignParams;
+  linkedCamToPiston?: boolean;
   customParameters?: Record<string, number | string>;
   versions: ProjectVersionSnapshot[];
+}
+
+export type ProjectWorkspaceRoute =
+  | 'design'
+  | 'piston_studio'
+  | 'camshaft_studio'
+  | 'motor_studio';
+
+export function resolveProjectWorkspaceRoute(proj: ProjectRecord): ProjectWorkspaceRoute {
+  const src = proj.customParameters?.modelSource;
+  if (
+    src === 'camshaft' ||
+    proj.moduleId === 'camshaft_valvetrain' ||
+    proj.moduleId === 'camshaft_studio'
+  ) {
+    return 'camshaft_studio';
+  }
+  if (src === 'piston_ice') return 'piston_studio';
+  if (src === 'electric_motor') return 'motor_studio';
+  if (proj.category === 'motorcycle_engine') return 'camshaft_studio';
+  if (proj.category === 'automotive_engine') {
+    if (proj.camshaftData && !proj.pistonEngineData) return 'camshaft_studio';
+    return 'piston_studio';
+  }
+  if (proj.camshaftData && !proj.aircraftData) return 'camshaft_studio';
+  if (proj.pistonEngineData && !proj.aircraftData) return 'piston_studio';
+  return 'design';
 }

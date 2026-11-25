@@ -692,4 +692,137 @@ test.describe('CRAFTLAB Desktop, Tablet & Mobile Verification', () => {
     );
     expect(realErrors).toEqual([]);
   });
+
+  test('Connected Workshop Flow: Camshaft Stage Tuning, Job Sheet, Sync to Piston ICE, Projects Persistence & Multi-Viewport Zero Overflow', async ({ page }) => {
+    const consoleErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+    page.on('pageerror', (err) => consoleErrors.push(err.message));
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/');
+
+    // 1. Camshaft Studio: select Vespa 3V SOHC -> apply Stage 2 -> verify Print Job Sheet & Job Sheet export option
+    await page.getByRole('button', { name: 'Camshaft Designer', exact: true }).click();
+    await expect(page.getByText(/Camshaft Designer & Valvetrain Engineering/)).toBeVisible();
+
+    await page.locator('button[title="Camshaft Workshop Preset"]').click();
+    await page.getByLabel('Cari Camshaft Workshop Preset').fill('Vespa');
+    await page
+      .getByRole('listbox', { name: 'Camshaft Workshop Preset' })
+      .getByRole('option', { name: /Vespa Sprint/i })
+      .first()
+      .click();
+
+    await page
+      .getByRole('group', { name: 'DIY Stage Tuning Selector' })
+      .getByRole('button', { name: 'Stage 2' })
+      .click();
+    await expect(
+      page.getByRole('group', { name: 'DIY Stage Tuning Selector' }).getByRole('button', { name: 'Stage 2' })
+    ).toHaveAttribute('aria-pressed', 'true');
+
+    // Verify Print Job Sheet renders printable HTML cleanly without blocking native print dialog
+    await page.evaluate(() => {
+      (window as unknown as Record<string, unknown>).__printedHtml = '';
+      window.open = (() => {
+        const fakeWin = {
+          document: {
+            open: () => {},
+            write: (html: string) => {
+              (window as unknown as Record<string, unknown>).__printedHtml = html;
+            },
+            close: () => {},
+          },
+          focus: () => {},
+          print: () => {},
+        };
+        return fakeWin as unknown as Window;
+      }) as typeof window.open;
+    });
+    const printBtn = page.getByRole('button', { name: /Print Job Sheet/i });
+    await expect(printBtn).toBeVisible();
+    await printBtn.click();
+    const printedHtml = await page.evaluate(
+      () => String((window as unknown as Record<string, unknown>).__printedHtml ?? '')
+    );
+    expect(printedHtml).toContain('CRAFTLAB WORKSHOP JOB SHEET');
+    expect(printedHtml).toContain('JCGM 100:2008');
+
+    // Verify Workshop Job Sheet (.md) is present in CAD & Telemetry Export dropdown
+    const exportBtn = page.locator('button[title="Camshaft CAD & Telemetry Export"]');
+    await exportBtn.click();
+    await expect(
+      page.getByRole('listbox', { name: 'Camshaft CAD & Telemetry Export' }).getByRole('option', {
+        name: /Workshop Job Sheet/i,
+      })
+    ).toBeVisible();
+    await exportBtn.click();
+
+    // 2. Sync to Piston ICE: lands in Piston Studio with Linked Camshaft badge & 3V/Air-Cooled/Horizontal Scooter spec
+    await page.getByRole('button', { name: /Sync to Piston ICE/i }).click();
+    await expect(page.getByText(/Piston Engine CAD & Thermodynamics Studio/)).toBeVisible();
+    await expect(page.getByText('Linked Camshaft', { exact: true })).toBeVisible();
+    await expect(page.locator('button[title="Valve Count"]')).toContainText('3V');
+    await expect(page.locator('button[title="Cooling Architecture"]')).toContainText('Air-Cooled Fins');
+    await expect(page.locator('button[title="Cylinder Angle"]')).toContainText('Horizontal Scooter');
+
+    // 3. Create Motorcycle Project in Projects Registry, take Snapshot & verify Open Workspace routes to Camshaft Studio
+    await page.getByRole('button', { name: 'Projects', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Projects Registry' })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Create Project' }).click();
+    await page.locator('#p-new-name').fill('Vespa 150 Stage 2 Workshop');
+    await page.locator('#p-new-cat').selectOption('motorcycle_engine');
+    await page.locator('#p-new-desc').fill('3V SOHC ported cylinder head build');
+    await page.getByRole('button', { name: 'Create', exact: true }).click();
+
+    await expect(page.getByRole('heading', { name: 'Vespa 150 Stage 2 Workshop' })).toBeVisible();
+    await expect(page.getByText(/154\.8 cc/).first()).toBeVisible();
+
+    // Save engineering snapshot on the newly created workshop project
+    await page.locator('button[title="Save Version Snapshot"]').first().click();
+    await page.locator('#ver-label').fill('v1.0 Stage 2 Build');
+    await page.locator('#ver-notes').fill('Synced cam and 3V air-cooled head');
+    await page.getByRole('button', { name: 'Save Snapshot' }).click();
+    await expect(page.getByText('v1.0 Stage 2 Build')).toBeVisible();
+
+    // Check zero overflow across Desktop (1440px), Tablet (820px), and Mobile (390px) on ProjectsView
+    for (const vp of [
+      { width: 1440, height: 900 },
+      { width: 820, height: 1024 },
+      { width: 390, height: 844 },
+    ]) {
+      await page.setViewportSize(vp);
+      await page.waitForTimeout(150);
+      const hasOverflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > window.innerWidth
+      );
+      expect(hasOverflow, `ProjectsView overflow at ${vp.width}px`).toBe(false);
+    }
+
+    // Open Workspace routes directly back into Camshaft Designer studio
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.getByRole('button', { name: 'Open Workspace' }).first().click();
+    await expect(page.getByText(/Camshaft Designer & Valvetrain Engineering/)).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Vespa Sprint/i })).toBeVisible();
+
+    for (const vp of [
+      { width: 820, height: 1024 },
+      { width: 390, height: 844 },
+    ]) {
+      await page.setViewportSize(vp);
+      await page.waitForTimeout(150);
+      const hasOverflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > window.innerWidth
+      );
+      expect(hasOverflow, `CamshaftStudioView overflow at ${vp.width}px`).toBe(false);
+    }
+
+    const realErrors = consoleErrors.filter(
+      (e) => !e.toLowerCase().includes('webgl') && !e.toLowerCase().includes('font')
+    );
+    expect(realErrors).toEqual([]);
+  });
 });

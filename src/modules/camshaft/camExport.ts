@@ -7,6 +7,7 @@ import {
   evaluateValveLiftAtCrankAngle,
   wrapSignedCrankDeg,
 } from './valveTiming';
+import { downloadWorkshopJobSheet } from './workshopJobSheet';
 import type {
   CamProfileSample,
   CamshaftAnalysisResult,
@@ -644,7 +645,7 @@ export function generateValveTimingReportMarkdown(
 }
 
 export async function downloadCamshaftExport(
-  format: 'stl' | 'obj' | 'glb' | 'csv' | 'dxf' | 'timing_md' | 'timing_json',
+  format: 'stl' | 'obj' | 'glb' | 'csv' | 'dxf' | 'timing_md' | 'timing_json' | 'job_sheet_md',
   params: CamshaftDesignParams,
   analysis: CamshaftAnalysisResult,
   assembly: CamshaftAssemblySpec,
@@ -669,6 +670,8 @@ export async function downloadCamshaftExport(
   } else if (format === 'timing_json') {
     const txt = generateValveTimingReportJson(params, analysis, unitSystem);
     triggerBrowserDownload(`${base}_valve_timing.json`, txt, 'application/json;charset=utf-8');
+  } else if (format === 'job_sheet_md') {
+    downloadWorkshopJobSheet(params, analysis, assembly, unitSystem);
   } else {
     const txt = generateCamshaftDXF(params, analysis);
     triggerBrowserDownload(`${base}.dxf`, txt, 'application/dxf');

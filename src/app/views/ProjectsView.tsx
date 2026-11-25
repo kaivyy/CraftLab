@@ -10,7 +10,13 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useAppStore } from '@/stores/useAppStore';
-import { PROJECT_CATEGORY_LABELS, type ProjectCategory, type ProjectRecord } from '@/types/project';
+import {
+  PROJECT_CATEGORY_LABELS,
+  resolveProjectWorkspaceRoute,
+  type ProjectCategory,
+  type ProjectRecord,
+} from '@/types/project';
+import { computeEngineDisplacementCc } from '@/modules/camshaft/camEngineLayout';
 import { EmptyState, Modal, Panel } from '@/components/ui/CadPrimitives';
 import { ExampleProjectsGallery } from '@/components/ExampleProjectsGallery';
 
@@ -206,6 +212,40 @@ export function ProjectsView() {
                       <span className="text-[#00D9FF]">{proj.versions.length}</span>
                     </div>
                   </div>
+                ) : proj.camshaftData || proj.pistonEngineData ? (
+                  (() => {
+                    const cam = proj.camshaftData;
+                    const pis = proj.pistonEngineData;
+                    const boreMm = cam?.boreMm ?? pis?.boreMm ?? 0;
+                    const strokeMm = cam?.strokeMm ?? pis?.strokeMm ?? 0;
+                    const cylCount = cam?.cylinderCount ?? pis?.cylinderCount ?? 1;
+                    const dispCc = computeEngineDisplacementCc(boreMm, strokeMm, cylCount);
+                    const specLabel = cam
+                      ? `${cam.intakeDurationAtCheckDegCA}/${cam.exhaustDurationAtCheckDegCA} CA | ${(cam.intakeCamLiftMm * cam.rockerArmRatio).toFixed(1)} mm`
+                      : pis
+                        ? `CR ${pis.compressionRatio.toFixed(1)}:1 | ${pis.valvesPerCyl}V ${pis.layout}`
+                        : 'Workshop Build';
+                    return (
+                      <div className="mt-2.5 grid grid-cols-1 sm:grid-cols-3 gap-2 font-mono-num text-[11px]">
+                        <div className="bg-[#171717] border border-[#292929] px-2 py-1.5 rounded-[2px]">
+                          <span className="block text-[#8A8A8A] text-[10px]">Displacement</span>
+                          <span className="text-[#F5F5F5]">
+                            {dispCc.toFixed(1)} cc ({boreMm.toFixed(1)}x{strokeMm.toFixed(1)})
+                          </span>
+                        </div>
+                        <div className="bg-[#171717] border border-[#292929] px-2 py-1.5 rounded-[2px]">
+                          <span className="block text-[#8A8A8A] text-[10px]">
+                            {cam ? 'Cam Spec' : 'Engine Spec'}
+                          </span>
+                          <span className="text-[#28C78A] truncate block">{specLabel}</span>
+                        </div>
+                        <div className="bg-[#171717] border border-[#292929] px-2 py-1.5 rounded-[2px]">
+                          <span className="block text-[#8A8A8A] text-[10px]">Snapshots</span>
+                          <span className="text-[#00D9FF]">{proj.versions.length}</span>
+                        </div>
+                      </div>
+                    );
+                  })()
                 ) : (
                   proj.aircraftData && (
                     <div className="mt-2.5 grid grid-cols-3 gap-2 font-mono-num text-[11px]">
@@ -238,16 +278,9 @@ export function ProjectsView() {
                     type="button"
                     onClick={() => {
                       selectProject(proj.id);
-                      const src = proj.customParameters?.modelSource;
-                      setRoute(
-                        src === 'piston_ice'
-                          ? 'piston_studio'
-                          : src === 'electric_motor'
-                            ? 'motor_studio'
-                            : 'design'
-                      );
+                      setRoute(resolveProjectWorkspaceRoute(proj));
                     }}
-                    className="min-h-[36px] px-3 py-1 bg-[#00D9FF] text-[#080808] font-semibold text-xs rounded-[2px]"
+                    className="cursor-pointer min-h-[38px] px-3 py-1 bg-[#00D9FF] text-[#080808] font-semibold text-xs rounded-[2px]"
                   >
                     Open Workspace
                   </button>

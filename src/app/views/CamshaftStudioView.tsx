@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ChevronDown, ChevronUp, HelpCircle, Sliders } from 'lucide-react';
+import { ChevronDown, ChevronUp, HelpCircle, Printer, Sliders } from 'lucide-react';
 import { useAppStore } from '@/stores/useAppStore';
 import {
   CAM_FUEL_CHEMISTRY,
@@ -16,6 +16,10 @@ import {
 } from '@/modules/camshaft/camEngineLayout';
 import { evaluateCamshaftHealth } from '@/modules/camshaft/camValidation';
 import { downloadCamshaftExport } from '@/modules/camshaft/camExport';
+import {
+  downloadWorkshopJobSheet,
+  openPrintableWorkshopJobSheet,
+} from '@/modules/camshaft/workshopJobSheet';
 import { CAMSHAFT_PRESETS } from '@/modules/camshaft/presets';
 import {
   applyCamStageTuning,
@@ -1434,15 +1438,34 @@ export function CamshaftStudioView() {
               syncPistonEngineFromCamshaft();
               setRoute('piston_studio');
             }}
-            className="col-span-2 sm:col-span-1 w-full sm:w-auto min-h-[30px] sm:min-h-[28px] inline-flex items-center justify-center gap-1 px-2 sm:px-2.5 text-[10px] sm:text-[11px] font-semibold rounded-[2px] border border-[#28C78A]/70 bg-[#28C78A]/15 text-[#28C78A] hover:bg-[#28C78A]/25 text-center leading-tight"
+            className="cursor-pointer w-full sm:w-auto min-h-[30px] sm:min-h-[28px] inline-flex items-center justify-center gap-1 px-2 sm:px-2.5 text-[10px] sm:text-[11px] font-semibold rounded-[2px] border border-[#28C78A]/70 bg-[#28C78A]/15 text-[#28C78A] hover:bg-[#28C78A]/25 text-center leading-tight"
           >
             <span>Sync to Piston ICE</span>
           </button>
 
           <button
             type="button"
+            onClick={() => {
+              const opened = openPrintableWorkshopJobSheet(
+                camshaftParams,
+                analysis,
+                assembly,
+                unitSystem
+              );
+              if (!opened) {
+                downloadWorkshopJobSheet(camshaftParams, analysis, assembly, unitSystem);
+              }
+            }}
+            className="cursor-pointer w-full sm:w-auto min-h-[30px] sm:min-h-[28px] inline-flex items-center justify-center gap-1 px-2 sm:px-2.5 text-[10px] sm:text-[11px] font-medium rounded-[2px] border border-[#F2B84B]/60 bg-[#F2B84B]/10 text-[#F2B84B] hover:bg-[#F2B84B]/20 text-center leading-tight"
+          >
+            <Printer className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" aria-hidden="true" />
+            <span>Print Job Sheet</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setShowMetrologyGuide(true)}
-            className="w-full sm:w-auto min-h-[30px] sm:min-h-[28px] inline-flex items-center justify-center gap-1 px-2 sm:px-2.5 text-[10px] sm:text-[11px] font-medium rounded-[2px] border border-[#00D9FF]/60 bg-[#00D9FF]/10 text-[#00D9FF] hover:bg-[#00D9FF]/20 text-center leading-tight"
+            className="cursor-pointer w-full sm:w-auto min-h-[30px] sm:min-h-[28px] inline-flex items-center justify-center gap-1 px-2 sm:px-2.5 text-[10px] sm:text-[11px] font-medium rounded-[2px] border border-[#00D9FF]/60 bg-[#00D9FF]/10 text-[#00D9FF] hover:bg-[#00D9FF]/20 text-center leading-tight"
           >
             <HelpCircle className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" aria-hidden="true" />
             <span>Panduan Alat &amp; Ukur</span>
@@ -1451,7 +1474,7 @@ export function CamshaftStudioView() {
           <button
             type="button"
             onClick={() => setShowEquations(!showEquations)}
-            className="w-full sm:w-auto min-h-[30px] sm:min-h-[28px] inline-flex items-center justify-center px-2 sm:px-2.5 text-[10px] sm:text-[11px] rounded-[2px] border border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF] text-center leading-tight"
+            className="cursor-pointer w-full sm:w-auto min-h-[30px] sm:min-h-[28px] inline-flex items-center justify-center px-2 sm:px-2.5 text-[10px] sm:text-[11px] rounded-[2px] border border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF] text-center leading-tight"
           >
             {showEquations ? 'Hide Equations' : 'Equations & Ref'}
           </button>

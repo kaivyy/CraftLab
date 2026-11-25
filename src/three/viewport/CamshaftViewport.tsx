@@ -146,6 +146,7 @@ const EXPORT_FORMATS = [
   { value: 'csv' as const, label: 'CSV (.csv Telemetry)', shortLabel: 'CSV' },
   { value: 'timing_md' as const, label: 'Valve Timing Report (.md)', shortLabel: 'Timing MD' },
   { value: 'timing_json' as const, label: 'Valve Timing Data (.json)', shortLabel: 'Timing JSON' },
+  { value: 'job_sheet_md' as const, label: 'Workshop Job Sheet (.md)', shortLabel: 'Job Sheet' },
 ];
 
 type CamExportFormat = (typeof EXPORT_FORMATS)[number]['value'];

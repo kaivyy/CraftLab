@@ -9,7 +9,11 @@ import {
   Plus,
 } from 'lucide-react';
 import { useAppStore } from '@/stores/useAppStore';
-import { PROJECT_CATEGORY_LABELS, type ProjectCategory } from '@/types/project';
+import {
+  PROJECT_CATEGORY_LABELS,
+  resolveProjectWorkspaceRoute,
+  type ProjectCategory,
+} from '@/types/project';
 import { ENGINEERING_MODULES } from '@/modules/registry';
 import { EmptyState, Modal, Panel, ProvenanceTag } from '@/components/ui/CadPrimitives';
 import { ExampleProjectsGallery } from '@/components/ExampleProjectsGallery';
@@ -161,14 +165,7 @@ export function DashboardView() {
                           type="button"
                           onClick={() => {
                             selectProject(proj.id);
-                            const src = proj.customParameters?.modelSource;
-                            setRoute(
-                              src === 'piston_ice'
-                                ? 'piston_studio'
-                                : src === 'electric_motor'
-                                  ? 'motor_studio'
-                                  : 'design'
-                            );
+                            setRoute(resolveProjectWorkspaceRoute(proj));
                           }}
                           className="min-h-[36px] px-2.5 py-1 bg-[#171717] border border-[#292929] hover:border-[#00D9FF] text-xs text-[#F5F5F5] rounded-[2px]"
                         >

@@ -32,7 +32,12 @@ import {
   generateCamshaftGLBBuffer,
   generateCamshaftOBJString,
   generateCamshaftSTLBuffer,
+  generateValveTimingReportMarkdown,
 } from '@/modules/camshaft/camExport';
+import {
+  generateWorkshopJobSheetHtml,
+  generateWorkshopJobSheetMarkdown,
+} from '@/modules/camshaft/workshopJobSheet';
 import {
   CAMSHAFT_PRESETS,
   DEFAULT_CAMSHAFT_PARAMS,
@@ -57,6 +62,7 @@ import {
   verifyPiston3DHeadGeometry,
 } from '@/modules/piston-engine/pistonEngine';
 import { useAppStore } from '@/stores/useAppStore';
+import { resolveProjectWorkspaceRoute, type ProjectRecord } from '@/types/project';
 import type { CamEngineConfigId, CamMotionLawId } from '@/modules/camshaft/types';
 
 describe('CRAFTLAB Camshaft Designer & Valvetrain Engineering Module', () => {
@@ -1708,5 +1714,127 @@ describe('CRAFTLAB Camshaft Designer & Valvetrain Engineering Module', () => {
       expect(g.minValveBridgeMm, `${cfg.presetId} valve bridge`).toBeGreaterThanOrEqual(1.5);
       expect(g.adjacentFinClearanceMm, `${cfg.presetId} fin clearance`).toBeGreaterThan(0);
     }
+  });
+
+  it('generates a complete workshop mechanic job sheet with cam card, PTV pocket, dial table, and ISO/GUM uncertainty', () => {
+    const vario = CAMSHAFT_PRESETS.find((p) => p.id === 'honda_vario_160_esp_plus')!.params;
+    const analysis = computeCamshaftAnalysis(vario);
+    const asm = buildCamshaftAssemblySpec(vario);
+    const sheet = generateWorkshopJobSheetMarkdown(vario, analysis, asm, 'metric');
+    const embeddedTiming = generateValveTimingReportMarkdown(vario, analysis, 'metric');
+
+    expect(sheet).toContain('CRAFTLAB WORKSHOP JOB SHEET');
+    expect(sheet).toContain('IVO');
+    expect(sheet).toContain('IVC');
+    expect(sheet).toContain('EVO');
+    expect(sheet).toContain('EVC');
+    expect(sheet).toContain('PTV');
+    expect(sheet).toContain('Coak Piston');
+    expect(sheet).toContain('Coil Bind');
+    expect(sheet).toContain('Dial Indicator');
+    expect(sheet).toContain('ZDDP');
+    expect(sheet).toContain('ISO/GUM Uncertainty');
+    expect(sheet).toContain('JCGM 100:2008');
+    expect(sheet).toContain(embeddedTiming);
+    expect(sheet.includes('\u2014')).toBe(false);
+
+    const impSheet = generateWorkshopJobSheetMarkdown(
+      vario,
+      analysis,
+      asm,
+      'imperial',
+      'micrometer_iso3611'
+    );
+    expect(impSheet).toContain('IMPERIAL');
+    expect(impSheet).toContain('ISO 3611:2023 Class 2');
+    expect(impSheet).toContain('in');
+    expect(impSheet.includes('\u2014')).toBe(false);
+
+    const html = generateWorkshopJobSheetHtml(vario, analysis, asm, 'metric');
+    expect(html).toContain('<!doctype html>');
+    expect(html).toContain('CRAFTLAB WORKSHOP JOB SHEET');
+    expect(html).toContain('<pre>');
+  });
+
+  it('routes and persists Camshaft & Piston ICE workshop builds with snapshots across project switches', async () => {
+    const makeStubProject = (patch: Partial<ProjectRecord>): ProjectRecord => ({
+      id: 'stub',
+      name: 'Stub',
+      description: 'Stub',
+      category: 'custom_diy',
+      moduleId: 'custom_diy',
+      isExample: false,
+      archived: false,
+      createdAt: '2026-11-26T00:00:00.000Z',
+      updatedAt: '2026-11-26T00:00:00.000Z',
+      tags: [],
+      versions: [],
+      ...patch,
+    });
+
+    expect(
+      resolveProjectWorkspaceRoute(makeStubProject({ category: 'motorcycle_engine', moduleId: 'motorcycle' }))
+    ).toBe('camshaft_studio');
+    expect(
+      resolveProjectWorkspaceRoute(makeStubProject({ category: 'automotive_engine', moduleId: 'camshaft_valvetrain' }))
+    ).toBe('camshaft_studio');
+    expect(
+      resolveProjectWorkspaceRoute(
+        makeStubProject({
+          category: 'motorcycle_engine',
+          moduleId: 'motorcycle',
+          customParameters: { modelSource: 'piston_ice', presetId: 'single_250' },
+        })
+      )
+    ).toBe('piston_studio');
+    expect(
+      resolveProjectWorkspaceRoute(
+        makeStubProject({
+          category: 'electrical_system',
+          customParameters: { modelSource: 'electric_motor' },
+        })
+      )
+    ).toBe('motor_studio');
+    expect(
+      resolveProjectWorkspaceRoute(makeStubProject({ category: 'rc_aircraft', moduleId: 'aircraft' }))
+    ).toBe('design');
+
+    await useAppStore.getState().initialize();
+
+    const vario = CAMSHAFT_PRESETS.find((p) => p.id === 'honda_vario_160_esp_plus')!.params;
+    const varioStage2 = applyCamStageTuning(vario, vario, 'stage2_roadrace');
+    useAppStore.getState().applyCamshaftPreset(varioStage2);
+    useAppStore.getState().syncPistonEngineFromCamshaft();
+
+    const created = await useAppStore
+      .getState()
+      .createProject('Vario 160 Road Race', 'motorcycle_engine', 'Ported 4V workshop build');
+    expect(resolveProjectWorkspaceRoute(created)).toBe('camshaft_studio');
+    expect(created.camshaftData?.presetId).toBe('honda_vario_160_esp_plus');
+    expect(created.pistonEngineData?.boreMm).toBe(60);
+    expect(created.linkedCamToPiston).toBe(true);
+
+    useAppStore.getState().updateCamshaftParam('intakeCamLiftMm', 7.35);
+    await useAppStore
+      .getState()
+      .saveProjectVersion(created.id, 'v1.0 Stage 2', 'Custom intake lift before dyno');
+
+    const ninja = CAMSHAFT_PRESETS.find((p) => p.id === 'kawasaki_ninja_250_ex250p')!.params;
+    useAppStore.getState().selectProject('example_f22_twin_rc_jet');
+    useAppStore.getState().applyCamshaftPreset(ninja);
+    useAppStore.getState().applyPistonPreset(PISTON_ENGINE_PRESETS[2].params);
+    expect(useAppStore.getState().camshaftParams.presetId).toBe('kawasaki_ninja_250_ex250p');
+    expect(useAppStore.getState().linkedCamToPiston).toBe(false);
+
+    useAppStore.getState().selectProject(created.id);
+    const restoredState = useAppStore.getState();
+    const restoredProj = restoredState.projects.find((p) => p.id === created.id)!;
+    expect(restoredState.camshaftParams.presetId).toBe('honda_vario_160_esp_plus');
+    expect(restoredState.camshaftParams.intakeCamLiftMm).toBeCloseTo(7.35, 3);
+    expect(restoredState.pistonEngineParams.boreMm).toBe(60);
+    expect(restoredState.linkedCamToPiston).toBe(true);
+    expect(restoredProj.versions[0].label).toBe('v1.0 Stage 2');
+    expect(restoredProj.versions[0].camshaftData?.intakeCamLiftMm).toBeCloseTo(7.35, 3);
+    expect(restoredProj.versions[0].pistonEngineData?.boreMm).toBe(60);
   });
 });

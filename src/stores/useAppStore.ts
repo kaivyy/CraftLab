@@ -202,6 +202,50 @@ function saveSessionUi(patch: SavedSessionUi): void {
   }
 }
 
+function isWorkshopBuildProject(proj: ProjectRecord): boolean {
+  return (
+    proj.camshaftData !== undefined ||
+    proj.pistonEngineData !== undefined ||
+    proj.category === 'motorcycle_engine' ||
+    proj.category === 'automotive_engine' ||
+    proj.moduleId === 'camshaft_studio' ||
+    proj.moduleId === 'camshaft_valvetrain' ||
+    proj.customParameters?.modelSource === 'piston_ice'
+  );
+}
+
+function persistActiveWorkshopBuildIfApplicable(
+  state: AppStoreState,
+  nextCam: CamshaftDesignParams,
+  nextPiston: PistonEngineParams,
+  nextLinked: boolean
+): ProjectRecord[] | undefined {
+  const target = state.projects.find((p) => p.id === state.activeProjectId);
+  if (
+    !target ||
+    target.isExample ||
+    !(
+      target.camshaftData !== undefined ||
+      target.pistonEngineData !== undefined ||
+      target.category === 'motorcycle_engine' ||
+      target.category === 'automotive_engine' ||
+      target.moduleId === 'camshaft_studio' ||
+      target.moduleId === 'camshaft_valvetrain'
+    )
+  ) {
+    return undefined;
+  }
+  const updated: ProjectRecord = {
+    ...target,
+    camshaftData: structuredClone(nextCam),
+    pistonEngineData: structuredClone(nextPiston),
+    linkedCamToPiston: nextLinked,
+    updatedAt: new Date().toISOString(),
+  };
+  void craftlabRepository.saveProject(updated);
+  return state.projects.map((p) => (p.id === updated.id ? updated : p));
+}
+
 export type AppRoute =
   | 'dashboard'
   | 'projects'
@@ -571,6 +615,18 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       typeof proj?.customParameters?.presetId === 'string' ? proj.customParameters.presetId : '';
     const nextPatch: Partial<AppStoreState> = { activeProjectId: id };
 
+    if (proj?.camshaftData) {
+      const restoredCam = structuredClone(proj.camshaftData);
+      saveCamshaftParams(restoredCam);
+      nextPatch.camshaftParams = restoredCam;
+    }
+    if (proj?.pistonEngineData) {
+      const restoredPiston = structuredClone(proj.pistonEngineData);
+      savePistonParams(restoredPiston);
+      nextPatch.pistonEngineParams = restoredPiston;
+      nextPatch.linkedCamToPiston = Boolean(proj.linkedCamToPiston);
+    }
+
     if (targetSource) {
       const isAircraft = targetSource === 'real_f22' || targetSource === 'parametric_cad';
       nextPatch.viewport = {
@@ -593,16 +649,21 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
           saveTurbofanParams(found.params);
           nextPatch.turbofanParams = { ...found.params };
         }
-      } else if (targetSource === 'piston_ice' && presetId) {
-        const found = PISTON_ENGINE_PRESETS.find((p) => p.id === presetId);
-        if (found) {
-          savePistonParams(found.params);
-          nextPatch.pistonEngineParams = { ...found.params };
-          nextPatch.linkedCamToPiston = false;
+      } else if (targetSource === 'piston_ice') {
+        if (!proj?.pistonEngineData && presetId) {
+          const found = PISTON_ENGINE_PRESETS.find((p) => p.id === presetId);
+          if (found) {
+            savePistonParams(found.params);
+            nextPatch.pistonEngineParams = { ...found.params };
+            nextPatch.linkedCamToPiston = false;
+          }
         }
-        nextPatch.viewport.pistonViewMode = PISTON_REAL_CAD_ASSETS[presetId]
-          ? 'real_cad'
-          : 'cutaway_kinematics';
+        nextPatch.viewport.pistonViewMode =
+          proj?.pistonEngineData && proj.linkedCamToPiston
+            ? 'cutaway_kinematics'
+            : presetId && PISTON_REAL_CAD_ASSETS[presetId]
+              ? 'real_cad'
+              : 'cutaway_kinematics';
       } else if (targetSource === 'electric_motor' && presetId) {
         const found = ELECTRIC_MOTOR_PRESETS.find((p) => p.id === presetId);
         if (found) {
@@ -613,6 +674,12 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       }
       saveSessionUi({ activeProjectId: id, modelSource: targetSource });
     } else {
+      if (proj?.pistonEngineData && proj.linkedCamToPiston) {
+        nextPatch.viewport = {
+          ...state.viewport,
+          pistonViewMode: 'cutaway_kinematics',
+        };
+      }
       saveSessionUi({ activeProjectId: id });
     }
 
@@ -620,7 +687,36 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   },
 
   createProject: async (name, category, description) => {
-    const proj = createBlankProject(name, category, description);
+    const state = get();
+    const baseProj = createBlankProject(name, category, description);
+    const isWorkshopCat =
+      category === 'motorcycle_engine' ||
+      category === 'automotive_engine' ||
+      category === 'custom_diy';
+    const camSnap = isWorkshopCat ? structuredClone(state.camshaftParams) : undefined;
+    const pistonSnap = isWorkshopCat ? structuredClone(state.pistonEngineParams) : undefined;
+    const linked = isWorkshopCat ? state.linkedCamToPiston : undefined;
+    const customParameters =
+      category === 'motorcycle_engine'
+        ? { ...baseProj.customParameters, modelSource: 'camshaft' }
+        : baseProj.customParameters;
+    const proj: ProjectRecord = {
+      ...baseProj,
+      customParameters,
+      camshaftData: camSnap,
+      pistonEngineData: pistonSnap,
+      linkedCamToPiston: linked,
+      versions: baseProj.versions.map((v, idx) =>
+        idx === 0
+          ? {
+              ...v,
+              camshaftData: camSnap ? structuredClone(camSnap) : undefined,
+              pistonEngineData: pistonSnap ? structuredClone(pistonSnap) : undefined,
+              linkedCamToPiston: linked,
+            }
+          : v
+      ),
+    };
     await craftlabRepository.saveProject(proj);
     const act: ProjectActivityItem = {
       id: `act_${Date.now()}`,
@@ -630,6 +726,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       timestamp: proj.createdAt,
     };
     await craftlabRepository.appendActivity(act);
+    saveSessionUi({ activeProjectId: proj.id });
     set((s) => ({
       projects: [proj, ...s.projects],
       activeProjectId: proj.id,
@@ -795,18 +892,37 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   },
 
   saveProjectVersion: async (id, label, notes) => {
-    const target = get().projects.find((p) => p.id === id);
+    const state = get();
+    const target = state.projects.find((p) => p.id === id);
     if (!target) return;
     const now = new Date().toISOString();
+    const captureLiveWorkshop = target.id === state.activeProjectId && isWorkshopBuildProject(target);
+    const camSnap = captureLiveWorkshop
+      ? structuredClone(state.camshaftParams)
+      : target.camshaftData
+        ? structuredClone(target.camshaftData)
+        : undefined;
+    const pistonSnap = captureLiveWorkshop
+      ? structuredClone(state.pistonEngineParams)
+      : target.pistonEngineData
+        ? structuredClone(target.pistonEngineData)
+        : undefined;
+    const linkedSnap = captureLiveWorkshop ? state.linkedCamToPiston : target.linkedCamToPiston;
     const snap = {
       id: `ver_${Date.now()}`,
       label: label.trim() || `Snapshot ${target.versions.length + 1}`,
       createdAt: now,
       notes: notes.trim() || 'Manual engineering snapshot.',
       aircraftData: target.aircraftData ? structuredClone(target.aircraftData) : undefined,
+      camshaftData: camSnap ? structuredClone(camSnap) : undefined,
+      pistonEngineData: pistonSnap ? structuredClone(pistonSnap) : undefined,
+      linkedCamToPiston: linkedSnap,
     };
     const updated: ProjectRecord = {
       ...target,
+      camshaftData: camSnap ?? target.camshaftData,
+      pistonEngineData: pistonSnap ?? target.pistonEngineData,
+      linkedCamToPiston: linkedSnap ?? target.linkedCamToPiston,
       updatedAt: now,
       versions: [snap, ...target.versions],
     };
@@ -1054,14 +1170,30 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     set((s) => {
       const next = { ...s.pistonEngineParams, [key]: value };
       savePistonParams(next);
-      return { pistonEngineParams: next };
+      const projectsPatch = persistActiveWorkshopBuildIfApplicable(
+        s,
+        s.camshaftParams,
+        next,
+        s.linkedCamToPiston
+      );
+      return { pistonEngineParams: next, ...(projectsPatch ? { projects: projectsPatch } : {}) };
     }),
 
   applyPistonPreset: (params) =>
-    set(() => {
+    set((s) => {
       const next = { ...params };
       savePistonParams(next);
-      return { pistonEngineParams: next, linkedCamToPiston: false };
+      const projectsPatch = persistActiveWorkshopBuildIfApplicable(
+        s,
+        s.camshaftParams,
+        next,
+        false
+      );
+      return {
+        pistonEngineParams: next,
+        linkedCamToPiston: false,
+        ...(projectsPatch ? { projects: projectsPatch } : {}),
+      };
     }),
 
   resetPistonEngineParams: () =>
@@ -1069,21 +1201,43 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       const matched = PISTON_ENGINE_PRESETS.find((p) => p.id === s.pistonEngineParams.presetId)?.params;
       const next = { ...(matched ?? DEFAULT_PISTON_ENGINE_PARAMS) };
       savePistonParams(next);
-      return { pistonEngineParams: next, linkedCamToPiston: false };
+      const projectsPatch = persistActiveWorkshopBuildIfApplicable(
+        s,
+        s.camshaftParams,
+        next,
+        false
+      );
+      return {
+        pistonEngineParams: next,
+        linkedCamToPiston: false,
+        ...(projectsPatch ? { projects: projectsPatch } : {}),
+      };
     }),
 
   updateCamshaftParam: (key, value) =>
     set((s) => {
       const next = { ...s.camshaftParams, [key]: value };
       saveCamshaftParams(next);
-      return { camshaftParams: next };
+      const projectsPatch = persistActiveWorkshopBuildIfApplicable(
+        s,
+        next,
+        s.pistonEngineParams,
+        s.linkedCamToPiston
+      );
+      return { camshaftParams: next, ...(projectsPatch ? { projects: projectsPatch } : {}) };
     }),
 
   applyCamshaftPreset: (params) =>
-    set(() => {
+    set((s) => {
       const next = { ...params };
       saveCamshaftParams(next);
-      return { camshaftParams: next };
+      const projectsPatch = persistActiveWorkshopBuildIfApplicable(
+        s,
+        next,
+        s.pistonEngineParams,
+        s.linkedCamToPiston
+      );
+      return { camshaftParams: next, ...(projectsPatch ? { projects: projectsPatch } : {}) };
     }),
 
   resetCamshaftParams: (section = 'all') =>
@@ -1162,7 +1316,13 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       }
 
       saveCamshaftParams(next);
-      return { camshaftParams: next };
+      const projectsPatch = persistActiveWorkshopBuildIfApplicable(
+        s,
+        next,
+        s.pistonEngineParams,
+        s.linkedCamToPiston
+      );
+      return { camshaftParams: next, ...(projectsPatch ? { projects: projectsPatch } : {}) };
     }),
 
   syncCamshaftFromPistonEngine: () =>
@@ -1172,7 +1332,13 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
         s.pistonEngineParams.presetId
       );
       saveCamshaftParams(synced);
-      return { camshaftParams: synced };
+      const projectsPatch = persistActiveWorkshopBuildIfApplicable(
+        s,
+        synced,
+        s.pistonEngineParams,
+        s.linkedCamToPiston
+      );
+      return { camshaftParams: synced, ...(projectsPatch ? { projects: projectsPatch } : {}) };
     }),
 
   syncPistonEngineFromCamshaft: () =>
@@ -1182,9 +1348,16 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
         s.pistonEngineParams
       );
       savePistonParams(nextPiston);
+      const projectsPatch = persistActiveWorkshopBuildIfApplicable(
+        s,
+        s.camshaftParams,
+        nextPiston,
+        true
+      );
       return {
         pistonEngineParams: nextPiston,
         linkedCamToPiston: true,
+        ...(projectsPatch ? { projects: projectsPatch } : {}),
         viewport: {
           ...s.viewport,
           modelSource: 'piston_ice',
