@@ -28,6 +28,12 @@ import {
   DEFAULT_CAMSHAFT_PARAMS,
   DEFAULT_CUSTOM_SPLINE_POINTS,
 } from '@/modules/camshaft/presets';
+import {
+  buildInitialMeasurementInput,
+  computeGUMUncertainty,
+  computeTdcBisection,
+  solveCustomCamFromMeasurements,
+} from '@/modules/camshaft/camMetrology';
 import type { CamEngineConfigId, CamMotionLawId } from '@/modules/camshaft/types';
 
 describe('CRAFTLAB Camshaft Designer & Valvetrain Engineering Module', () => {
@@ -286,6 +292,69 @@ describe('CRAFTLAB Camshaft Designer & Valvetrain Engineering Module', () => {
       expect(dCam * Math.sin(alpha)).toBeCloseTo(s.camLiftMm, 5);
       expect(dValve * Math.sin(alpha)).toBeCloseTo(s.camLiftMm * ratio, 5);
     }
+  });
+
+  it('computes ISO/GUM uncertainty budgets, TDC piston-stop bisection, and workshop custom cam reconstructions', () => {
+    const gumVernier = computeGUMUncertainty('caliper_vernier_005');
+    const gumDigital = computeGUMUncertainty('caliper_digital_001');
+    const gumMicro = computeGUMUncertainty('micrometer_iso3611');
+
+    expect(gumMicro.expandedU95LiftMm).toBeLessThan(gumDigital.expandedU95LiftMm);
+    expect(gumDigital.expandedU95LiftMm).toBeLessThan(gumVernier.expandedU95LiftMm);
+    expect(gumMicro.suitableForOemWearLimit).toBe(true);
+    expect(gumVernier.suitableForOemWearLimit).toBe(false);
+
+    const tdc = computeTdcBisection(28, -32);
+    expect(tdc.tdcMidpointDeg).toBe(-2);
+    expect(tdc.halfStopAngleDeg).toBe(30);
+
+    const beatPreset = CAMSHAFT_PRESETS.find((p) => p.id === 'honda_beat_110_esp')!;
+    const baseInput = buildInitialMeasurementInput(beatPreset.params, 'caliper_digital_001', 'caliper_only');
+    const caliperRes = solveCustomCamFromMeasurements(
+      {
+        ...baseInput,
+        baseCircleDiameterMm: 26.8,
+        totalLobeHeightInMm: 33.4, // 6.6 mm cam lift
+        totalLobeHeightExMm: 33.1, // 6.3 mm cam lift
+        useRockerCaliperCalc: true,
+        rockerValveArmMm: 25.2,
+        rockerCamArmMm: 21.0, // 1.20:1 rocker ratio
+      },
+      beatPreset.params
+    );
+    expect(caliperRes.nextParams.presetId).toBe('custom_measured');
+    expect(caliperRes.derived.intakeCamLiftMm).toBeCloseTo(6.6, 2);
+    expect(caliperRes.derived.exhaustCamLiftMm).toBeCloseTo(6.3, 2);
+    expect(caliperRes.derived.rockerRatio).toBeCloseTo(1.2, 2);
+    expect(caliperRes.warnings.length).toBeGreaterThan(0);
+
+    const dialSplineRes = solveCustomCamFromMeasurements(
+      {
+        ...baseInput,
+        toolId: 'dial_degree_wheel',
+        mode: 'multipoint_dial',
+        baseCircleDiameterMm: 27.6,
+        totalLobeHeightInMm: 35.1, // 7.5 mm cam lift
+        totalLobeHeightExMm: 34.8,
+        ivoDegBTDC: 16,
+        ivcDegABDC: 52, // Duration = 16 + 180 + 52 = 248 degCA, ICL = 124 - 16 = 108
+        evoDegBBDC: 54,
+        evcDegATDC: 18, // Duration = 252, ECL = 126 - 18 = 108 -> LSA = 108
+        rampLift15Mm: 0.75,
+        rampLift35Mm: 2.6,
+        rampLift55Mm: 5.0,
+        rampLift78Mm: 6.8,
+      },
+      beatPreset.params
+    );
+    expect(dialSplineRes.derived.intakeDurationDegCA).toBe(248);
+    expect(dialSplineRes.derived.exhaustDurationDegCA).toBe(252);
+    expect(dialSplineRes.derived.lsaDegCam).toBe(108);
+    expect(dialSplineRes.nextParams.motionLaw).toBe('custom_spline');
+    const spl = dialSplineRes.nextParams.customSplinePoints;
+    expect(spl[0].liftFrac).toBeLessThan(spl[1].liftFrac);
+    expect(spl[1].liftFrac).toBeLessThan(spl[2].liftFrac);
+    expect(spl[2].liftFrac).toBeLessThan(spl[3].liftFrac);
   });
 
   it('exports valid STL, OBJ, binary GLB, CSV, DXF and meets <50 ms solve benchmark with zero boxGeometry', async () => {

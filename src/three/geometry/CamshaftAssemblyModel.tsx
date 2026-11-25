@@ -1002,7 +1002,7 @@ export function CamshaftAssemblyModel({
                       <Line points={inLobeOutlinePts} color={outlineColor} lineWidth={2} />
                     )}
                     {showDimensions && (selectedShaftId !== 'all' || lobeFocusMode) && (
-                      <Html position={[0, -(rBase + 0.03), 0]} center>
+                      <Html position={[0, -(rBase + 0.03), 0]} center zIndexRange={[20, 0]}>
                         <div className="pointer-events-none whitespace-nowrap bg-[#0D0D0D]/90 border border-[#292929] px-1 py-0.5 text-[8px] font-mono-num text-[#CBD5E1] rounded-[2px]">
                           #{lb.cylinderIndex + 1} {lb.kind === 'intake' ? 'IN' : 'EX'} ({lb.camPhaseDeg.toFixed(0)}C)
                         </div>
@@ -1048,6 +1048,7 @@ export function CamshaftAssemblyModel({
             (intakeShaft?.positionOffsetMm[2] ?? 0) * MM_TO_SCENE,
           ]}
           center
+          zIndexRange={[20, 0]}
         >
           <div className="pointer-events-none whitespace-nowrap bg-[#7F1D1D]/95 border border-[#EF4444] px-1.5 py-0.5 text-[9px] font-mono-num text-[#FEE2E2] rounded-[2px]">
             DANGER: UNDERCUT FLANK ({analysis.dynamics.minCamCurvatureRadiusMm.toFixed(2)} mm)
@@ -1071,6 +1072,7 @@ export function CamshaftAssemblyModel({
               0.18,
             ]}
             center
+            zIndexRange={[20, 0]}
           >
             <div className="pointer-events-none whitespace-nowrap bg-[#0D0D0D]/95 border border-[#00D9FF] px-1.5 py-0.5 text-[9px] sm:text-[10px] font-mono-num text-[#00D9FF] rounded-[2px]">
               Shaft L: {fmtDim(assembly.maxShaftLengthMm)} | {assembly.totalCamshaftCount}x Cams ({assembly.totalLobeCount} Lobes)
@@ -1084,6 +1086,7 @@ export function CamshaftAssemblyModel({
                 primaryShaft.positionOffsetMm[2] * MM_TO_SCENE,
               ]}
               center
+              zIndexRange={[20, 0]}
             >
               <div className="pointer-events-none whitespace-nowrap bg-[#0D0D0D]/95 border border-[#28C78A] px-1.5 py-0.5 text-[9px] sm:text-[10px] font-mono-num text-[#28C78A] rounded-[2px]">
                 Base {fmtDim(params.baseCircleDiameterMm)} | Lift {fmtDim(params.intakeCamLiftMm)} | W {fmtDim(params.lobeWidthMm)}

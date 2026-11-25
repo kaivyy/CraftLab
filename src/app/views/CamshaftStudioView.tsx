@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ChevronDown, ChevronUp, Sliders } from 'lucide-react';
+import { ChevronDown, ChevronUp, HelpCircle, Sliders } from 'lucide-react';
 import { useAppStore } from '@/stores/useAppStore';
 import {
   CAM_FUEL_CHEMISTRY,
@@ -28,6 +28,10 @@ import { PISTON_ENGINE_PRESETS } from '@/modules/piston-engine/pistonEngine';
 import { CamshaftViewport } from '@/three/viewport/CamshaftViewport';
 import { CamshaftChartsPanel } from '@/components/charts/CamshaftChartsPanel';
 import {
+  CamshaftMetrologyGuideModal,
+  CustomWorkshopMeasurementPanel,
+} from '@/components/camshaft/CamshaftMeasurementTools';
+import {
   AlertBanner,
   CadDropdown,
   FitStatusBadge,
@@ -50,6 +54,8 @@ export function CamshaftStudioView() {
   const [unitSystem, setUnitSystem] = useState<CamUnitSystem>('metric');
   const [manualCrankDeg, setManualCrankDeg] = useState(360);
   const [selectedShaftId, setSelectedShaftId] = useState<string>('all');
+  const [sourceTab, setSourceTab] = useState<'preset' | 'custom_measure'>('preset');
+  const [showMetrologyGuide, setShowMetrologyGuide] = useState(false);
   const [mobileSheetExpanded, setMobileSheetExpanded] = useState(false);
   const [showEquations, setShowEquations] = useState(false);
   const [isDesktop, setIsDesktop] = useState(() =>
@@ -244,32 +250,74 @@ export function CamshaftStudioView() {
         )}
       </div>
 
-      {/* 1. Target Engine, Preset & Multi-Cam Architecture */}
+      {/* 1. Target Engine, Preset / Custom Workshop Measurement & Multi-Cam Architecture */}
       <Panel
-        title="Engine Configuration & Presets"
-        subtitle={activePreset.reference}
+        title="Engine Configuration, Presets & Ukur Sendiri"
+        subtitle={
+          camshaftParams.presetId === 'custom_measured'
+            ? 'Profil Custom Hasil Pengukuran Bengkel (ISO 13385-1 / ISO 3611 / ISO 463)'
+            : activePreset.reference
+        }
         action={<ProvenanceTag provenance="theoretical" compact />}
       >
         <div className="space-y-2 text-xs">
-          <div>
-            <span className="block text-[10px] uppercase tracking-wider text-[#8A8A8A] mb-1">
-              Drag Race / OEM Camshaft Preset
-            </span>
-            <CadDropdown
-              ariaLabel="Camshaft Workshop Preset"
-              prefix="Preset"
-              value={camshaftParams.presetId}
-              options={CAMSHAFT_PRESETS.map((p) => ({
-                value: p.id,
-                label: p.label,
-                shortLabel: p.shortLabel,
-              }))}
-              onChange={(val) => {
-                const found = CAMSHAFT_PRESETS.find((p) => p.id === val);
-                if (found) applyCamshaftPreset(found.params);
-              }}
-            />
+          <div className="grid grid-cols-2 gap-1" role="tablist" aria-label="Sumber Profil Camshaft">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={sourceTab === 'preset'}
+              onClick={() => setSourceTab('preset')}
+              className={`min-h-[30px] px-2 py-1 text-[11px] font-medium rounded-[2px] border ${
+                sourceTab === 'preset'
+                  ? 'border-[#00D9FF] bg-[#00D9FF]/15 text-[#00D9FF]'
+                  : 'border-[#292929] bg-[#141414] text-[#D4D4D4]'
+              }`}
+            >
+              Preset OEM / Drag (15)
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={sourceTab === 'custom_measure'}
+              onClick={() => setSourceTab('custom_measure')}
+              className={`min-h-[30px] px-2 py-1 text-[11px] font-medium rounded-[2px] border ${
+                sourceTab === 'custom_measure'
+                  ? 'border-[#28C78A] bg-[#28C78A]/15 text-[#28C78A]'
+                  : 'border-[#292929] bg-[#141414] text-[#D4D4D4]'
+              }`}
+            >
+              Ukur Sendiri (Custom)
+            </button>
           </div>
+
+          {sourceTab === 'preset' ? (
+            <div>
+              <span className="block text-[10px] uppercase tracking-wider text-[#8A8A8A] mb-1">
+                Drag Race / OEM Camshaft Preset
+              </span>
+              <CadDropdown
+                ariaLabel="Camshaft Workshop Preset"
+                prefix="Preset"
+                value={camshaftParams.presetId === 'custom_measured' ? activePreset.id : camshaftParams.presetId}
+                options={CAMSHAFT_PRESETS.map((p) => ({
+                  value: p.id,
+                  label: p.label,
+                  shortLabel: p.shortLabel,
+                }))}
+                onChange={(val) => {
+                  const found = CAMSHAFT_PRESETS.find((p) => p.id === val);
+                  if (found) applyCamshaftPreset(found.params);
+                }}
+              />
+            </div>
+          ) : (
+            <CustomWorkshopMeasurementPanel
+              currentParams={camshaftParams}
+              unitSystem={unitSystem}
+              onApplyMeasuredParams={(next) => applyCamshaftPreset(next)}
+              onOpenMetrologyGuide={() => setShowMetrologyGuide(true)}
+            />
+          )}
 
           <div>
             <span className="block text-[10px] uppercase tracking-wider text-[#8A8A8A] mb-1">
@@ -721,7 +769,11 @@ export function CamshaftStudioView() {
       <div className="bg-[#0D0D0D] border-b border-[#292929] px-3 py-2 flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
           <h1 className="text-xs sm:text-sm font-semibold text-[#F5F5F5] truncate">
-            Camshaft Designer &amp; Valvetrain Engineering ({activePreset.label})
+            Camshaft Designer &amp; Valvetrain Engineering (
+            {camshaftParams.presetId === 'custom_measured'
+              ? 'Custom Ukur Bengkel'
+              : activePreset.label}
+            )
           </h1>
           <p className="text-[11px] text-[#8A8A8A] truncate">
             Conjugate Profile Synthesis, Drag/Race Cam Cards, Hertz Contact &amp; Spring Float Solver
@@ -759,6 +811,15 @@ export function CamshaftStudioView() {
               Imperial (in / ksi)
             </button>
           </div>
+
+          <button
+            type="button"
+            onClick={() => setShowMetrologyGuide(true)}
+            className="min-h-[28px] inline-flex items-center gap-1 px-2.5 text-[11px] font-medium rounded-[2px] border border-[#00D9FF]/60 bg-[#00D9FF]/10 text-[#00D9FF] hover:bg-[#00D9FF]/20"
+          >
+            <HelpCircle className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Panduan Alat &amp; Ukur</span>
+          </button>
 
           <button
             type="button"
@@ -916,6 +977,10 @@ export function CamshaftStudioView() {
           </div>
         )}
       </div>
+      <CamshaftMetrologyGuideModal
+        open={showMetrologyGuide}
+        onClose={() => setShowMetrologyGuide(false)}
+      />
     </div>
   );
 }
