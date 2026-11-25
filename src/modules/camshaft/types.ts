@@ -151,6 +151,9 @@ export interface CamCyclePoint720 {
   exhaustAccelMs2: number;
   intakeJerkMs3: number;
   exhaustJerkMs3: number;
+  pistonDepthFromTdcMm: number;
+  intakePtvClearanceMm: number;
+  exhaustPtvClearanceMm: number;
 }
 
 export interface CamTimingCard {
@@ -268,6 +271,12 @@ export interface CamDynamicsSummary {
   shaftTwistDeg: number;
   shaftWallThicknessMm: number;
   hollowWeightSavingsPct: number;
+  minIntakePtvMm: number;
+  minExhaustPtvMm: number;
+  minIntakePtvCrankDeg: number;
+  minExhaustPtvCrankDeg: number;
+  requiredIntakePocketMm: number;
+  requiredExhaustPocketMm: number;
 }
 
 export type ValveTimingDetectionMode = 'seat' | 'checking_height' | 'custom_threshold';

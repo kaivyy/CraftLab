@@ -1028,4 +1028,105 @@ describe('CRAFTLAB Camshaft Designer & Valvetrain Engineering Module', () => {
       0
     );
   });
+
+  it('computes exact slider-crank piston depth and PTV clearance across 0..720 degCA', () => {
+    const dragCam = CAMSHAFT_PRESETS.find((p) => p.id === 'drag_boreup_200cc_1cyl')!.params;
+    const res = computeCamshaftAnalysis(dragCam);
+    // Phase 1 unified 0-720 degCA convention: 0 = TDC Overlap, 180 = BDC Intake, 360 = TDC Combustion, 540 = BDC Power
+    const tdcOvl = res.cycleSeries720[0]; // 0 degCA (TDC Overlap)
+    const midIntake = res.cycleSeries720[45]; // 90 degCA (mid-intake stroke)
+    const bdcIn = res.cycleSeries720[90]; // 180 degCA (BDC Intake)
+    const tdcComb = res.cycleSeries720[180]; // 360 degCA (TDC Combustion)
+    const bdcPwr = res.cycleSeries720[270]; // 540 degCA (BDC Power)
+
+    expect(tdcOvl.pistonDepthFromTdcMm).toBeCloseTo(0, 3);
+    expect(midIntake.pistonDepthFromTdcMm).toBeGreaterThan(dragCam.strokeMm * 0.5);
+    expect(bdcIn.pistonDepthFromTdcMm).toBeCloseTo(dragCam.strokeMm, 2);
+    expect(tdcComb.pistonDepthFromTdcMm).toBeCloseTo(0, 3);
+    expect(bdcPwr.pistonDepthFromTdcMm).toBeCloseTo(dragCam.strokeMm, 2);
+
+    expect(Number.isFinite(res.dynamics.minIntakePtvMm)).toBe(true);
+    expect(Number.isFinite(res.dynamics.minExhaustPtvMm)).toBe(true);
+    expect(Number.isFinite(res.dynamics.minIntakePtvCrankDeg)).toBe(true);
+    expect(Number.isFinite(res.dynamics.minExhaustPtvCrankDeg)).toBe(true);
+    expect(res.dynamics.minIntakePtvCrankDeg).toBeGreaterThanOrEqual(0);
+    expect(res.dynamics.minIntakePtvCrankDeg).toBeLessThanOrEqual(720);
+    expect(res.dynamics.minExhaustPtvCrankDeg).toBeGreaterThanOrEqual(0);
+    expect(res.dynamics.minExhaustPtvCrankDeg).toBeLessThanOrEqual(720);
+    expect(res.dynamics.requiredIntakePocketMm).toBeGreaterThanOrEqual(0);
+    expect(res.dynamics.requiredExhaustPocketMm).toBeGreaterThanOrEqual(0);
+    expect(res.dynamics.minIntakePtvMm + res.dynamics.requiredIntakePocketMm).toBeGreaterThanOrEqual(1.499);
+    expect(res.dynamics.minExhaustPtvMm + res.dynamics.requiredExhaustPocketMm).toBeGreaterThanOrEqual(1.999);
+
+    const seriesMinIn = Math.min(...res.cycleSeries720.map((pt) => pt.intakePtvClearanceMm));
+    const seriesMinEx = Math.min(...res.cycleSeries720.map((pt) => pt.exhaustPtvClearanceMm));
+    expect(res.dynamics.minIntakePtvMm).toBeCloseTo(seriesMinIn, 2);
+    expect(res.dynamics.minExhaustPtvMm).toBeCloseTo(seriesMinEx, 2);
+
+    // Chamber-type seat recess physics at TDC (zero lift isolates nominal 1.0 mm deck + seat recess):
+    // Flat diesel = 0.0 mm, OHV wedge = 0.6 mm, Pentroof DOHC/SOHC = 1.2 mm
+    const zeroLiftFlatDiesel = computeCamshaftAnalysis({
+      ...DEFAULT_CAMSHAFT_PARAMS,
+      valvetrainArch: 'dohc',
+      fuelType: 'diesel_cetane51',
+      valveIncludedAngleDeg: 0,
+      intakeCamLiftMm: 0,
+      exhaustCamLiftMm: 0,
+    });
+    const zeroLiftOhv = computeCamshaftAnalysis({
+      ...DEFAULT_CAMSHAFT_PARAMS,
+      valvetrainArch: 'ohv',
+      fuelType: 'pump_98',
+      valveIncludedAngleDeg: 15,
+      intakeCamLiftMm: 0,
+      exhaustCamLiftMm: 0,
+    });
+    const zeroLiftPentroof = computeCamshaftAnalysis({
+      ...DEFAULT_CAMSHAFT_PARAMS,
+      valvetrainArch: 'dohc',
+      fuelType: 'pump_98',
+      valveIncludedAngleDeg: 28,
+      intakeCamLiftMm: 0,
+      exhaustCamLiftMm: 0,
+    });
+    expect(zeroLiftFlatDiesel.cycleSeries720[0].intakePtvClearanceMm).toBeCloseTo(1.0, 3);
+    expect(zeroLiftOhv.cycleSeries720[0].intakePtvClearanceMm).toBeCloseTo(1.6, 3);
+    expect(zeroLiftPentroof.cycleSeries720[0].intakePtvClearanceMm).toBeCloseTo(2.2, 3);
+
+    // Splayed valves (larger included angle) reduce axial vertical projection (cos(halfIncl)) -> more PTV clearance
+    const narrowAngle = computeCamshaftAnalysis({
+      ...DEFAULT_CAMSHAFT_PARAMS,
+      valvetrainArch: 'dohc',
+      fuelType: 'pump_98',
+      valveIncludedAngleDeg: 10,
+    });
+    const wideAngle = computeCamshaftAnalysis({
+      ...DEFAULT_CAMSHAFT_PARAMS,
+      valvetrainArch: 'dohc',
+      fuelType: 'pump_98',
+      valveIncludedAngleDeg: 44,
+    });
+    expect(wideAngle.dynamics.minIntakePtvMm).toBeGreaterThan(narrowAngle.dynamics.minIntakePtvMm);
+
+    // Every preset in CAMSHAFT_PRESETS (57 presets) yields finite PTV metrics and 0 critical health violations
+    for (const preset of CAMSHAFT_PRESETS) {
+      const pRes = computeCamshaftAnalysis(preset.params);
+      const pAsm = buildCamshaftAssemblySpec(preset.params);
+      const pHealth = evaluateCamshaftHealth(preset.params, pRes, pAsm);
+      expect(pHealth.criticalCount, `${preset.id} criticalCount`).toBe(0);
+      expect(Number.isFinite(pRes.dynamics.minIntakePtvMm), `${preset.id} minIntakePtvMm`).toBe(true);
+      expect(Number.isFinite(pRes.dynamics.minExhaustPtvMm), `${preset.id} minExhaustPtvMm`).toBe(true);
+      expect(Number.isFinite(pRes.dynamics.requiredIntakePocketMm), `${preset.id} reqInPocket`).toBe(true);
+      expect(Number.isFinite(pRes.dynamics.requiredExhaustPocketMm), `${preset.id} reqExPocket`).toBe(true);
+      expect(
+        pRes.cycleSeries720.every(
+          (pt) =>
+            Number.isFinite(pt.pistonDepthFromTdcMm) &&
+            Number.isFinite(pt.intakePtvClearanceMm) &&
+            Number.isFinite(pt.exhaustPtvClearanceMm)
+        ),
+        `${preset.id} cycleSeries720 PTV finite`
+      ).toBe(true);
+    }
+  });
 });

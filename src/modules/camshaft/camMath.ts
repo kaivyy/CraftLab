@@ -726,12 +726,10 @@ export function computeCamshaftAnalysis(
 
   // Dynamic Compression Ratio driven by curve-derived seat IVC (Heywood/Wallace fallback only if non-finite)
   const ivcSeatABDC = inSeat.seatDurationDegCA * 0.5 + iclDegCA - 180;
-  const ivcAfterTdcRad = (180 + Math.max(25, Math.min(125, ivcSeatABDC))) * DEG2RAD;
+  const ivcAfterTdcDeg = 180 + Math.max(25, Math.min(125, ivcSeatABDC));
   const rCrank = params.strokeMm * 0.5;
   const lRod = Math.max(rCrank * 1.35, params.conRodLengthMm);
-  const sFromTdc =
-    rCrank * (1 - Math.cos(ivcAfterTdcRad)) +
-    (lRod - Math.sqrt(Math.max(1, lRod * lRod - Math.pow(rCrank * Math.sin(ivcAfterTdcRad), 2))));
+  const sFromTdc = computeSliderCrankDepthMm(ivcAfterTdcDeg, rCrank, lRod);
   const sweptFracRemaining = Math.max(0.25, Math.min(1, sFromTdc / Math.max(20, params.strokeMm)));
   const fallbackDynamicCompressionRatio =
     1 + (Math.max(5, params.staticCompressionRatio) - 1) * sweptFracRemaining;
@@ -765,12 +763,59 @@ export function computeCamshaftAnalysis(
   //   Intake centerline  = iclDegCA + trimCA
   //   Exhaust centerline = 720 - eclDegCA + trimCA
   const trimCA = (params.lobeAngularTrimDegCam ?? 0) * 2;
+  const rCrankPtv = Math.max(10, sanitizeFinite(params.strokeMm, 60, 20, 150) * 0.5);
+  const lRodPtv = Math.max(rCrankPtv * 1.35, sanitizeFinite(params.conRodLengthMm, 110, 40, 260));
+  const defaultValveInclDeg =
+    params.fuelType === 'diesel_cetane51'
+      ? 0
+      : params.valvetrainArch === 'ohv'
+        ? 15
+        : params.valvetrainArch === 'dohc'
+          ? 28
+          : (params.intakeValvesPerCyl ?? 1) === 2
+            ? 38
+            : 52;
+  const resolvedValveInclDeg = sanitizeFinite(
+    params.valveIncludedAngleDeg,
+    defaultValveInclDeg,
+    0,
+    62
+  );
+  const halfInclRad =
+    resolvedValveInclDeg * (params.valvetrainArch === 'ohv' ? 1 : 0.5) * DEG2RAD;
+  const cosValvePtv = Math.cos(halfInclRad);
+  const nominalDeckClearanceMm = 1.0; // MLS head gasket + piston-to-deck squish clearance
+  // Physical valve-seat recess inside combustion chamber (Heywood Ch. 2: flat diesel = 0.0 mm flush firedeck, wedge OHV = 0.6 mm, pentroof/hemi = 1.2 mm)
+  const seatRecessMm =
+    params.fuelType === 'diesel_cetane51' || resolvedValveInclDeg <= 0.5
+      ? 0.0
+      : params.valvetrainArch === 'ohv'
+        ? 0.6
+        : 1.2;
+
+  let minIntakePtvRaw = Infinity;
+  let minExhaustPtvRaw = Infinity;
+  let minIntakePtvCrankDeg = 0;
+  let minExhaustPtvCrankDeg = 0;
   const cycleSeries720: CamCyclePoint720[] = [];
   for (let ca = 0; ca <= 720; ca += 2) {
     const inLocalCamDeg = (ca - (iclDegCA + trimCA)) * 0.5;
     const exLocalCamDeg = (ca - (720 - eclDegCA + trimCA)) * 0.5;
     const inS = sampleCamProfileAtDegCam(intakeProfile, inLocalCamDeg);
     const exS = sampleCamProfileAtDegCam(exhaustProfile, exLocalCamDeg);
+    const pistonDepthFromTdcMm = computeSliderCrankDepthMm(ca, rCrankPtv, lRodPtv);
+    const intakePtvClearanceMm =
+      pistonDepthFromTdcMm + nominalDeckClearanceMm + seatRecessMm - inS.valveLiftMm * cosValvePtv;
+    const exhaustPtvClearanceMm =
+      pistonDepthFromTdcMm + nominalDeckClearanceMm + seatRecessMm - exS.valveLiftMm * cosValvePtv;
+    if (intakePtvClearanceMm < minIntakePtvRaw) {
+      minIntakePtvRaw = intakePtvClearanceMm;
+      minIntakePtvCrankDeg = ca;
+    }
+    if (exhaustPtvClearanceMm < minExhaustPtvRaw) {
+      minExhaustPtvRaw = exhaustPtvClearanceMm;
+      minExhaustPtvCrankDeg = ca;
+    }
     cycleSeries720.push({
       crankAngleDeg: ca,
       camAngleDeg: ca * 0.5,
@@ -784,6 +829,9 @@ export function computeCamshaftAnalysis(
       exhaustAccelMs2: exS.valveAccelMs2,
       intakeJerkMs3: inS.valveJerkMs3,
       exhaustJerkMs3: exS.valveJerkMs3,
+      pistonDepthFromTdcMm: Number(pistonDepthFromTdcMm.toFixed(4)),
+      intakePtvClearanceMm: Number(intakePtvClearanceMm.toFixed(4)),
+      exhaustPtvClearanceMm: Number(exhaustPtvClearanceMm.toFixed(4)),
     });
   }
 
@@ -979,6 +1027,15 @@ export function computeCamshaftAnalysis(
   const shaftTwistDeg = Number((twistRad * RAD2DEG).toFixed(3));
   const hollowWeightSavingsPct = Number((((coreBore * coreBore) / (outerD * outerD)) * 100).toFixed(1));
 
+  const minIntakePtvMm = Number(
+    (Number.isFinite(minIntakePtvRaw) ? minIntakePtvRaw : nominalDeckClearanceMm).toFixed(2)
+  );
+  const minExhaustPtvMm = Number(
+    (Number.isFinite(minExhaustPtvRaw) ? minExhaustPtvRaw : nominalDeckClearanceMm).toFixed(2)
+  );
+  const requiredIntakePocketMm = Number(Math.max(0, 1.5 - minIntakePtvMm).toFixed(2));
+  const requiredExhaustPocketMm = Number(Math.max(0, 2.0 - minExhaustPtvMm).toFixed(2));
+
   const dynamics: CamDynamicsSummary = {
     maxIntakeVelMmPerDeg: Number(maxInVel.toFixed(4)),
     maxIntakeValveVelMs: Number(maxInValveVelMs.toFixed(2)),
@@ -1020,6 +1077,12 @@ export function computeCamshaftAnalysis(
     shaftTwistDeg,
     shaftWallThicknessMm,
     hollowWeightSavingsPct,
+    minIntakePtvMm,
+    minExhaustPtvMm,
+    minIntakePtvCrankDeg,
+    minExhaustPtvCrankDeg,
+    requiredIntakePocketMm,
+    requiredExhaustPocketMm,
   };
 
   const dangers = buildCamDangerReport(params, timingCard, dynamics, mat.allowableHertzMPa, isFlat);
@@ -1357,4 +1420,18 @@ export function getFourStrokePhaseAtCrankDeg(
 
 function minCamCurvatureRadiusOrFallback(v: number): number {
   return Number.isFinite(v) && Math.abs(v) > 0.25 ? v : 1.0;
+}
+
+/** Exact slider-crank piston crown depth below TDC (mm) at crankshaft angle relative to TDC. */
+function computeSliderCrankDepthMm(
+  crankAngleDeg: number,
+  crankRadiusMm: number,
+  conRodLengthMm: number
+): number {
+  const rad = crankAngleDeg * DEG2RAD;
+  const rSin = crankRadiusMm * Math.sin(rad);
+  return (
+    crankRadiusMm * (1 - Math.cos(rad)) +
+    (conRodLengthMm - Math.sqrt(Math.max(1, conRodLengthMm * conRodLengthMm - rSin * rSin)))
+  );
 }
