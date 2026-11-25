@@ -3,7 +3,6 @@ import {
   Area,
   CartesianGrid,
   ComposedChart,
-  Legend,
   Line,
   LineChart,
   ReferenceLine,
@@ -672,6 +671,23 @@ export function CamshaftChartsPanel({
   );
   const [localCrankOverride, setLocalCrankOverride] = useState<number | null>(null);
   const [showOemOverlay, setShowOemOverlay] = useState(false);
+  const [isNarrowViewport, setIsNarrowViewport] = useState<boolean>(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
+    return window.matchMedia('(max-width: 639px)').matches;
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(max-width: 639px)');
+    const syncNarrow = () => setIsNarrowViewport(mq.matches);
+    syncNarrow();
+    if (typeof mq.addEventListener === 'function') {
+      mq.addEventListener('change', syncNarrow);
+      return () => mq.removeEventListener('change', syncNarrow);
+    }
+    mq.addListener(syncNarrow);
+    return () => mq.removeListener(syncNarrow);
+  }, []);
 
   useEffect(() => {
     setLocalCrankOverride(null);
@@ -932,11 +948,11 @@ export function CamshaftChartsPanel({
             </span>
           </div>
 
-          <div className="w-full h-[225px] cursor-crosshair">
+          <div data-testid="valve-lift-chart-container" className="w-full h-[235px] sm:h-[250px] cursor-crosshair">
             <ResponsiveContainer width="100%" height="100%">
               <ComposedChart
                 data={valveLiftData}
-                margin={{ top: 10, right: 16, left: 0, bottom: 14 }}
+                margin={{ top: 24, right: 16, left: 0, bottom: 6 }}
                 onClick={(state) => {
                   const rawLabel = (state as { activeLabel?: string | number } | null)?.activeLabel;
                   if (rawLabel !== undefined) {
@@ -952,44 +968,50 @@ export function CamshaftChartsPanel({
                   dataKey="ca"
                   type="number"
                   domain={[0, 720]}
-                  ticks={[0, 90, 180, 270, 360, 450, 540, 630, 720]}
+                  ticks={
+                    isNarrowViewport
+                      ? [0, 180, 360, 540, 720]
+                      : [0, 90, 180, 270, 360, 450, 540, 630, 720]
+                  }
+                  tick={{ fill: '#94A3B8', fontSize: 10 }}
+                  tickMargin={6}
+                  padding={{ left: 4, right: 8 }}
+                  stroke="#292929"
+                />
+                <YAxis
                   tick={{ fill: '#94A3B8', fontSize: 10 }}
                   stroke="#292929"
-                  label={{
-                    value: 'Crankshaft Angle (degCA: 0/720 TDC Overlap, 360 TDC Fire)',
-                    position: 'insideBottom',
-                    offset: -8,
-                    fill: '#94A3B8',
-                    fontSize: 10,
-                  }}
+                  width={40}
+                  tickMargin={4}
+                  domain={[0, 'auto']}
                 />
-                <YAxis tick={{ fill: '#94A3B8', fontSize: 10 }} stroke="#292929" width={46} />
                 <Tooltip
+                  wrapperStyle={{ zIndex: 30, pointerEvents: 'none' }}
                   contentStyle={{
                     backgroundColor: '#111111',
                     borderColor: '#292929',
                     fontSize: '11px',
                     color: '#F5F5F5',
                   }}
+                  labelFormatter={(val) => `${val} degCA`}
                 />
-                <Legend wrapperStyle={{ fontSize: '11px' }} />
                 <ReferenceLine
                   x={180}
                   stroke="#475569"
                   strokeDasharray="3 3"
-                  label={{ value: '180 BDC', position: 'insideTop', fill: '#94A3B8', fontSize: 9 }}
+                  label={{ value: '180 BDC', position: 'top', offset: 6, fill: '#94A3B8', fontSize: 9 }}
                 />
                 <ReferenceLine
                   x={360}
                   stroke="#F2B84B"
                   strokeDasharray="3 3"
-                  label={{ value: '360 TDC Fire', position: 'insideTop', fill: '#F2B84B', fontSize: 9 }}
+                  label={{ value: '360 Fire', position: 'top', offset: 6, fill: '#F2B84B', fontSize: 9 }}
                 />
                 <ReferenceLine
                   x={540}
                   stroke="#475569"
                   strokeDasharray="3 3"
-                  label={{ value: '540 BDC', position: 'insideTop', fill: '#94A3B8', fontSize: 9 }}
+                  label={{ value: '540 BDC', position: 'top', offset: 6, fill: '#94A3B8', fontSize: 9 }}
                 />
                 {effectiveValveTiming.thresholdMm > 0 && (
                   <ReferenceLine
@@ -1053,6 +1075,45 @@ export function CamshaftChartsPanel({
                 />
               </ComposedChart>
             </ResponsiveContainer>
+          </div>
+
+          <div
+            data-testid="valve-lift-legend"
+            className="pt-1 border-t border-[#1E1E1E] space-y-1.5"
+          >
+            <div className="text-[10px] font-mono-num text-[#94A3B8] text-center">
+              Crankshaft Angle (degCA: 0/720 TDC Overlap, 360 TDC Fire)
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-x-3.5 gap-y-1 text-[10px] sm:text-[11px] font-mono-num">
+              <span className="inline-flex items-center gap-1.5 text-[#00D9FF]">
+                <span className="inline-block w-3 h-0.5 bg-[#00D9FF]" aria-hidden="true" />
+                <span>Intake Valve Lift ({lenUnit})</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5 text-[#FB923C]">
+                <span className="inline-block w-3 h-0.5 bg-[#FB923C]" aria-hidden="true" />
+                <span>Exhaust Valve Lift ({lenUnit})</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5 text-[#A78BFA]">
+                <span className="inline-block w-3 border-t-2 border-dashed border-[#A78BFA]" aria-hidden="true" />
+                <span>Piston Proximity @ TDC ({lenUnit})</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5 text-[#28C78A]">
+                <span className="inline-block w-0.5 h-3 bg-[#28C78A]" aria-hidden="true" />
+                <span>Active Crank ({normalizedCrankDeg.toFixed(0)} CA)</span>
+              </span>
+              {showOemOverlay && (
+                <>
+                  <span className="inline-flex items-center gap-1.5 text-[#67E8F9]">
+                    <span className="inline-block w-3 border-t-2 border-dashed border-[#67E8F9]" aria-hidden="true" />
+                    <span>OEM In ({lenUnit})</span>
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 text-[#FDBA74]">
+                    <span className="inline-block w-3 border-t-2 border-dashed border-[#FDBA74]" aria-hidden="true" />
+                    <span>OEM Ex ({lenUnit})</span>
+                  </span>
+                </>
+              )}
+            </div>
           </div>
 
           {/* Selected-Angle Live Inspection Strip */}
@@ -1145,25 +1206,49 @@ export function CamshaftChartsPanel({
 
       {tab === 'cam_lift' && (
         <div className="border border-[#292929] bg-[#080808] rounded-[2px] p-2.5 flex flex-col lg:flex-row gap-3 items-center">
-          <div className="flex-1 w-full h-[210px]">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={camLiftData} margin={{ top: 6, right: 16, left: 0, bottom: 14 }}>
-                <CartesianGrid stroke="#222222" strokeDasharray="2 2" />
-                <XAxis
-                  dataKey="camDeg"
-                  tick={{ fill: '#94A3B8', fontSize: 10 }}
-                  stroke="#292929"
-                  label={{ value: 'Lobe-Local Camshaft Angle (degCam)', position: 'insideBottom', offset: -8, fill: '#94A3B8', fontSize: 10 }}
-                />
-                <YAxis yAxisId="left" tick={{ fill: '#00D9FF', fontSize: 10 }} stroke="#292929" width={44} />
-                <YAxis yAxisId="right" orientation="right" tick={{ fill: '#F2B84B', fontSize: 10 }} stroke="#292929" width={42} />
-                <Tooltip contentStyle={{ backgroundColor: '#111111', borderColor: '#292929', fontSize: '11px', color: '#F5F5F5' }} />
-                <Legend wrapperStyle={{ fontSize: '11px' }} />
-                <Line yAxisId="left" type="monotone" dataKey="inCam" name={`Intake Cam Lift (${lenUnit})`} stroke="#00D9FF" strokeWidth={2} dot={false} />
-                <Line yAxisId="left" type="monotone" dataKey="exCam" name={`Exhaust Cam Lift (${lenUnit})`} stroke="#FB923C" strokeWidth={2} dot={false} />
-                <Line yAxisId="right" type="monotone" dataKey="phi" name="Pressure Angle (deg)" stroke="#F2B84B" strokeWidth={1.6} dot={false} />
-              </LineChart>
-            </ResponsiveContainer>
+          <div className="flex-1 w-full space-y-1.5">
+            <div className="w-full h-[210px]">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={camLiftData} margin={{ top: 10, right: 8, left: 0, bottom: 6 }}>
+                  <CartesianGrid stroke="#222222" strokeDasharray="2 2" />
+                  <XAxis
+                    dataKey="camDeg"
+                    tick={{ fill: '#94A3B8', fontSize: 10 }}
+                    tickMargin={6}
+                    stroke="#292929"
+                  />
+                  <YAxis yAxisId="left" tick={{ fill: '#00D9FF', fontSize: 10 }} stroke="#292929" width={40} tickMargin={4} />
+                  <YAxis yAxisId="right" orientation="right" tick={{ fill: '#F2B84B', fontSize: 10 }} stroke="#292929" width={38} tickMargin={4} />
+                  <Tooltip
+                    wrapperStyle={{ zIndex: 30, pointerEvents: 'none' }}
+                    contentStyle={{ backgroundColor: '#111111', borderColor: '#292929', fontSize: '11px', color: '#F5F5F5' }}
+                    labelFormatter={(val) => `${val} degCam`}
+                  />
+                  <Line yAxisId="left" type="monotone" dataKey="inCam" name={`Intake Cam Lift (${lenUnit})`} stroke="#00D9FF" strokeWidth={2} dot={false} />
+                  <Line yAxisId="left" type="monotone" dataKey="exCam" name={`Exhaust Cam Lift (${lenUnit})`} stroke="#FB923C" strokeWidth={2} dot={false} />
+                  <Line yAxisId="right" type="monotone" dataKey="phi" name="Pressure Angle (deg)" stroke="#F2B84B" strokeWidth={1.6} dot={false} />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+            <div className="pt-1 border-t border-[#1E1E1E] space-y-1">
+              <div className="text-[10px] font-mono-num text-[#94A3B8] text-center">
+                Lobe-Local Camshaft Angle (degCam)
+              </div>
+              <div className="flex flex-wrap items-center justify-center gap-x-3.5 gap-y-1 text-[10px] sm:text-[11px] font-mono-num">
+                <span className="inline-flex items-center gap-1.5 text-[#00D9FF]">
+                  <span className="inline-block w-3 h-0.5 bg-[#00D9FF]" aria-hidden="true" />
+                  <span>Intake Cam Lift ({lenUnit})</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5 text-[#FB923C]">
+                  <span className="inline-block w-3 h-0.5 bg-[#FB923C]" aria-hidden="true" />
+                  <span>Exhaust Cam Lift ({lenUnit})</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5 text-[#F2B84B]">
+                  <span className="inline-block w-3 h-0.5 bg-[#F2B84B]" aria-hidden="true" />
+                  <span>Pressure Angle (deg)</span>
+                </span>
+              </div>
+            </div>
           </div>
           <LobeCrossSectionPreviewSvg
             analysis={analysis}

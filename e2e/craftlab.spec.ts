@@ -954,9 +954,63 @@ test.describe('CRAFTLAB Desktop, Tablet & Mobile Verification', () => {
     await page.getByRole('button', { name: 'Fire TDC' }).click();
     await expect(camDock).toContainText('360 degCA');
 
-    // Verify on 390px mobile that Danger + Telemetry Dock sits strictly below the unobstructed 3D Canvas
+    // Verify Valve Lift vs Crank (720 CA) SVG text elements never overlap on Desktop & Mobile
+    const chartContainer = page.getByTestId('valve-lift-chart-container');
+    const chartLegend = page.getByTestId('valve-lift-legend');
+    await chartContainer.scrollIntoViewIfNeeded();
+    await page.getByRole('button', { name: /Compare OEM/i }).click();
+    await expect(chartContainer).toBeVisible();
+    await expect(chartLegend).toBeVisible();
+
+    const findSvgTextOverlaps = async () =>
+      page.evaluate(() => {
+        const texts = Array.from(
+          document.querySelectorAll('[data-testid="valve-lift-chart-container"] svg text')
+        )
+          .map((el) => {
+            const r = el.getBoundingClientRect();
+            return {
+              text: (el.textContent || '').trim(),
+              left: r.left,
+              right: r.right,
+              top: r.top,
+              bottom: r.bottom,
+              width: r.width,
+              height: r.height,
+            };
+          })
+          .filter((r) => r.width > 0 && r.height > 0 && r.text.length > 0);
+        const overlaps: string[] = [];
+        for (let i = 0; i < texts.length; i += 1) {
+          for (let j = i + 1; j < texts.length; j += 1) {
+            const a = texts[i];
+            const b = texts[j];
+            if (
+              a.left < b.right - 1 &&
+              a.right > b.left + 1 &&
+              a.top < b.bottom - 1 &&
+              a.bottom > b.top + 1
+            ) {
+              overlaps.push(`${a.text} <-> ${b.text}`);
+            }
+          }
+        }
+        return { count: texts.length, overlaps };
+      });
+
+    const desktopChartCheck = await findSvgTextOverlaps();
+    expect(desktopChartCheck.count).toBeGreaterThan(0);
+    expect(desktopChartCheck.overlaps).toEqual([]);
+    const desktopChartBox = await chartContainer.boundingBox();
+    const desktopLegendBox = await chartLegend.boundingBox();
+    expect(desktopChartBox && desktopLegendBox).toBeTruthy();
+    if (desktopChartBox && desktopLegendBox) {
+      expect(desktopLegendBox.y).toBeGreaterThanOrEqual(desktopChartBox.y + desktopChartBox.height - 2);
+    }
+
+    // Verify on 390px mobile that Danger + Telemetry Dock & Valve Lift Chart render cleanly without text overlap
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.waitForTimeout(150);
+    await page.waitForTimeout(250);
     const mobileCamStageBox = await camStage.boundingBox();
     const mobileCamDockBox = await camDock.boundingBox();
     const mobileDangerBox = await dangerBanner.boundingBox();
@@ -969,6 +1023,16 @@ test.describe('CRAFTLAB Desktop, Tablet & Mobile Verification', () => {
       expect(mobileDangerBox.y).toBeGreaterThanOrEqual(
         mobileCamStageBox.y + mobileCamStageBox.height - 2
       );
+    }
+    await chartContainer.scrollIntoViewIfNeeded();
+    const mobileChartCheck = await findSvgTextOverlaps();
+    expect(mobileChartCheck.count).toBeGreaterThan(0);
+    expect(mobileChartCheck.overlaps).toEqual([]);
+    const mobileChartBox = await chartContainer.boundingBox();
+    const mobileLegendBox = await chartLegend.boundingBox();
+    expect(mobileChartBox && mobileLegendBox).toBeTruthy();
+    if (mobileChartBox && mobileLegendBox) {
+      expect(mobileLegendBox.y).toBeGreaterThanOrEqual(mobileChartBox.y + mobileChartBox.height - 2);
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
 
