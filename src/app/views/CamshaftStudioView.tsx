@@ -1222,7 +1222,7 @@ export function CamshaftStudioView() {
               Dynamics &amp; Torsion: sigma_H = sqrt((F*E&apos;)/(pi*L*R_eq)) | Float omega = sqrt(F_s/(m_eq*|a_neg|)) | theta_twist = T*L/(G*pi/32*(D^4-d^4))
             </div>
             <div className="bg-[#111111] border border-[#292929] p-1.5 rounded-[2px]">
-              OEM Motorcycle Manuals: Honda K1A BeAT (47x63.1, 109.5cc), K60 Vario 125 (52.4x57.9, 124.8cc, CR 11.0:1), K2S Vario 160 (60x55.5, 156.9cc), MC51 CBR250RR (62x41.4, Finger Follower), Suzuki FU150SC (62x48.8, 147.3cc), Kawasaki EX250P (62x41.2, 249.0cc).
+              OEM Motorcycle Manuals: Honda K0J/K1A BeAT (47x63.1, 24.3/19.5 mm, 0.08 lash), K60 Vario 125 (52.4x57.9, 25.5/21.0 mm, CR 11.0:1), K2S Vario 160 (60x55.5, 4V 20.5/16.5 mm), MC51 CBR250RR (62x41.4, Direct Bucket 14731-MY9-751), Suzuki FU150SC (62x48.8, 24/21 mm), Kawasaki EX250P (62x41.2, 249.0cc).
             </div>
           </div>
         </div>

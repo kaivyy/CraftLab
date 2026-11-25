@@ -75,15 +75,9 @@ export const CAM_OIL_VISCOSITY_PA_S_AT_100C: Record<
   { label: string; dynViscPaS: number; pressureViscCoeffInvGPa: number }
 > = {
   '0w20': { label: '0W-20 Low-Viscosity Street', dynViscPaS: 0.0072, pressureViscCoeffInvGPa: 14.5 },
-  '5w30': { label: '5W-30 OEM Synthetic', dynViscPaS: 0.0094, pressureViscPaSCoef: 16.0 } as never,
+  '5w30': { label: '5W-30 OEM Synthetic', dynViscPaS: 0.0094, pressureViscCoeffInvGPa: 16.0 },
   '10w40': { label: '10W-40 High-Zinc Street/Track', dynViscPaS: 0.0124, pressureViscCoeffInvGPa: 17.5 },
   '15w50_racing': { label: '15W-50 Drag / Racing Ester', dynViscPaS: 0.0168, pressureViscCoeffInvGPa: 19.2 },
-};
-// Fix exact key spelling on 5w30 without type cast
-CAM_OIL_VISCOSITY_PA_S_AT_100C['5w30'] = {
-  label: '5W-30 OEM Synthetic',
-  dynViscPaS: 0.0094,
-  pressureViscCoeffInvGPa: 16.0,
 };
 
 export const CAM_FUEL_CHEMISTRY: Record<
@@ -435,6 +429,7 @@ export function synthesizeLobeProfile(
   const omegaCam = (2 * Math.PI * crankRpm * 0.5) / 60; // rad/s of camshaft
   const massKg = Math.max(0.02, params.effectiveValvetrainMassG / 1000);
   const mat = CAM_MATERIALS[params.camMaterialId];
+  // Effective Hertz modulus for identical-modulus steel/iron pair: 1/E* = 2*(1 - nu^2)/E (Shigley Eq. 3-73, Johnson Eq. 4.24)
   const eEquivMPa = 1 / ((2 * (1 - mat.poissonRatio * mat.poissonRatio)) / (mat.elasticModulusGPa * 1000));
   const lobeW = Math.max(6, params.lobeWidthMm);
 
@@ -789,7 +784,8 @@ export function computeCamshaftAnalysis(params: CamshaftDesignParams): CamshaftA
   const uEntrainMs = Math.max(0.5, ((2 * Math.PI * params.designRpm * 0.5) / 60) * ((rBase + params.intakeCamLiftMm) / 1000) * 0.5);
   const mat = CAM_MATERIALS[params.camMaterialId];
   const loadPerUnitM = Math.max(1000, (peakSpringForceN * 1000) / Math.max(5, params.lobeWidthMm));
-  const eStarPa = mat.elasticModulusGPa * 1e9;
+  // Dowson-Higginson reduced plane-strain modulus E' = E / (1 - nu^2) for identical steel/iron contacting solids
+  const eStarPa = (mat.elasticModulusGPa * 1e9) / (1 - mat.poissonRatio * mat.poissonRatio);
   const rEqM = Math.max(0.001, Math.abs(minCamCurvatureRadiusOrFallback(minCamCurv)) / 1000);
   const alphaInvPa = oil.pressureViscCoeffInvGPa * 1e-9;
   const gStar = alphaInvPa * eStarPa;
@@ -811,7 +807,7 @@ export function computeCamshaftAnalysis(params: CamshaftDesignParams): CamshaftA
   const boreM = params.boreMm / 1000;
   const strokeM = params.strokeMm / 1000;
   const meanPistonSpeedMs = (2 * strokeM * params.designRpm) / 60;
-  const valvesInPerCyl = params.valvetrainArch === 'dohc' ? 2 : 1;
+  const valvesInPerCyl = params.intakeValvesPerCyl ?? (params.valvetrainArch === 'dohc' ? 2 : 1);
   const intakeMeanLiftMm = openAngleSpan > 0 ? curtainIntegralMmDeg / openAngleSpan : intakePeakValveLiftMm * 0.52;
   const intakeMeanCurtainAreaMm2 =
     valvesInPerCyl * Math.PI * params.intakeValveDiaMm * intakeMeanLiftMm;

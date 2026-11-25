@@ -295,7 +295,7 @@ describe('CRAFTLAB Camshaft Designer & Valvetrain Engineering Module', () => {
     expect(toyota1nz.params.exhaustDurationAtCheckDegCA).toBe(224);
 
     const zx25r = CAMSHAFT_PRESETS.find((p) => p.id === 'kawasaki_ninja_zx25r_i4')!;
-    expect(zx25r.params.followerType).toBe('flat_tappet');
+    expect(zx25r.params.followerType).toBe('finger_follower');
     expect(zx25r.params.valveLashMm).toBe(0.18);
 
     // Custom workshop measured lobe lift must be preserved when re-linking target engine
@@ -534,5 +534,83 @@ describe('CRAFTLAB Camshaft Designer & Valvetrain Engineering Module', () => {
     useAppStore.getState().resetPistonEngineParams();
     expect(useAppStore.getState().pistonEngineParams.presetId).toBe(targetPiston.id);
     expect(useAppStore.getState().pistonEngineParams.redlineRpm).toBe(targetPiston.params.redlineRpm);
+  });
+
+  it('passes strict OEM & physical audit across all 51 presets and 56 target engines with zero drift', () => {
+    const byTargetId = new Map(CAM_TARGET_ENGINE_PROFILES.map((t) => [t.id, t]));
+
+    for (const preset of CAMSHAFT_PRESETS) {
+      const p = preset.params;
+      const inCount = p.intakeValvesPerCyl ?? (p.valvetrainArch === 'dohc' ? 2 : 1);
+      if (inCount === 1) {
+        expect(
+          p.intakeValveDiaMm + p.exhaustValveDiaMm,
+          `${preset.id} 2V valve sum must fit inside bore`
+        ).toBeLessThan(p.boreMm);
+      } else {
+        expect(
+          p.intakeValveDiaMm,
+          `${preset.id} 4V single intake valve must fit inside bore`
+        ).toBeLessThan(p.boreMm * 0.52);
+      }
+
+      const linkedTarget = byTargetId.get(p.targetEnginePresetId);
+      if (linkedTarget && linkedTarget.category !== 'automotive_piston') {
+        expect(p.boreMm, `${preset.id} bore parity`).toBe(linkedTarget.boreMm);
+        expect(p.strokeMm, `${preset.id} stroke parity`).toBe(linkedTarget.strokeMm);
+        expect(p.staticCompressionRatio, `${preset.id} CR parity`).toBe(
+          linkedTarget.staticCompressionRatio
+        );
+        expect(p.intakeValveDiaMm, `${preset.id} intake valve parity`).toBe(
+          linkedTarget.intakeValveDiaMm
+        );
+        expect(p.exhaustValveDiaMm, `${preset.id} exhaust valve parity`).toBe(
+          linkedTarget.exhaustValveDiaMm
+        );
+        expect(p.valvetrainArch, `${preset.id} arch parity`).toBe(linkedTarget.valvetrainArch);
+        expect(p.intakeValvesPerCyl, `${preset.id} intakeValvesPerCyl parity`).toBe(
+          linkedTarget.intakeValvesPerCyl
+        );
+      }
+
+      const analysis = computeCamshaftAnalysis(p);
+      const assembly = buildCamshaftAssemblySpec(p);
+      const health = evaluateCamshaftHealth(p, analysis, assembly);
+      expect(health.criticalCount, `${preset.id} must have 0 critical checks`).toBe(0);
+    }
+
+    for (const target of CAM_TARGET_ENGINE_PROFILES) {
+      const mapped = applyPistonPresetToCamParams(DEFAULT_CAMSHAFT_PARAMS, target.id);
+      const analysis = computeCamshaftAnalysis(mapped);
+      const assembly = buildCamshaftAssemblySpec(mapped);
+      const health = evaluateCamshaftHealth(mapped, analysis, assembly);
+      expect(health.criticalCount, `target ${target.id} must have 0 critical checks`).toBe(0);
+    }
+
+    // Verified OEM spot checks
+    const beat = CAMSHAFT_PRESETS.find((p) => p.id === 'honda_beat_110_esp')!.params;
+    expect(beat.intakeValveDiaMm).toBe(24.3);
+    expect(beat.exhaustValveDiaMm).toBe(19.5);
+    expect(beat.valveLashMm).toBe(0.08);
+    expect(beat.intakeValvesPerCyl).toBe(1);
+
+    const cbr250rr = CAMSHAFT_PRESETS.find((p) => p.id === 'honda_cbr250rr_mc51')!.params;
+    expect(cbr250rr.followerType).toBe('flat_tappet');
+    expect(cbr250rr.rockerArmRatio).toBe(1.0);
+    expect(cbr250rr.intakeValvesPerCyl).toBe(2);
+
+    const zx25r = CAMSHAFT_PRESETS.find((p) => p.id === 'kawasaki_ninja_zx25r_i4')!.params;
+    expect(zx25r.followerType).toBe('finger_follower');
+    expect(zx25r.intakeValvesPerCyl).toBe(2);
+
+    const pajero4n15 = CAMSHAFT_PRESETS.find((p) => p.id === 'mitsubishi_4n15_pajero_triton')!.params;
+    expect(pajero4n15.followerType).toBe('rocker_arm');
+    expect(pajero4n15.fuelType).toBe('diesel_cetane51');
+
+    // SOHC 4V multi-intake-valve gas dynamics check (Mach Z should reflect 2 intake valves, not 1!)
+    const vario160 = CAMSHAFT_PRESETS.find((p) => p.id === 'honda_vario_160_esp_plus')!.params;
+    expect(vario160.intakeValvesPerCyl).toBe(2);
+    const vario160Analysis = computeCamshaftAnalysis(vario160);
+    expect(vario160Analysis.dynamics.taylorMachIndex).toBeLessThan(0.5);
   });
 });

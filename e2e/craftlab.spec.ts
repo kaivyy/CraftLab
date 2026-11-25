@@ -598,6 +598,19 @@ test.describe('CRAFTLAB Desktop, Tablet & Mobile Verification', () => {
     }
     await expect(explodeSlider).toHaveValue('0');
 
+    // Expand mobile inspector and open searchable preset dropdown: search input must NOT steal focus on mobile (prevents unwanted virtual keyboard)
+    const camSheetBtn = page.getByRole('button', { name: /Camshaft Timing, Lobe/i });
+    await camSheetBtn.scrollIntoViewIfNeeded();
+    await camSheetBtn.click();
+    await page.getByRole('tab', { name: /Preset OEM \/ Drag/i }).click();
+    const mobilePresetTrigger = page.locator('button[title="Camshaft Workshop Preset"]');
+    await mobilePresetTrigger.scrollIntoViewIfNeeded();
+    await mobilePresetTrigger.click();
+    const mobilePresetSearch = page.getByLabel('Cari Camshaft Workshop Preset');
+    await expect(mobilePresetSearch).toBeVisible();
+    await expect(mobilePresetSearch).not.toBeFocused();
+    await mobilePresetTrigger.click();
+
     const realErrors = consoleErrors.filter(
       (e) => !e.toLowerCase().includes('webgl') && !e.toLowerCase().includes('font')
     );

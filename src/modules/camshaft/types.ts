@@ -59,6 +59,7 @@ export interface CamshaftDesignParams {
   staticCompressionRatio: number;
   intakeValveDiaMm: number;
   exhaustValveDiaMm: number;
+  intakeValvesPerCyl?: 1 | 2;
   designRpm: number;
 
   // Camshaft shaft & lobe geometry (mm / cam deg)

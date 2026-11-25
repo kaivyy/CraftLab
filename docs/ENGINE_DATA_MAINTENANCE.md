@@ -45,12 +45,24 @@ Saat menambah atau memperbarui entri mesin di `src/modules/camshaft/indonesiaEng
 - **Pencarian Langsung di Dalam Dropdown (`CadDropdown`)**: Kotak pencarian (`searchable`) dan pill filter kategori (`Semua`, `Motor 1-Sil`, `Motor 2-4 Sil`, `Mobil ID`, `Racing/V6-V12`) tertanam langsung di dalam listbox dropdown `Camshaft Workshop Preset` & `Target CraftLab Piston Engine` (`src/components/ui/CadPrimitives.tsx`).
 
 ### Contoh Kalibrasi Manual Servis Resmi (FSM Reference Benchmarks)
-- **Yamaha XMAX 250 (B74)**: Lobe Height A `37.10 mm` / Base B `30.12 mm` (`6.98 mm` lift), Lash In `0.12 mm`
+- **Honda BeAT eSP (K0J / K1A)**: Valve Dia In `24.3 mm` / Ex `19.5 mm`, Cold Lash `0.08 mm` / `0.24 mm`, `47.0 x 63.1 mm`
+- **Honda Vario 125 eSP (K60/K2V)**: Valve Dia In `25.5 mm` / Ex `21.0 mm`, Cold Lash `0.10 mm` / `0.24 mm`
+- **Honda Vario 160 / PCX 160 (K2S)**: SOHC 4V (`intakeValvesPerCyl: 2`), Valve Dia In `20.5 mm` / Ex `16.5 mm`, Cold Lash `0.10 / 0.24 mm`
+- **Yamaha XMAX 250 (B74)**: SOHC 4V (`intakeValvesPerCyl: 2`, `28.0/22.5 mm`), Lobe Height A `37.10 mm` / Base B `30.12 mm` (`6.98 mm` lift), Lash In `0.12 mm`
 - **Honda CB150R / CBR150R (K56)**: Lobe Height In `30.62 mm` / Ex `30.12 mm`, Lash In `0.16 mm` / Ex `0.25 mm`
-- **Yamaha NMAX 155 VVA**: High-cam Lobe Height `~32.8 mm`, Lash In `0.12 mm` / Ex `0.23 mm`
-- **Kawasaki Ninja ZX-25R**: I4 DOHC 16V Shim-Under-Bucket (`flat_tappet`, Lash `0.18 mm`, `50.0 x 31.8 mm`, `16,500-17,000 RPM`)
-- **Toyota 1NZ-FE**: `IVO -7..33 BTDC / IVC 52..12 ABDC` (`225 CA`), `EVO 42 BBDC / EVC 2 ATDC` (`224 CA`), Lash `0.20 mm`
-- **Toyota 2GD-FTV / Mitsubishi 4N15 / Isuzu 4JA1**: `fuelType: 'diesel_cetane51'`, CR `15.5:1 - 18.4:1`
+- **Honda CBR250RR SP QS (MC51 / K64)**: Direct-Acting Bucket Lifter (`14731-MY9-751`, `flat_tappet`, ratio `1.0:1`), `62.0 x 41.4 mm`, CR `12.5:1`
+- **Kawasaki Ninja ZX-25R**: I4 DOHC 16V Finger Follower (`finger_follower`), `50.0 x 31.8 mm`, `16,500-17,000 RPM`
+- **Yamaha NMAX 155 VVA**: SOHC 4V (`intakeValvesPerCyl: 2`, `20.5/17.5 mm`), High-cam Lobe Height `~32.8 mm`, Lash In `0.12 mm` / Ex `0.23 mm`
+- **Toyota 1NZ-FE**: Direct Bucket (`flat_tappet`), `IVO -7..33 BTDC / IVC 52..12 ABDC` (`225 CA`), `EVO 42 BBDC / EVC 2 ATDC` (`224 CA`), Lash `0.20 mm`
+- **Mitsubishi 4N15 Diesel**: Screw-Adjust Rocker Arm (`rocker_arm`, Lash `0.10/0.15 mm`), `fuelType: 'diesel_cetane51'`, CR `15.5:1`
+- **Toyota 2GD-FTV / Isuzu 4JA1**: `fuelType: 'diesel_cetane51'`, CR `15.6:1 - 18.4:1`
+
+### Matriks Provenansi Data (Data Pabrikan vs Baseline Bengkel)
+| Kelompok Parameter | Sumber Resmi | Status untuk Mekanik |
+| :--- | :--- | :--- |
+| Bore, Stroke, Kapasitas CC, Rasio Kompresi Statis | Manual Servis Pabrikan (PT AHM, YIMM, KMI, SIS, TAM, HPM, MMKSI, dll.) | Data asli siap pakai (`intakeValvesPerCyl` 1 untuk 2V, 2 untuk 3V/4V) |
+| Arsitektur Valvetrain, Mekanisme Follower, Diameter Klep, Celah Klep (Lash), Redline & BBM | Manual Servis / Katalog Suku Cadang Resmi (`flat_tappet`, `finger_follower`, `rocker_arm`) | Diverifikasi per katalog part pabrikan |
+| Base Circle Cam OEM, Durasi `@ 1.00 mm`, LSA, Tekanan Per Klep, Panjang ConRod | Tidak semua dipublikasikan pabrik pada manual umum; diisi baseline teknik bengkel/dinamometer terkalibrasi | Mekanik WAJIB mengukur cam fisik aktual di tab **Ukur Sendiri (Custom)** memakai jangka sorong/mikrometer/dial gauge sebelum papas atau las |
 
 ## 3. Cara Menambah Motor / Mobil Indonesia Baru (Step-by-Step)
 

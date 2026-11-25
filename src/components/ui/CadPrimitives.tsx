@@ -79,6 +79,17 @@ export function CadDropdown<T extends string | number>({
   const [query, setQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState('all');
   const rootRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!open || !searchable || typeof window === 'undefined') return;
+    const isDesktopFinePointer =
+      window.matchMedia('(hover: hover) and (pointer: fine)').matches &&
+      window.innerWidth >= 768;
+    if (isDesktopFinePointer) {
+      searchInputRef.current?.focus({ preventScroll: true });
+    }
+  }, [open, searchable]);
 
   useEffect(() => {
     if (!open) {
@@ -169,11 +180,11 @@ export function CadDropdown<T extends string | number>({
                     aria-hidden="true"
                   />
                   <input
+                    ref={searchInputRef}
                     type="text"
                     aria-label={`Cari ${ariaLabel}`}
                     placeholder={searchPlaceholder ?? 'Cari...'}
                     value={query}
-                    autoFocus
                     onChange={(e) => setQuery(e.target.value)}
                     className="w-full bg-[#141414] border border-[#292929] pl-7 pr-6 py-1 text-[11px] text-[#F5F5F5] rounded-[2px] placeholder:text-[#6B7280] focus:border-[#00D9FF] outline-none"
                   />
