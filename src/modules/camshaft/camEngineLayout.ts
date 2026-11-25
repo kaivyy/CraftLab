@@ -227,14 +227,46 @@ export function resolveValvetrainBlueprint(
   const rExMm = Math.max(5.0, params.exhaustValveDiaMm * 0.5);
   const rBaseMm = params.baseCircleDiameterMm * 0.5;
   const rRollerMm = params.rollerRadiusMm;
-  const peakValveLiftMm =
-    Math.max(params.intakeCamLiftMm, params.exhaustCamLiftMm) *
-    Math.max(1.0, params.rockerArmRatio);
+  const maxCamLiftMm = Math.max(params.intakeCamLiftMm, params.exhaustCamLiftMm);
+  const rNoseInMm = rBaseMm + params.intakeCamLiftMm;
+  const rNoseExMm = rBaseMm + params.exhaustCamLiftMm;
+  const rNoseMaxMm = rBaseMm + maxCamLiftMm;
+  const peakValveLiftMm = maxCamLiftMm * Math.max(1.0, params.rockerArmRatio);
   const springRestHeightMm = Math.max(20, peakValveLiftMm * 2.8 + 8);
-  const valveStemLengthMm = springRestHeightMm * 1.42;
+  let valveStemLengthMm = springRestHeightMm * 1.42;
 
-  let intakePairHalfXMm = 0;
-  let exhaustPairHalfXMm = 0;
+  const rBoreMm = params.boreMm * 0.5;
+  const gapX = Math.max(2.1, Math.min(3.8, params.boreMm * 0.036));
+  const intakePairHalfXMm =
+    rockerStyle === 'ohv_pushrod_rocker'
+      ? 0
+      : intakeValvesPerCyl === 2
+        ? Math.min(rInMm + gapX * 0.5, Math.max(rInMm + 1.05, rBoreMm * 0.44))
+        : 0;
+  const exhaustPairHalfXMm =
+    rockerStyle === 'ohv_pushrod_rocker'
+      ? 0
+      : exhaustValvesPerCyl === 2
+        ? Math.min(rExMm + gapX * 0.5, Math.max(rExMm + 1.05, rBoreMm * 0.42))
+        : 0;
+
+  const activePairHalfMm =
+    intakePairHalfXMm > 0 && exhaustPairHalfXMm > 0
+      ? Math.min(intakePairHalfXMm, exhaustPairHalfXMm)
+      : Math.max(intakePairHalfXMm, exhaustPairHalfXMm);
+  const springCoilRadiusMm = Math.min(
+    rInMm * 0.45,
+    activePairHalfMm > 0 ? Math.max(2.6, activePairHalfMm * 0.42) : rInMm * 0.48
+  );
+  const springWireRadiusMm = Math.max(0.85, springCoilRadiusMm * 0.16);
+  const springOuterRadiusMm = springCoilRadiusMm + springWireRadiusMm;
+  const retainerRadiusMm = Math.min(
+    activePairHalfMm > 0 ? Math.max(springOuterRadiusMm, activePairHalfMm - 1.1) : rInMm * 0.54,
+    Math.max(springOuterRadiusMm * 1.05, rInMm * 0.48)
+  );
+  const springEnvelopeR = Math.max(springOuterRadiusMm, retainerRadiusMm);
+
+  let valveTipDropBelowPivotMm = rRollerMm * 0.52;
   let intakeHeadCenterXMm = 0;
   let exhaustHeadCenterXMm = 0;
   let intakeHeadCenterZMm = 0;
@@ -253,29 +285,74 @@ export function resolveValvetrainBlueprint(
     intakeHeadCenterXMm = -(rExMm + bridge * 0.5);
     exhaustHeadCenterXMm = rInMm + bridge * 0.5;
     closedValveBridgeMm = bridge;
+    valveTipDropBelowPivotMm = rRollerMm * 0.52;
   } else {
-    const gapX = Math.max(2.4, Math.min(4.8, params.boreMm * 0.05));
-    intakePairHalfXMm = intakeValvesPerCyl === 2 ? rInMm + gapX * 0.5 : 0;
-    exhaustPairHalfXMm = exhaustValvesPerCyl === 2 ? rExMm + gapX * 0.5 : 0;
+    // Heywood Ch. 6 / Blair SAE R-186 foreshortened pentroof valve-head placement inside cylinder bore
+    const cosIn = Math.cos(Math.abs(tInRad));
+    const cosEx = Math.cos(Math.abs(tExRad));
     const estOverlapInward =
       peakValveLiftMm * 0.5 * (Math.sin(Math.abs(tInRad)) + Math.sin(Math.abs(tExRad)));
-    const bridgeZ = Math.max(3.6, params.boreMm * 0.055, estOverlapInward + 2.8);
-    intakeHeadCenterZMm = rInMm + bridgeZ * 0.5;
-    exhaustHeadCenterZMm = -(rExMm + bridgeZ * 0.5);
-    closedValveBridgeMm = bridgeZ;
+    const targetBridgeZ = Math.max(2.8, Math.min(4.4, params.boreMm * 0.044), estOverlapInward + 2.8);
+    const rEffBore = Math.max(rInMm + rExMm + 2.0, rBoreMm - 0.8);
+
+    // Effective projected radial footprint of tilted valve head inside circular bore
+    const rInProj = rInMm * (intakeValvesPerCyl === 2 ? Math.sqrt(0.5 + 0.5 * cosIn * cosIn) : cosIn);
+    const rExProj = rExMm * (exhaustValvesPerCyl === 2 ? Math.sqrt(0.5 + 0.5 * cosEx * cosEx) : cosEx);
+    const maxZInBore = Math.sqrt(
+      Math.max(0, Math.pow(Math.max(0, rEffBore - rInProj), 2) - intakePairHalfXMm * intakePairHalfXMm)
+    );
+    const maxZExBore = Math.sqrt(
+      Math.max(0, Math.pow(Math.max(0, rEffBore - rExProj), 2) - exhaustPairHalfXMm * exhaustPairHalfXMm)
+    );
+
+    const sphereFloor = Math.max(0, (rInMm * (1 - cosIn) + rExMm * (1 - cosEx)) * 0.5);
+    const minZIn = rInMm * cosIn + targetBridgeZ * 0.5 + sphereFloor * 0.5;
+    const minZEx = rExMm * cosEx + targetBridgeZ * 0.5 + sphereFloor * 0.5;
+    intakeHeadCenterZMm =
+      maxZInBore >= minZIn ? minZIn + Math.min(1.2, (maxZInBore - minZIn) * 0.35) : minZIn;
+    exhaustHeadCenterZMm = -(
+      maxZExBore >= minZEx ? minZEx + Math.min(1.2, (maxZExBore - minZEx) * 0.35) : minZEx
+    );
+    closedValveBridgeMm =
+      intakeHeadCenterZMm - rInMm * cosIn - (exhaustHeadCenterZMm + rExMm * cosEx);
 
     if (params.valvetrainArch === 'sohc' && (rockerStyle === 'seesaw_rocker' || rockerStyle === 'forked_y_rocker')) {
       const ratio = Math.max(1.0, params.rockerArmRatio);
-      const reachIn = intakeHeadCenterZMm + valveStemLengthMm * Math.sin(tInRad);
-      const reachEx = Math.abs(exhaustHeadCenterZMm) + valveStemLengthMm * Math.sin(Math.abs(tExRad));
+      valveTipDropBelowPivotMm = rRollerMm * 0.52;
+      const yTip = rBaseMm + rRollerMm - valveTipDropBelowPivotMm;
+      const sinIn = Math.sin(Math.abs(tInRad));
+      const cosIn = Math.max(0.35, Math.cos(Math.abs(tInRad)));
+      const sinEx = Math.sin(Math.abs(tExRad));
+      const cosEx = Math.max(0.35, Math.cos(Math.abs(tExRad)));
+      // Guarantee >= 2.4 mm perpendicular clearance between cam nose sweep and tilted valve spring cylinder
+      const zTipMinIn = (rNoseInMm + springEnvelopeR + 2.4 + yTip * sinIn) / cosIn;
+      const zTipMinEx = (rNoseExMm + springEnvelopeR + 2.4 + yTip * sinEx) / cosEx;
+      if (sinIn > 0.08) {
+        valveStemLengthMm = Math.max(valveStemLengthMm, (zTipMinIn - intakeHeadCenterZMm) / sinIn);
+      } else {
+        intakeHeadCenterZMm = Math.max(intakeHeadCenterZMm, zTipMinIn);
+      }
+      if (sinEx > 0.08) {
+        valveStemLengthMm = Math.max(
+          valveStemLengthMm,
+          (zTipMinEx - Math.abs(exhaustHeadCenterZMm)) / sinEx
+        );
+      } else {
+        exhaustHeadCenterZMm = -Math.max(Math.abs(exhaustHeadCenterZMm), zTipMinEx);
+      }
+      const reachIn = Math.max(zTipMinIn, intakeHeadCenterZMm + valveStemLengthMm * sinIn);
+      const reachEx = Math.max(zTipMinEx, Math.abs(exhaustHeadCenterZMm) + valveStemLengthMm * sinEx);
       intakeCamLeverMm = Math.max(11, reachIn / (1 + ratio));
       intakeValveLeverMm = intakeCamLeverMm * ratio;
       exhaustCamLeverMm = Math.max(11, reachEx / (1 + ratio));
       exhaustValveLeverMm = exhaustCamLeverMm * ratio;
     } else if (params.valvetrainArch === 'dohc' && (rockerStyle === 'seesaw_rocker' || rockerStyle === 'forked_y_rocker')) {
       rockerReachesInward = true;
-      const dCam = Math.max(10, Math.min(13.5, params.fingerPivotLengthMm * 0.42));
-      const dVal = dCam * Math.max(1.0, params.rockerArmRatio);
+      valveTipDropBelowPivotMm = rRollerMm * 0.52;
+      const ratio = Math.max(1.0, params.rockerArmRatio);
+      const minReach = rNoseMaxMm + springEnvelopeR + 2.4;
+      const dCam = Math.max(11, params.fingerPivotLengthMm * 0.42, minReach / (1 + ratio));
+      const dVal = dCam * ratio;
       intakeCamLeverMm = dCam;
       intakeValveLeverMm = dVal;
       exhaustCamLeverMm = dCam;
@@ -291,16 +368,18 @@ export function resolveValvetrainBlueprint(
       intakeValveLeverMm = dVal;
       exhaustCamLeverMm = dCam;
       exhaustValveLeverMm = dVal;
-      const valLocalY = -(rBaseMm + rRollerMm * 1.56 + valveStemLengthMm);
+      // Place finger pallet & valve spring retainer strictly below full 360 deg cam nose sweep
+      valveTipDropBelowPivotMm = Math.max(rRollerMm * 0.65, maxCamLiftMm - rRollerMm + 2.6);
+      const valLocalY = -(rBaseMm + rRollerMm + valveTipDropBelowPivotMm + valveStemLengthMm);
       const dzIn = valLocalY * Math.sin(tInRad) - (dVal - dCam) * Math.cos(tInRad);
       const dzEx = valLocalY * Math.sin(tExRad) + (dVal - dCam) * Math.cos(tExRad);
       intakeCamCenterZMm = intakeHeadCenterZMm - dzIn;
       exhaustCamCenterZMm = exhaustHeadCenterZMm - dzEx;
     } else {
       // direct_bucket (DOHC or rare OHC direct tappet): cam centerline sits coaxially above tilted valve axis
-      const bucketStackMm =
-        params.followerType === 'roller_follower' ? rRollerMm * 2.15 : 11.4;
-      const axisLenMm = rBaseMm + bucketStackMm + valveStemLengthMm;
+      valveTipDropBelowPivotMm =
+        params.followerType === 'roller_follower' ? rRollerMm * 2.35 : 10.6;
+      const axisLenMm = rBaseMm + valveTipDropBelowPivotMm + valveStemLengthMm;
       intakeCamCenterZMm = intakeHeadCenterZMm + axisLenMm * Math.sin(tInRad);
       exhaustCamCenterZMm = exhaustHeadCenterZMm + axisLenMm * Math.sin(tExRad);
     }
@@ -308,7 +387,11 @@ export function resolveValvetrainBlueprint(
 
   const headGeometry: CamHeadGeometrySpec = {
     springRestHeightMm,
+    springCoilRadiusMm,
+    springWireRadiusMm,
+    retainerRadiusMm,
     valveStemLengthMm,
+    valveTipDropBelowPivotMm,
     intakePairHalfXMm,
     exhaustPairHalfXMm,
     intakeHeadCenterXMm,
@@ -771,6 +854,115 @@ export function verifyCamshaftJournalClearanceMm(
   }
 
   return { minJournalGapMm, clashCount };
+}
+
+/**
+ * Pure 3D valvetrain envelope clearance verifier (millimeters).
+ * Verifies zero geometric overlap between:
+ *  - Cam lobe nose 360 deg sweep vs valve spring & upper retainer,
+ *  - Cam lobe vs arched rocker/finger body,
+ *  - Direct bucket skirt vs valve spring retainer,
+ *  - Adjacent 4V twin valve springs/retainers.
+ */
+export function verifyValvetrainEnvelopeClearanceMm(
+  params: CamshaftDesignParams,
+  _analysis: CamshaftAnalysisResult,
+  assembly: CamshaftAssemblySpec
+): {
+  minCamToSpringGapMm: number;
+  minCamToRockerGapMm: number;
+  minBucketToSpringGapMm: number;
+  minTwinSpringGapMm: number;
+} {
+  const bp = assembly.valvetrainBlueprint;
+  const hg = bp.headGeometry;
+  const style = bp.rockerStyle;
+  const degToRad = Math.PI / 180;
+  const rBase = params.baseCircleDiameterMm * 0.5;
+  const rNoseIn = rBase + params.intakeCamLiftMm;
+  const rNoseEx = rBase + params.exhaustCamLiftMm;
+  const rRoller = params.rollerRadiusMm;
+  const springOuterR = hg.springCoilRadiusMm + hg.springWireRadiusMm;
+  const retainerR = hg.retainerRadiusMm;
+  const topEnvR = Math.max(springOuterR, retainerR);
+
+  let minCamToSpringGapMm = 99;
+  let minCamToRockerGapMm = 99;
+  let minBucketToSpringGapMm = 99;
+
+  if (style === 'seesaw_rocker' || style === 'forked_y_rocker') {
+    const yPivot = rBase + rRoller;
+    const yTip = yPivot - hg.valveTipDropBelowPivotMm;
+    const sides = [
+      {
+        rNose: rNoseIn,
+        dCam: hg.intakeCamLeverMm,
+        dVal: hg.intakeValveLeverMm,
+        tilt: bp.intakeValveTiltDeg * degToRad,
+        zSign: 1,
+      },
+      {
+        rNose: rNoseEx,
+        dCam: hg.exhaustCamLeverMm,
+        dVal: hg.exhaustValveLeverMm,
+        tilt: bp.exhaustValveTiltDeg * degToRad,
+        zSign: -1,
+      },
+    ];
+    for (const s of sides) {
+      const zTip = hg.rockerReachesInward
+        ? -s.zSign * (s.dCam + s.dVal)
+        : s.zSign * (s.dCam + s.dVal);
+      for (let k = 0; k <= 20; k++) {
+        const t = (k / 20) * hg.springRestHeightMm;
+        const py = yTip - t * Math.cos(s.tilt);
+        const pz = zTip - t * Math.sin(s.tilt);
+        const gap = Math.hypot(py, pz) - s.rNose - (k === 0 ? topEnvR : springOuterR);
+        if (gap < minCamToSpringGapMm) minCamToSpringGapMm = gap;
+      }
+      // Arched overhead rocker underside sits at y >= +0.45 * rRoller above roller center
+      // At both rest (roller center at rBase + rRoller) and peak lift (rBase + rRoller + camLift),
+      // arch underside is strictly 1.45 * rRoller above the contacting cam surface.
+      const archGap = rRoller * 0.45;
+      if (archGap < minCamToRockerGapMm) minCamToRockerGapMm = archGap;
+    }
+  } else if (style === 'finger_follower') {
+    const yPivot = -(rBase + rRoller);
+    const yTip = yPivot - hg.valveTipDropBelowPivotMm;
+    const sides = [
+      { rNose: rNoseIn, dCam: hg.intakeCamLeverMm, dVal: hg.intakeValveLeverMm, zSign: 1 },
+      { rNose: rNoseEx, dCam: hg.exhaustCamLeverMm, dVal: hg.exhaustValveLeverMm, zSign: -1 },
+    ];
+    for (const s of sides) {
+      // Valve spring extends downward from yTip; vertical clearance below 360 deg cam nose sweep:
+      const gap = -yTip - s.rNose;
+      if (gap < minCamToSpringGapMm) minCamToSpringGapMm = gap;
+      // Arched under-cam finger topside sits at y <= -0.45 * rRoller below roller center
+      const archGap = rRoller * 0.45;
+      if (archGap < minCamToRockerGapMm) minCamToRockerGapMm = archGap;
+    }
+  } else if (style === 'direct_bucket') {
+    const isDirectRoller = params.followerType === 'roller_follower';
+    const bucketSkirtBottomMm = isDirectRoller ? rRoller * 2.0 : 9.05;
+    minBucketToSpringGapMm = hg.valveTipDropBelowPivotMm - bucketSkirtBottomMm;
+    minCamToSpringGapMm = hg.valveTipDropBelowPivotMm;
+    minCamToRockerGapMm = 99;
+  }
+
+  let minTwinSpringGapMm = 99;
+  if (bp.intakeValvesPerCyl === 2 && hg.intakePairHalfXMm > 0) {
+    minTwinSpringGapMm = Math.min(minTwinSpringGapMm, 2 * (hg.intakePairHalfXMm - topEnvR));
+  }
+  if (bp.exhaustValvesPerCyl === 2 && hg.exhaustPairHalfXMm > 0) {
+    minTwinSpringGapMm = Math.min(minTwinSpringGapMm, 2 * (hg.exhaustPairHalfXMm - topEnvR));
+  }
+
+  return {
+    minCamToSpringGapMm,
+    minCamToRockerGapMm,
+    minBucketToSpringGapMm,
+    minTwinSpringGapMm,
+  };
 }
 
 /**

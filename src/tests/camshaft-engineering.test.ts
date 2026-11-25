@@ -18,6 +18,7 @@ import {
   computeEngineDisplacementCc,
   getCylinderCountForConfig,
   verifyCamshaftJournalClearanceMm,
+  verifyValvetrainEnvelopeClearanceMm,
 } from '@/modules/camshaft/camEngineLayout';
 import { evaluateCamshaftHealth } from '@/modules/camshaft/camValidation';
 import {
@@ -859,12 +860,29 @@ describe('CRAFTLAB Camshaft Designer & Valvetrain Engineering Module', () => {
       expect(Number.isFinite(res.dynamics.taylorMachIndex)).toBe(true);
     }
 
-    // Journal-vs-lobe axial clearance across all presets (including DOHC 4V twin lobes)
+    // Journal-vs-lobe axial clearance & 3D cam/rocker/spring envelope clearance across all presets & targets
     for (const preset of CAMSHAFT_PRESETS) {
+      const analysis = computeCamshaftAnalysis(preset.params);
       const asm = buildCamshaftAssemblySpec(preset.params);
       const jr = verifyCamshaftJournalClearanceMm(preset.params, asm);
       expect(jr.clashCount, `${preset.id} journal clashes`).toBe(0);
       expect(jr.minJournalGapMm, `${preset.id} min journal gap`).toBeGreaterThanOrEqual(0.5);
+
+      const env = verifyValvetrainEnvelopeClearanceMm(preset.params, analysis, asm);
+      expect(env.minCamToSpringGapMm, `${preset.id} cam-to-spring gap`).toBeGreaterThanOrEqual(2.0);
+      expect(env.minCamToRockerGapMm, `${preset.id} cam-to-rocker gap`).toBeGreaterThanOrEqual(1.5);
+      expect(env.minBucketToSpringGapMm, `${preset.id} bucket-to-spring gap`).toBeGreaterThanOrEqual(1.0);
+      expect(env.minTwinSpringGapMm, `${preset.id} twin-spring gap`).toBeGreaterThanOrEqual(1.5);
+    }
+
+    for (const target of CAM_TARGET_ENGINE_PROFILES) {
+      const mapped = applyPistonPresetToCamParams(DEFAULT_CAMSHAFT_PARAMS, target.id);
+      const analysis = computeCamshaftAnalysis(mapped);
+      const asm = buildCamshaftAssemblySpec(mapped);
+      const env = verifyValvetrainEnvelopeClearanceMm(mapped, analysis, asm);
+      expect(env.minCamToSpringGapMm, `target ${target.id} cam-to-spring gap`).toBeGreaterThanOrEqual(2.0);
+      expect(env.minCamToRockerGapMm, `target ${target.id} cam-to-rocker gap`).toBeGreaterThanOrEqual(1.5);
+      expect(env.minBucketToSpringGapMm, `target ${target.id} bucket-to-spring gap`).toBeGreaterThanOrEqual(1.0);
     }
 
     // V12 Ferrari F140 class & Boxer-6 bank symmetry and mirrored Bank 2 contact angles
