@@ -671,6 +671,7 @@ export function CamshaftChartsPanel({
     params.checkingLiftMm > 0 ? params.checkingLiftMm : 0.1524
   );
   const [localCrankOverride, setLocalCrankOverride] = useState<number | null>(null);
+  const [showOemOverlay, setShowOemOverlay] = useState(false);
 
   useEffect(() => {
     setLocalCrankOverride(null);
@@ -750,13 +751,22 @@ export function CamshaftChartsPanel({
   // Full 361-point 2 degCA cycle resolution (0..720 degCA)
   const valveLiftData = useMemo(
     () =>
-      analysis.cycleSeries720.map((p) => ({
-        ca: p.crankAngleDeg,
-        inLift: Number((p.intakeValveLiftMm * lenScale).toFixed(4)),
-        exLift: Number((p.exhaustValveLiftMm * lenScale).toFixed(4)),
-        pistonProx: Number((Math.max(0, 18 - p.pistonDepthFromTdcMm) * lenScale).toFixed(3)),
-      })),
-    [analysis.cycleSeries720, lenScale]
+      analysis.cycleSeries720.map((p, idx) => {
+        const basePt = baselineAnalysis.cycleSeries720[idx];
+        return {
+          ca: p.crankAngleDeg,
+          inLift: Number((p.intakeValveLiftMm * lenScale).toFixed(4)),
+          exLift: Number((p.exhaustValveLiftMm * lenScale).toFixed(4)),
+          pistonProx: Number((Math.max(0, 18 - p.pistonDepthFromTdcMm) * lenScale).toFixed(3)),
+          baselineInLift: basePt
+            ? Number((basePt.intakeValveLiftMm * lenScale).toFixed(4))
+            : undefined,
+          baselineExLift: basePt
+            ? Number((basePt.exhaustValveLiftMm * lenScale).toFixed(4))
+            : undefined,
+        };
+      }),
+    [analysis.cycleSeries720, baselineAnalysis.cycleSeries720, lenScale]
   );
 
   const liveInspection = useMemo(() => {
@@ -901,6 +911,18 @@ export function CamshaftChartsPanel({
                   {lenUnit}
                 </span>
               )}
+              <button
+                type="button"
+                aria-pressed={showOemOverlay}
+                onClick={() => setShowOemOverlay((prev) => !prev)}
+                className={`min-h-[30px] sm:min-h-[24px] px-2 py-0.5 rounded-[2px] border text-[10px] font-medium transition-colors ${
+                  showOemOverlay
+                    ? 'border-[#00D9FF] bg-[#00D9FF]/15 text-[#00D9FF]'
+                    : 'border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF]/50'
+                }`}
+              >
+                Compare OEM
+              </button>
             </div>
             <span className="font-mono-num text-[#00D9FF]">
               Peak Valve Lift: In {(snap.intakePeakLiftMm * lenScale).toFixed(isImp ? 3 : 2)} {lenUnit} @{' '}
@@ -995,6 +1017,30 @@ export function CamshaftChartsPanel({
                   fillOpacity={0.22}
                   strokeWidth={2}
                 />
+                {showOemOverlay && (
+                  <>
+                    <Line
+                      type="monotone"
+                      dataKey="baselineExLift"
+                      name={`OEM Ex (${lenUnit})`}
+                      stroke="#FDBA74"
+                      strokeWidth={1.6}
+                      strokeDasharray="5 3"
+                      dot={false}
+                      isAnimationActive={false}
+                    />
+                    <Line
+                      type="monotone"
+                      dataKey="baselineInLift"
+                      name={`OEM In (${lenUnit})`}
+                      stroke="#67E8F9"
+                      strokeWidth={1.6}
+                      strokeDasharray="5 3"
+                      dot={false}
+                      isAnimationActive={false}
+                    />
+                  </>
+                )}
                 <Line
                   type="monotone"
                   dataKey="pistonProx"

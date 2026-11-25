@@ -17,6 +17,11 @@ import {
 import { evaluateCamshaftHealth } from '@/modules/camshaft/camValidation';
 import { downloadCamshaftExport } from '@/modules/camshaft/camExport';
 import { CAMSHAFT_PRESETS } from '@/modules/camshaft/presets';
+import {
+  applyCamStageTuning,
+  CAM_TUNING_STAGES,
+  type CamTuningStageId,
+} from '@/modules/camshaft/stageTuning';
 import type {
   CamEngineConfigId,
   CamFollowerType,
@@ -93,6 +98,24 @@ export function CamshaftStudioView() {
     Boolean(savedInitialUi.mobileSheetExpanded)
   );
   const [showEquations, setShowEquations] = useState(false);
+  const [stageSnapshot, setStageSnapshot] = useState<{
+    stageId: CamTuningStageId;
+    presetId: string;
+    intakeDurationAtCheckDegCA: number;
+    exhaustDurationAtCheckDegCA: number;
+    intakeCamLiftMm: number;
+    exhaustCamLiftMm: number;
+    designRpm: number;
+    lobeSeparationAngleDegCam: number;
+    springSeatForceN: number;
+    springRateNPerMm: number;
+    effectiveValvetrainMassG: number;
+    camMaterialId: CamMaterialId;
+    oilGrade: CamOilGradeId;
+    zddpPpm: number;
+    lobeAngularTrimDegCam: number;
+    fuelType: CamFuelTypeId;
+  } | null>(null);
   const [isDesktop, setIsDesktop] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
   );
@@ -121,6 +144,44 @@ export function CamshaftStudioView() {
       CAMSHAFT_PRESETS.find((p) => p.id === camshaftParams.presetId) ?? CAMSHAFT_PRESETS[0],
     [camshaftParams.presetId]
   );
+
+  const activeStage: CamTuningStageId | null = useMemo(() => {
+    const base = activePreset.params;
+    const matchesOem =
+      camshaftParams.intakeDurationAtCheckDegCA === base.intakeDurationAtCheckDegCA &&
+      camshaftParams.exhaustDurationAtCheckDegCA === base.exhaustDurationAtCheckDegCA &&
+      camshaftParams.intakeCamLiftMm === base.intakeCamLiftMm &&
+      camshaftParams.exhaustCamLiftMm === base.exhaustCamLiftMm &&
+      camshaftParams.lobeSeparationAngleDegCam === base.lobeSeparationAngleDegCam &&
+      camshaftParams.intakeCenterlineDegCA === base.intakeCenterlineDegCA &&
+      camshaftParams.designRpm === base.designRpm &&
+      camshaftParams.springSeatForceN === base.springSeatForceN &&
+      camshaftParams.springRateNPerMm === base.springRateNPerMm &&
+      camshaftParams.fuelType === base.fuelType &&
+      camshaftParams.lobeAngularTrimDegCam === base.lobeAngularTrimDegCam;
+    if (matchesOem) return 'oem';
+    if (
+      stageSnapshot &&
+      stageSnapshot.presetId === camshaftParams.presetId &&
+      stageSnapshot.intakeDurationAtCheckDegCA === camshaftParams.intakeDurationAtCheckDegCA &&
+      stageSnapshot.exhaustDurationAtCheckDegCA === camshaftParams.exhaustDurationAtCheckDegCA &&
+      stageSnapshot.intakeCamLiftMm === camshaftParams.intakeCamLiftMm &&
+      stageSnapshot.exhaustCamLiftMm === camshaftParams.exhaustCamLiftMm &&
+      stageSnapshot.designRpm === camshaftParams.designRpm &&
+      stageSnapshot.lobeSeparationAngleDegCam === camshaftParams.lobeSeparationAngleDegCam &&
+      stageSnapshot.springSeatForceN === camshaftParams.springSeatForceN &&
+      stageSnapshot.springRateNPerMm === camshaftParams.springRateNPerMm &&
+      stageSnapshot.effectiveValvetrainMassG === camshaftParams.effectiveValvetrainMassG &&
+      stageSnapshot.camMaterialId === camshaftParams.camMaterialId &&
+      stageSnapshot.oilGrade === camshaftParams.oilGrade &&
+      stageSnapshot.zddpPpm === camshaftParams.zddpPpm &&
+      stageSnapshot.lobeAngularTrimDegCam === camshaftParams.lobeAngularTrimDegCam &&
+      stageSnapshot.fuelType === camshaftParams.fuelType
+    ) {
+      return stageSnapshot.stageId;
+    }
+    return null;
+  }, [camshaftParams, activePreset, stageSnapshot]);
 
   const timingOptions = useMemo(
     () => ({ detectionMode: timingMode, customThresholdMm }),
@@ -465,6 +526,71 @@ export function CamshaftStudioView() {
               onOpenMetrologyGuide={() => setShowMetrologyGuide(true)}
             />
           )}
+
+          <div>
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <span className="text-[10px] uppercase tracking-wider text-[#8A8A8A]">
+                DIY Stage Tuning
+              </span>
+              <span className="text-[10px] font-mono-num text-[#94A3B8]">
+                {activeStage
+                  ? CAM_TUNING_STAGES.find((s) => s.id === activeStage)?.shortLabel
+                  : 'Custom Tuned'}
+              </span>
+            </div>
+            <div
+              className="grid grid-cols-2 sm:grid-cols-4 gap-1.5"
+              role="group"
+              aria-label="DIY Stage Tuning Selector"
+            >
+              {CAM_TUNING_STAGES.map((stage) => {
+                const isActive = activeStage === stage.id;
+                return (
+                  <button
+                    key={stage.id}
+                    type="button"
+                    aria-pressed={isActive}
+                    title={stage.description}
+                    onClick={() => {
+                      const next = applyCamStageTuning(
+                        camshaftParams,
+                        activePreset.params,
+                        stage.id
+                      );
+                      applyCamshaftPreset(next);
+                      setStageSnapshot({
+                        stageId: stage.id,
+                        presetId: next.presetId,
+                        intakeDurationAtCheckDegCA: next.intakeDurationAtCheckDegCA,
+                        exhaustDurationAtCheckDegCA: next.exhaustDurationAtCheckDegCA,
+                        intakeCamLiftMm: next.intakeCamLiftMm,
+                        exhaustCamLiftMm: next.exhaustCamLiftMm,
+                        designRpm: next.designRpm,
+                        lobeSeparationAngleDegCam: next.lobeSeparationAngleDegCam,
+                        springSeatForceN: next.springSeatForceN,
+                        springRateNPerMm: next.springRateNPerMm,
+                        effectiveValvetrainMassG: next.effectiveValvetrainMassG,
+                        camMaterialId: next.camMaterialId,
+                        oilGrade: next.oilGrade,
+                        zddpPpm: next.zddpPpm,
+                        lobeAngularTrimDegCam: next.lobeAngularTrimDegCam,
+                        fuelType: next.fuelType,
+                      });
+                    }}
+                    className={`min-h-[36px] px-1.5 py-1 text-[11px] font-medium rounded-[2px] border text-center leading-tight transition-colors ${
+                      isActive
+                        ? stage.id === 'oem'
+                          ? 'border-[#28C78A] bg-[#28C78A]/15 text-[#28C78A]'
+                          : 'border-[#00D9FF] bg-[#00D9FF]/15 text-[#00D9FF]'
+                        : 'border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF]/50'
+                    }`}
+                  >
+                    {stage.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
 
           <div>
             <div className="flex items-center justify-between gap-2 mb-1">

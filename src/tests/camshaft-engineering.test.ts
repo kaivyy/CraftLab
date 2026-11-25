@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import React from 'react';
+import { describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
@@ -43,6 +45,8 @@ import {
   WORKSHOP_IMPLEMENTATION_PHASES,
 } from '@/modules/camshaft/camMetrology';
 import { CAM_DIAGRAM_META } from '@/components/camshaft/CamshaftReferenceDiagrams';
+import { CamshaftChartsPanel } from '@/components/charts/CamshaftChartsPanel';
+import { CAM_TUNING_STAGES, applyCamStageTuning } from '@/modules/camshaft/stageTuning';
 import { PISTON_ENGINE_PRESETS } from '@/modules/piston-engine/pistonEngine';
 import { useAppStore } from '@/stores/useAppStore';
 import type { CamEngineConfigId, CamMotionLawId } from '@/modules/camshaft/types';
@@ -1180,5 +1184,170 @@ describe('CRAFTLAB Camshaft Designer & Valvetrain Engineering Module', () => {
         `target ${target.id} 3D TDC crown-to-valve gap matches deck + seat recess`
       ).toBeCloseTo(env.nominalDeckClearanceMm + env.seatRecessMm, 2);
     }
+  });
+
+  it('scales petrol, racing, and diesel CI engines cleanly from OEM to Stage 3 Drag with 0 critical checks', () => {
+    const emDashRe = /\u2014/;
+    const emojiRe = /\p{Extended_Pictographic}/u;
+    expect(CAM_TUNING_STAGES.map((s) => s.id)).toEqual([
+      'oem',
+      'stage1_street',
+      'stage2_roadrace',
+      'stage3_drag',
+    ]);
+    for (const meta of CAM_TUNING_STAGES) {
+      expect(meta.label.trim().length).toBeGreaterThan(0);
+      expect(emDashRe.test(meta.label + meta.description)).toBe(false);
+      expect(emojiRe.test(meta.label + meta.description)).toBe(false);
+    }
+
+    // Petrol OEM & Racing benchmarks (scooter SOHC 4V, twin DOHC, car DOHC, straight-6 turbo)
+    for (const id of [
+      'honda_vario_160_esp_plus',
+      'kawasaki_ninja_250_ex250p',
+      'toyota_2nrve_avanza_veloz',
+      'drag_turbo_i6_2jz',
+    ]) {
+      const base = CAMSHAFT_PRESETS.find((p) => p.id === id)!.params;
+      const s1 = applyCamStageTuning(base, base, 'stage1_street');
+      const s2 = applyCamStageTuning(base, base, 'stage2_roadrace');
+      const s3 = applyCamStageTuning(base, base, 'stage3_drag');
+
+      expect(s1.intakeDurationAtCheckDegCA).toBeGreaterThan(base.intakeDurationAtCheckDegCA);
+      expect(s2.intakeDurationAtCheckDegCA).toBeGreaterThan(s1.intakeDurationAtCheckDegCA);
+      expect(s3.intakeDurationAtCheckDegCA).toBeGreaterThan(s2.intakeDurationAtCheckDegCA);
+      expect(s3.designRpm).toBeGreaterThan(base.designRpm);
+
+      for (const staged of [s1, s2, s3]) {
+        const analysis = computeCamshaftAnalysis(staged);
+        const asm = buildCamshaftAssemblySpec(staged);
+        const health = evaluateCamshaftHealth(staged, analysis, asm);
+        expect(
+          health.criticalCount,
+          `${id} stage critical checks (${health.systemChecks
+            .filter((c) => c.status === 'critical')
+            .map((c) => c.label + ': ' + c.reason)
+            .join('; ')})`
+        ).toBe(0);
+        expect(analysis.dynamics.undercutDetected, `${id} stage undercut`).toBe(false);
+        expect(analysis.dynamics.maxPressureAngleDeg, `${id} pressure angle`).toBeLessThanOrEqual(31);
+        expect(
+          analysis.dynamics.predictedValveFloatRpm,
+          `${id} float margin`
+        ).toBeGreaterThanOrEqual(staged.designRpm * 1.12);
+      }
+    }
+
+    // Diesel CI benchmarks must retain diesel_cetane51 fuel, boost-safe wide LSA (>= 111), and 0 criticals
+    for (const dieselId of [
+      'mitsubishi_4n15_pajero_triton',
+      'toyota_2gdftv_innova_fortuner',
+      'isuzu_4ja1_panther_diesel',
+    ]) {
+      const base = CAMSHAFT_PRESETS.find((p) => p.id === dieselId)!.params;
+      const s1 = applyCamStageTuning(base, base, 'stage1_street');
+      const s2 = applyCamStageTuning(base, base, 'stage2_roadrace');
+      const s3 = applyCamStageTuning(base, base, 'stage3_drag');
+
+      expect(s1.intakeDurationAtCheckDegCA).toBeGreaterThan(base.intakeDurationAtCheckDegCA);
+      expect(s2.intakeDurationAtCheckDegCA).toBeGreaterThan(s1.intakeDurationAtCheckDegCA);
+      expect(s3.intakeDurationAtCheckDegCA).toBeGreaterThan(s2.intakeDurationAtCheckDegCA);
+      expect(s3.designRpm).toBeGreaterThan(base.designRpm);
+
+      for (const staged of [s1, s2, s3]) {
+        expect(staged.fuelType, `${dieselId} diesel fuel preserved`).toBe('diesel_cetane51');
+        expect(staged.lobeSeparationAngleDegCam, `${dieselId} wide LSA`).toBeGreaterThanOrEqual(111);
+        const analysis = computeCamshaftAnalysis(staged);
+        const asm = buildCamshaftAssemblySpec(staged);
+        const health = evaluateCamshaftHealth(staged, analysis, asm);
+        expect(
+          health.criticalCount,
+          `${dieselId} stage critical checks (${health.systemChecks
+            .filter((c) => c.status === 'critical')
+            .map((c) => c.label + ': ' + c.reason)
+            .join('; ')})`
+        ).toBe(0);
+        expect(analysis.dynamics.undercutDetected, `${dieselId} stage undercut`).toBe(false);
+        expect(
+          analysis.dynamics.predictedValveFloatRpm,
+          `${dieselId} float margin`
+        ).toBeGreaterThanOrEqual(staged.designRpm * 1.12);
+      }
+    }
+
+    // Restoring OEM preserves user custom Bore-Up / Stroke-Up geometry while reverting cam/spring/fuel/RPM
+    const varioBase = CAMSHAFT_PRESETS.find((p) => p.id === 'honda_vario_160_esp_plus')!.params;
+    const customBoreUp = {
+      ...varioBase,
+      targetEnginePresetId: 'custom_target_engine',
+      boreMm: 63.0,
+      strokeMm: 57.9,
+      lobeAngularTrimDegCam: 2.5,
+    };
+    const stagedCustom = applyCamStageTuning(customBoreUp, varioBase, 'stage3_drag');
+    expect(stagedCustom.boreMm).toBe(63.0);
+    expect(stagedCustom.strokeMm).toBe(57.9);
+    const restoredOem = applyCamStageTuning(stagedCustom, varioBase, 'oem');
+    expect(restoredOem.boreMm).toBe(63.0);
+    expect(restoredOem.strokeMm).toBe(57.9);
+    expect(restoredOem.targetEnginePresetId).toBe('custom_target_engine');
+    expect(restoredOem.intakeDurationAtCheckDegCA).toBe(varioBase.intakeDurationAtCheckDegCA);
+    expect(restoredOem.intakeCamLiftMm).toBe(varioBase.intakeCamLiftMm);
+    expect(restoredOem.springSeatForceN).toBe(varioBase.springSeatForceN);
+    expect(restoredOem.designRpm).toBe(varioBase.designRpm);
+    expect(restoredOem.camMaterialId).toBe(varioBase.camMaterialId);
+    expect(restoredOem.oilGrade).toBe(varioBase.oilGrade);
+    expect(restoredOem.zddpPpm).toBe(varioBase.zddpPpm);
+    expect(restoredOem.fuelType).toBe(varioBase.fuelType);
+    expect(restoredOem.lobeAngularTrimDegCam).toBe(varioBase.lobeAngularTrimDegCam);
+
+    // Universal safety across all presets and all 3 tuning stages
+    for (const preset of CAMSHAFT_PRESETS) {
+      for (const stageId of ['stage1_street', 'stage2_roadrace', 'stage3_drag'] as const) {
+        const staged = applyCamStageTuning(preset.params, preset.params, stageId);
+        const analysis = computeCamshaftAnalysis(staged);
+        const asm = buildCamshaftAssemblySpec(staged);
+        const health = evaluateCamshaftHealth(staged, analysis, asm);
+        expect(
+          health.criticalCount,
+          `${preset.id} ${stageId} critical checks (${health.systemChecks
+            .filter((c) => c.status === 'critical')
+            .map((c) => c.label + ': ' + c.reason)
+            .join('; ')})`
+        ).toBe(0);
+        expect(analysis.dynamics.undercutDetected, `${preset.id} ${stageId} undercut`).toBe(false);
+      }
+    }
+  });
+
+  it('toggles Compare OEM lift overlay button with aria-pressed in CamshaftChartsPanel valve_lift tab', () => {
+    window.localStorage?.removeItem('craftlab.camshaftChartTab.v1');
+    const base = CAMSHAFT_PRESETS.find((p) => p.id === 'honda_vario_160_esp_plus')!.params;
+    const staged = applyCamStageTuning(base, base, 'stage3_drag');
+    const baselineAnalysis = computeCamshaftAnalysis(base);
+    const analysis = computeCamshaftAnalysis(staged);
+    const assembly = buildCamshaftAssemblySpec(staged);
+
+    render(
+      React.createElement(CamshaftChartsPanel, {
+        params: staged,
+        analysis,
+        baselineAnalysis,
+        assembly,
+        unitSystem: 'metric',
+        activeCrankDeg: 360,
+        selectedShaftId: 'all',
+        onSelectShaftId: vi.fn(),
+        onChangeMotionLaw: vi.fn(),
+        onChangeSplinePoints: vi.fn(),
+      })
+    );
+
+    const compareBtn = screen.getByRole('button', { name: /Compare OEM/i });
+    expect(compareBtn).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(compareBtn);
+    expect(compareBtn).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(compareBtn);
+    expect(compareBtn).toHaveAttribute('aria-pressed', 'false');
   });
 });
