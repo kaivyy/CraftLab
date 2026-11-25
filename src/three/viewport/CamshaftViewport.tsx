@@ -26,11 +26,16 @@ import {
 } from '@/stores/useAppStore';
 import { downloadCamshaftExport } from '@/modules/camshaft/camExport';
 import { getFourStrokePhaseAtCrankDeg } from '@/modules/camshaft/camMath';
+import {
+  evaluateValveLiftAtCrankAngle,
+  normalizeCrankAngleDeg,
+} from '@/modules/camshaft/valveTiming';
 import type {
   CamshaftAnalysisResult,
   CamshaftAssemblySpec,
   CamshaftDesignParams,
   CamUnitSystem,
+  ValveMechanicalState,
 } from '@/modules/camshaft/types';
 import { CadDropdown, SafeRangeSlider } from '@/components/ui/CadPrimitives';
 import { attachWebGLContextRecovery, usePageVisibility } from '@/hooks/usePageVisibility';
@@ -139,7 +144,18 @@ const EXPORT_FORMATS = [
   { value: 'glb' as const, label: 'GLB (.glb Binary CAD)', shortLabel: 'GLB' },
   { value: 'dxf' as const, label: 'DXF (.dxf 2D Profile)', shortLabel: 'DXF' },
   { value: 'csv' as const, label: 'CSV (.csv Telemetry)', shortLabel: 'CSV' },
+  { value: 'timing_md' as const, label: 'Valve Timing Report (.md)', shortLabel: 'Timing MD' },
+  { value: 'timing_json' as const, label: 'Valve Timing Data (.json)', shortLabel: 'Timing JSON' },
 ];
+
+type CamExportFormat = (typeof EXPORT_FORMATS)[number]['value'];
+
+function getHudValveStateClass(state: ValveMechanicalState): string {
+  if (state === 'Open') return 'border-[#28C78A]/60 bg-[#28C78A]/15 text-[#28C78A]';
+  if (state === 'Opening Ramp') return 'border-[#00D9FF]/60 bg-[#00D9FF]/15 text-[#00D9FF]';
+  if (state === 'Closing Ramp') return 'border-[#F2B84B]/60 bg-[#F2B84B]/15 text-[#F2B84B]';
+  return 'border-[#333333] bg-[#141414] text-[#9CA3AF]';
+}
 
 export function CamshaftViewport({
   params,
@@ -168,16 +184,32 @@ export function CamshaftViewport({
   const [showDimensions, setShowDimensions] = useState(true);
   const [lobeFocusMode, setLobeFocusMode] = useState(false);
   const [speedMultiplier, setSpeedMultiplier] = useState(0.5);
-  const [lastExportFmt, setLastExportFmt] = useState<'stl' | 'obj' | 'glb' | 'csv' | 'dxf'>('stl');
+  const [lastExportFmt, setLastExportFmt] = useState<CamExportFormat>('stl');
   const [exportStatus, setExportStatus] = useState<string | null>(null);
   const isPageVisible = usePageVisibility();
 
   const explodePct = Math.round(viewport.assemblyProgress * 100);
+  const phaseTrimDegCam = params.lobeAngularTrimDegCam ?? 0;
   const strokePhase = getFourStrokePhaseAtCrankDeg(
     manualCrankDeg,
     analysis,
-    params.lobeAngularTrimDegCam ?? 0
+    phaseTrimDegCam
   );
+  const liveTimingPoint = evaluateValveLiftAtCrankAngle(
+    manualCrankDeg,
+    analysis.intakeProfile,
+    analysis.exhaustProfile,
+    params.intakeCenterlineDegCA,
+    params.lobeSeparationAngleDegCam * 2 - params.intakeCenterlineDegCA,
+    phaseTrimDegCam,
+    analysis.valveTiming.thresholdMm
+  );
+  const hudCrankDeg = Number.isFinite(liveTimingPoint.crankAngleDeg)
+    ? liveTimingPoint.crankAngleDeg
+    : 0;
+  const hudCamDeg = Number.isFinite(liveTimingPoint.camAngleDeg)
+    ? liveTimingPoint.camAngleDeg
+    : 0;
   const bp = assembly.valvetrainBlueprint;
   const isTwinDohc =
     params.valvetrainArch === 'dohc' &&
@@ -201,17 +233,24 @@ export function CamshaftViewport({
   const isImp = unitSystem === 'imperial';
   const lenScale = isImp ? 1 / 25.4 : 1;
   const lenUnit = unitSystem === 'imperial' ? 'in' : 'mm';
-  const peakInDegCA =
-    ((Math.round(360 + analysis.timingCard.iclDegCA + (params.lobeAngularTrimDegCam ?? 0) * 2) %
-      720) +
-      720) %
-    720;
+  const rawPeakInDegCA = normalizeCrankAngleDeg(
+    analysis.valveTiming.snapshot.intakePeakCrankAngleDeg ?? analysis.timingCard.iclDegCA
+  );
+  const peakInDegCA = Number.isFinite(rawPeakInDegCA)
+    ? normalizeCrankAngleDeg(Math.round(rawPeakInDegCA))
+    : 0;
 
-  const handleExport = async (fmt: 'stl' | 'obj' | 'glb' | 'csv' | 'dxf') => {
-    setExportStatus(`Exporting ${fmt.toUpperCase()}...`);
+  const handleExport = async (fmt: CamExportFormat) => {
+    const fmtLabel =
+      fmt === 'timing_md'
+        ? 'TIMING MD'
+        : fmt === 'timing_json'
+          ? 'TIMING JSON'
+          : fmt.toUpperCase();
+    setExportStatus(`Exporting ${fmtLabel}...`);
     try {
       await downloadCamshaftExport(fmt, params, analysis, assembly, unitSystem);
-      setExportStatus(`Downloaded ${fmt.toUpperCase()}`);
+      setExportStatus(`Downloaded ${fmtLabel}`);
       setTimeout(() => setExportStatus(null), 2200);
     } catch (err) {
       setExportStatus(`Export failed: ${err instanceof Error ? err.message : 'unknown'}`);
@@ -442,16 +481,16 @@ export function CamshaftViewport({
         <div className="pointer-events-none absolute bottom-1.5 left-1.5 right-1.5 sm:right-auto bg-[#0B0D10]/92 border border-[#292929] px-2 py-1 rounded-[2px] text-[9px] sm:text-[10px] font-mono-num text-[#E5E7EB] z-10 space-y-0.5">
           <div className="flex items-center gap-1.5 flex-wrap">
             <span className="text-[#FF9B45] font-semibold">
-              {strokePhase.crankDegNormalized.toFixed(0)} degCA
+              {hudCrankDeg.toFixed(0)} degCA
             </span>
             <span className="text-[#6B7280]">/</span>
             <span className="text-[#00D9FF] font-semibold">
-              {strokePhase.camDegNormalized.toFixed(0)} degCam
+              {hudCamDeg.toFixed(0)} degCam
             </span>
             <span className="px-1.5 py-0.2 rounded-[2px] bg-[#164E63] text-[#67E8F9] border border-[#06B6D4]/50 text-[9px] font-semibold">
-              {strokePhase.phaseName}
+              {liveTimingPoint.stroke.toUpperCase()}
             </span>
-            {strokePhase.isOverlap && (
+            {liveTimingPoint.isOverlapNow && (
               <span className="px-1 py-0.2 rounded-[2px] bg-[#422006] text-[#FCD34D] border border-[#F59E0B]/50 text-[9px]">
                 OVERLAP
               </span>
@@ -465,18 +504,28 @@ export function CamshaftViewport({
           <div className="text-[9px] text-[#38BDF8] truncate max-w-full" title={assembly.valvetrainBlueprint.archLabel}>
             {assembly.valvetrainBlueprint.archLabel}
           </div>
-          <div className="flex items-center gap-2 text-[9px] text-[#9CA3AF]">
-            <span>
-              IN Lift:{' '}
-              <strong className="text-[#38BDF8]">
-                {(strokePhase.intakeValveLiftMm * lenScale).toFixed(isImp ? 3 : 2)} {lenUnit}
-              </strong>
+          <div className="flex items-center flex-wrap gap-x-2 gap-y-0.5 text-[9px] text-[#9CA3AF]">
+            <span className="inline-flex items-center gap-1">
+              <span>
+                IN Lift:{' '}
+                <strong className="text-[#38BDF8]">
+                  {(liveTimingPoint.intakeValveLiftMm * lenScale).toFixed(isImp ? 3 : 2)} {lenUnit}
+                </strong>
+              </span>
+              <span className={`px-1 rounded-[2px] border text-[8px] ${getHudValveStateClass(liveTimingPoint.intakeState)}`}>
+                IN {liveTimingPoint.intakeState}
+              </span>
             </span>
-            <span>
-              EX Lift:{' '}
-              <strong className="text-[#FB923C]">
-                {(strokePhase.exhaustValveLiftMm * lenScale).toFixed(isImp ? 3 : 2)} {lenUnit}
-              </strong>
+            <span className="inline-flex items-center gap-1">
+              <span>
+                EX Lift:{' '}
+                <strong className="text-[#FB923C]">
+                  {(liveTimingPoint.exhaustValveLiftMm * lenScale).toFixed(isImp ? 3 : 2)} {lenUnit}
+                </strong>
+              </span>
+              <span className={`px-1 rounded-[2px] border text-[8px] ${getHudValveStateClass(liveTimingPoint.exhaustState)}`}>
+                EX {liveTimingPoint.exhaustState}
+              </span>
             </span>
             <span>
               Load: <strong className="text-[#28C78A]">{strokePhase.activeContactForceN} N</strong>
@@ -562,16 +611,16 @@ export function CamshaftViewport({
 
         <div className="grid grid-cols-4 md:flex items-center gap-1 w-full md:w-auto shrink-0">
           {[
-            { label: 'TDC 0', deg: 0 },
-            { label: 'Overlap', deg: 360 },
-            { label: 'Peak In', deg: peakInDegCA },
-            { label: 'BDC 540', deg: 540 },
+            { label: 'Overlap 0', deg: 0 },
+            { label: 'Peak In', deg: Math.round(peakInDegCA) },
+            { label: 'BDC 180', deg: 180 },
+            { label: 'Fire TDC', deg: 360 },
           ].map((snap) => (
             <button
               key={snap.label}
               type="button"
               onClick={() => onChangeManualCrankDeg(snap.deg)}
-              className="w-full md:w-auto min-h-[32px] md:min-h-[28px] px-2 text-[10px] font-mono-num rounded-[2px] border border-[#292929] bg-[#141414] text-[#CBD5E1] hover:border-[#FF9B45] hover:text-[#FF9B45] inline-flex items-center justify-center text-center whitespace-nowrap"
+              className="w-full md:w-auto min-h-[32px] md:min-h-[28px] px-1.5 sm:px-2 text-[10px] font-mono-num rounded-[2px] border border-[#292929] bg-[#141414] text-[#CBD5E1] hover:border-[#FF9B45] hover:text-[#FF9B45] inline-flex items-center justify-center text-center whitespace-nowrap"
             >
               {snap.label}
             </button>

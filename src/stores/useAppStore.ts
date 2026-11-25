@@ -1115,6 +1115,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
           checkingLiftMm: baseline.checkingLiftMm,
           rockerArmRatio: baseline.rockerArmRatio,
           valveLashMm: baseline.valveLashMm,
+          exhaustValveLashMm: baseline.exhaustValveLashMm,
         };
       } else if (section === 'geometry') {
         next = {

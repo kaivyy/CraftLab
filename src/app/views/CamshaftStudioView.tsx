@@ -15,6 +15,7 @@ import {
   getCylinderCountForConfig,
 } from '@/modules/camshaft/camEngineLayout';
 import { evaluateCamshaftHealth } from '@/modules/camshaft/camValidation';
+import { downloadCamshaftExport } from '@/modules/camshaft/camExport';
 import { CAMSHAFT_PRESETS } from '@/modules/camshaft/presets';
 import type {
   CamEngineConfigId,
@@ -25,6 +26,7 @@ import type {
   CamOilGradeId,
   CamUnitSystem,
   CamValvetrainArch,
+  ValveTimingDetectionMode,
 } from '@/modules/camshaft/types';
 import { CamshaftViewport } from '@/three/viewport/CamshaftViewport';
 import { CamshaftChartsPanel } from '@/components/charts/CamshaftChartsPanel';
@@ -81,6 +83,8 @@ export function CamshaftStudioView() {
       : 360
   );
   const [selectedShaftId, setSelectedShaftId] = useState<string>('all');
+  const [timingMode, setTimingMode] = useState<ValveTimingDetectionMode>('checking_height');
+  const [customThresholdMm, setCustomThresholdMm] = useState<number>(0.5);
   const [sourceTab, setSourceTab] = useState<'preset' | 'custom_measure'>(() =>
     savedInitialUi.sourceTab === 'custom_measure' ? 'custom_measure' : 'preset'
   );
@@ -118,8 +122,18 @@ export function CamshaftStudioView() {
     [camshaftParams.presetId]
   );
 
-  const analysis = useMemo(() => computeCamshaftAnalysis(camshaftParams), [camshaftParams]);
-  const baselineAnalysis = useMemo(() => computeCamshaftAnalysis(activePreset.params), [activePreset]);
+  const timingOptions = useMemo(
+    () => ({ detectionMode: timingMode, customThresholdMm }),
+    [timingMode, customThresholdMm]
+  );
+  const analysis = useMemo(
+    () => computeCamshaftAnalysis(camshaftParams, timingOptions),
+    [camshaftParams, timingOptions]
+  );
+  const baselineAnalysis = useMemo(
+    () => computeCamshaftAnalysis(activePreset.params, timingOptions),
+    [activePreset, timingOptions]
+  );
   const assembly = useMemo(() => buildCamshaftAssemblySpec(camshaftParams), [camshaftParams]);
   const health = useMemo(
     () => evaluateCamshaftHealth(camshaftParams, analysis, assembly),
@@ -144,7 +158,8 @@ export function CamshaftStudioView() {
 
   const toDispLen = (mm: number) => Number((mm * lenScale).toFixed(isImp ? 4 : 2));
   const fromDispLen = (v: number) => (isImp ? v * 25.4 : v);
-  const tc = analysis.timingCard;
+  const vtSnap = analysis.valveTiming.snapshot;
+  const vtDcr = analysis.valveTiming.phaseComparison.adjustedDcr;
   const dyn = analysis.dynamics;
   const displacementCc = useMemo(
     () =>
@@ -908,7 +923,7 @@ export function CamshaftStudioView() {
           />
           <NumberInputRow
             id="cam-lash"
-            label="Running Valve Lash"
+            label="Intake Valve Lash"
             value={toDispLen(camshaftParams.valveLashMm)}
             defaultValue={toDispLen(activePreset.params.valveLashMm)}
             unit={lenUnit}
@@ -916,6 +931,19 @@ export function CamshaftStudioView() {
             max={toDispLen(0.8)}
             step={isImp ? 0.002 : 0.02}
             onChange={(v) => updateCamshaftParam('valveLashMm', fromDispLen(v))}
+          />
+          <NumberInputRow
+            id="cam-ex-lash"
+            label="Exhaust Valve Lash"
+            value={toDispLen(camshaftParams.exhaustValveLashMm ?? camshaftParams.valveLashMm)}
+            defaultValue={toDispLen(
+              activePreset.params.exhaustValveLashMm ?? activePreset.params.valveLashMm
+            )}
+            unit={lenUnit}
+            min={0}
+            max={toDispLen(0.8)}
+            step={isImp ? 0.002 : 0.02}
+            onChange={(v) => updateCamshaftParam('exhaustValveLashMm', fromDispLen(v))}
           />
         </div>
       </Panel>
@@ -1300,7 +1328,7 @@ export function CamshaftStudioView() {
           />
           <div className="grid grid-cols-1 md:grid-cols-4 gap-2 font-mono-num text-[10px] text-[#D4D4D4] text-justify leading-relaxed">
             <div className="bg-[#111111] border border-[#292929] p-1.5 rounded-[2px]">
-              Timing Conversions: 1 degCam = 2 degCA | ECL = 2*LSA - ICL | IVO = DurIn/2 - ICL | IVC = DurIn/2 + ICL - 180
+              Timing Conversions: 1 degCam = 2 degCA | 0/720 TDC OVL, 180 BDC In, 360 TDC Fire, 540 BDC Pwr | ECL = 2*LSA - ICL
             </div>
             <div className="bg-[#111111] border border-[#292929] p-1.5 rounded-[2px]">
               Curvature &amp; Undercut: Flat rho_cam = R_b + s + a_th &gt; 0 | Roller rho_pitch = [(R_0+s)^2+v^2]^1.5 / [(R_0+s)^2+2v^2-(R_0+s)a] &gt; R_r
@@ -1361,9 +1389,15 @@ export function CamshaftStudioView() {
             <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-2">
               <MetricCell
                 label="Peak Valve Lift (In/Ex)"
-                value={`${(tc.intakePeakValveLiftMm * lenScale).toFixed(isImp ? 3 : 1)}/${(tc.exhaustPeakValveLiftMm * lenScale).toFixed(isImp ? 3 : 1)}`}
+                value={`${(vtSnap.intakePeakLiftMm * lenScale).toFixed(isImp ? 3 : 1)}/${(vtSnap.exhaustPeakLiftMm * lenScale).toFixed(isImp ? 3 : 1)}`}
                 unit={lenUnit}
-                subtext={`Ratio ${camshaftParams.rockerArmRatio.toFixed(2)}:1 | Overlap ${tc.overlapAtCheckDegCA.toFixed(1)} CA`}
+                subtext={`Ratio ${camshaftParams.rockerArmRatio.toFixed(2)}:1 | ${
+                  !vtSnap.overlap.available
+                    ? 'Overlap N/A'
+                    : vtSnap.overlap.hasOverlap
+                      ? `Overlap ${vtSnap.overlap.overlapDegCA.toFixed(1)} CA`
+                      : 'Overlap 0.0 CA'
+                }`}
               />
               <MetricCell
                 label="Peak Vel / Nose Decel"
@@ -1384,7 +1418,7 @@ export function CamshaftStudioView() {
               />
               <MetricCell
                 label="Dynamic CR / EHL Oil"
-                value={`${tc.dynamicCompressionRatio.toFixed(2)}:1`}
+                value={Number.isFinite(vtDcr) ? `${vtDcr.toFixed(2)}:1` : 'N/A'}
                 subtext={`Film ${dyn.ehlFilmThicknessUm} um | ZDDP ${camshaftParams.zddpPpm}`}
               />
               <MetricCell
@@ -1408,6 +1442,15 @@ export function CamshaftStudioView() {
             onSelectShaftId={setSelectedShaftId}
             onChangeMotionLaw={(law) => updateCamshaftParam('motionLaw', law)}
             onChangeSplinePoints={(pts) => updateCamshaftParam('customSplinePoints', pts)}
+            timingMode={timingMode}
+            customThresholdMm={customThresholdMm}
+            onChangeTimingMode={setTimingMode}
+            onChangeCustomThresholdMm={setCustomThresholdMm}
+            onChangeCrankDeg={setManualCrankDeg}
+            onChangePhaseTrimDegCam={(trim) => updateCamshaftParam('lobeAngularTrimDegCam', trim)}
+            onExportTimingReport={(fmt) =>
+              void downloadCamshaftExport(fmt, camshaftParams, analysis, assembly, unitSystem)
+            }
           />
         </div>
 
