@@ -32,6 +32,19 @@ export type TimingDriveArchitectureId =
 
 export type ValvetrainArchitectureId = 'dohc' | 'sohc' | 'ohv_pushrod';
 
+export interface PistonCamCoupling {
+  sourcePresetId: string;
+  intakeDurationDegCA: number;
+  exhaustDurationDegCA: number;
+  overlapDegCA: number;
+  ivcAbdcDegCA: number;
+  peakValveLiftMm: number;
+  meanValveLiftMm: number;
+  intakeValveDiaMm: number;
+  exhaustValveDiaMm: number;
+  intakeValvesPerCyl: 1 | 2;
+}
+
 export interface PistonEngineParams {
   presetId: string;
   layout: PistonLayout;
@@ -46,6 +59,11 @@ export interface PistonEngineParams {
   boostBar: number;
   valvesPerCyl: number;
   valvetrainArchitecture?: ValvetrainArchitectureId;
+  intakeValvesPerCyl?: 1 | 2;
+  exhaustValvesPerCyl?: 1 | 2;
+  coolingStyle?: 'liquid' | 'air_finned';
+  cylinderOrientation?: 'vertical' | 'horizontal';
+  camCoupling?: PistonCamCoupling;
   dryMassKg: number;
 }
 
@@ -1352,10 +1370,13 @@ interface RawPistonCycleEval {
 }
 
 function computeIdleRpm(params: PistonEngineParams, n: number): number {
-  return Math.max(
-    650,
-    Math.min(2200, Math.round(750 + 35000 / Math.max(40, params.strokeMm) - 22 * n))
-  );
+  const baseIdle = 750 + 35000 / Math.max(40, params.strokeMm) - 22 * n;
+  const overlapDegCA = params.camCoupling?.overlapDegCA ?? 0;
+  // Blair rough-idle compensation for elevated cam overlap dilution at idle vacuum
+  const overlapIdleBump = params.camCoupling
+    ? Math.min(480, Math.max(0, (overlapDegCA - 25) * 7.5))
+    : 0;
+  return Math.max(650, Math.min(2400, Math.round(baseIdle + overlapIdleBump)));
 }
 
 /**
@@ -1417,8 +1438,7 @@ function evaluatePistonStateAtRpm(
       : 0;
   const baseVe =
     (vtMode === 'dohc' ? 1.04 : vtMode === 'sohc' ? 0.96 : 0.91) + highCrPortBonus;
-  const vePeak = params.boostBar > 0.1 ? 0.58 : 0.72;
-  const veDrop = rpmRatio - vePeak;
+  const baseVePeak = params.boostBar > 0.1 ? 0.58 : 0.72;
   const veCurvature = vtMode === 'dohc' ? 0.36 : 0.44;
   const redlineTaper =
     rpmRatio > 0.88 && meanPistonSpeedMs > 16
@@ -1426,14 +1446,68 @@ function evaluatePistonStateAtRpm(
       : 0;
   const machChoke =
     meanPistonSpeedMs > 23.0 ? 0.015 * Math.pow(meanPistonSpeedMs - 23.0, 1.45) : 0;
+
+  let vePeak = baseVePeak;
+  let effectiveBaseVe = baseVe;
+  let camTaper = redlineTaper;
+  let camMachChoke = machChoke;
+
+  if (params.camCoupling) {
+    const cc = params.camCoupling;
+    const camPeakShift =
+      (cc.ivcAbdcDegCA - 46) * 0.0038 + (cc.intakeDurationDegCA - 232) * 0.0024;
+    vePeak = Math.max(0.58, Math.min(0.88, baseVePeak + camPeakShift));
+
+    const boreAreaMm2 = Math.PI * 0.25 * params.boreMm * params.boreMm;
+    const curtainAreaMm2 =
+      cc.intakeValvesPerCyl *
+      Math.PI *
+      Math.max(8, cc.intakeValveDiaMm) *
+      Math.max(0.5, cc.meanValveLiftMm);
+    const curtainRatio = curtainAreaMm2 / Math.max(100, boreAreaMm2);
+    const curtainScale = Math.max(
+      0.92,
+      Math.min(
+        1.16,
+        0.96 +
+          (curtainRatio - 0.16) * 0.95 +
+          Math.max(0, cc.intakeDurationDegCA - 232) * 0.0012
+      )
+    );
+
+    const lowRpmFrac = Math.max(0, (0.58 - rpmRatio) / 0.58);
+    const reversionPenalty =
+      (Math.max(0, cc.overlapDegCA - 18) * 0.0022 +
+        Math.max(0, cc.ivcAbdcDegCA - 46) * 0.0024) *
+      lowRpmFrac *
+      lowRpmFrac;
+
+    effectiveBaseVe = baseVe * curtainScale - reversionPenalty;
+
+    const taperStart = Math.max(
+      0.8,
+      Math.min(0.96, 0.85 + (cc.intakeDurationDegCA - 225) * 0.0022)
+    );
+    const taperSpan = Math.max(0.04, 1.0 - taperStart);
+    camTaper =
+      rpmRatio > taperStart && meanPistonSpeedMs > 10
+        ? 0.115 * Math.pow((rpmRatio - taperStart) / taperSpan, 1.45)
+        : 0;
+
+    const zLive =
+      (meanPistonSpeedMs * boreAreaMm2) / (Math.max(40, curtainAreaMm2) * 352 * 0.78);
+    camMachChoke = zLive > 0.54 ? 0.36 * Math.pow(zLive - 0.54, 1.4) : 0;
+  }
+
+  const veDrop = rpmRatio - vePeak;
   const etaVol =
     liveRpm === 0
       ? 0
       : Math.max(
           0.42,
           Math.min(
-            1.14,
-            baseVe * (1.0 - veCurvature * veDrop * veDrop) - redlineTaper - machChoke
+            1.16,
+            effectiveBaseVe * (1.0 - veCurvature * veDrop * veDrop) - camTaper - camMachChoke
           )
         );
 

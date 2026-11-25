@@ -12,6 +12,7 @@ import {
   type PistonLayout,
   type ValvetrainArchitectureId,
 } from '@/modules/piston-engine/pistonEngine';
+import { CAMSHAFT_PRESETS } from '@/modules/camshaft/presets';
 import { animationRuntime } from '@/three/animationRuntime';
 import { PistonEngineViewport } from '@/three/viewport/PistonEngineViewport';
 import {
@@ -28,6 +29,7 @@ export function PistonEngineStudioView() {
   const {
     viewport,
     pistonEngineParams,
+    linkedCamToPiston,
     updatePistonEngineParam,
     applyPistonPreset,
     resetPistonEngineParams,
@@ -80,6 +82,15 @@ export function PistonEngineStudioView() {
       PISTON_ENGINE_PRESETS.find((p) => p.id === pistonEngineParams.presetId) ??
       PISTON_ENGINE_PRESETS[3],
     [pistonEngineParams.presetId]
+  );
+
+  const linkedCamPreset = useMemo(
+    () =>
+      linkedCamToPiston && pistonEngineParams.camCoupling
+        ? CAMSHAFT_PRESETS.find((p) => p.id === pistonEngineParams.camCoupling?.sourcePresetId) ??
+          null
+        : null,
+    [linkedCamToPiston, pistonEngineParams.camCoupling]
   );
 
   const realCadAsset = PISTON_REAL_CAD_ASSETS[pistonEngineParams.presetId];
@@ -227,7 +238,7 @@ export function PistonEngineStudioView() {
 
       <Panel
         title="Piston ICE Engine Specification"
-        subtitle={activePreset.reference}
+        subtitle={linkedCamPreset ? linkedCamPreset.reference : activePreset.reference}
         action={<ProvenanceTag provenance="theoretical" compact />}
       >
         <div className="space-y-2.5 text-xs">
@@ -567,31 +578,49 @@ export function PistonEngineStudioView() {
 
   return (
     <div className="flex-1 flex flex-col min-h-0">
-      <div className="bg-[#0D0D0D] border-b border-[#292929] px-3 py-2 flex items-center justify-between gap-2">
+      <div className="bg-[#0D0D0D] border-b border-[#292929] px-3 py-2 flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
-          <h1 className="text-xs sm:text-sm font-semibold text-[#F5F5F5] truncate">
-            Piston Engine CAD &amp; Thermodynamics Studio ({activePreset.label})
-          </h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-xs sm:text-sm font-semibold text-[#F5F5F5] truncate">
+              Piston Engine CAD &amp; Thermodynamics Studio (
+              {linkedCamPreset ? linkedCamPreset.shortLabel : activePreset.label})
+            </h1>
+            {linkedCamToPiston && (
+              <span className="px-1.5 py-0.5 text-[10px] font-mono-num rounded-[2px] border border-[#28C78A]/60 bg-[#28C78A]/15 text-[#28C78A] shrink-0">
+                Linked Camshaft
+              </span>
+            )}
+          </div>
           <p className="text-[11px] text-[#8A8A8A] truncate">
             Dedicated Internal Combustion Workspace: 1-Cyl, Inline-2/4/6 (2JZ-GTE), V2-V12, Boxer &amp; Radial
           </p>
         </div>
-        <div className="hidden sm:flex items-center gap-2 shrink-0 text-[11px] font-mono-num">
-          <span className="border border-[#292929] bg-[#141414] px-2 py-0.5 rounded-[2px] text-[#00D9FF]">
+        <div className="flex flex-wrap items-center gap-2 shrink-0 text-[11px] font-mono-num">
+          <span className="hidden sm:inline border border-[#292929] bg-[#141414] px-2 py-0.5 rounded-[2px] text-[#00D9FF]">
             {activeCycle.displacementCc.toFixed(0)} cc
           </span>
-          <span className="border border-[#292929] bg-[#141414] px-2 py-0.5 rounded-[2px] text-[#28C78A]">
-            Published: {activePreset.publishedPowerHp} hp / {activePreset.publishedTorqueNm} Nm
-          </span>
+          {linkedCamToPiston && pistonEngineParams.camCoupling ? (
+            <span className="hidden sm:inline border border-[#292929] bg-[#141414] px-2 py-0.5 rounded-[2px] text-[#28C78A]">
+              Cam {pistonEngineParams.camCoupling.intakeDurationDegCA.toFixed(0)}/
+              {pistonEngineParams.camCoupling.exhaustDurationDegCA.toFixed(0)} deg | OVL{' '}
+              {pistonEngineParams.camCoupling.overlapDegCA.toFixed(1)}
+            </span>
+          ) : (
+            <span className="hidden sm:inline border border-[#292929] bg-[#141414] px-2 py-0.5 rounded-[2px] text-[#28C78A]">
+              Published: {activePreset.publishedPowerHp} hp / {activePreset.publishedTorqueNm} Nm
+            </span>
+          )}
           <button
             type="button"
             onClick={() => {
-              syncCamshaftFromPistonEngine();
+              if (!linkedCamToPiston) {
+                syncCamshaftFromPistonEngine();
+              }
               setRoute('camshaft_studio');
             }}
             className="min-h-[26px] px-2 py-0.5 text-[11px] font-sans rounded-[2px] border border-[#00D9FF]/60 bg-[#00D9FF]/12 text-[#00D9FF] hover:bg-[#00D9FF]/22"
           >
-            Camshaft Designer
+            {linkedCamToPiston ? 'Back to Camshaft Studio' : 'Camshaft Designer'}
           </button>
         </div>
       </div>

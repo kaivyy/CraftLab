@@ -76,6 +76,8 @@ export function CamshaftStudioView() {
     updateCamshaftParam,
     applyCamshaftPreset,
     resetCamshaftParams,
+    syncPistonEngineFromCamshaft,
+    setRoute,
   } = useAppStore();
 
   const [savedInitialUi] = useState<SavedCamshaftUi>(() => loadSavedCamshaftUi());
@@ -1426,6 +1428,17 @@ export function CamshaftStudioView() {
         </div>
 
         <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-1.5 w-full sm:w-auto">
+          <button
+            type="button"
+            onClick={() => {
+              syncPistonEngineFromCamshaft();
+              setRoute('piston_studio');
+            }}
+            className="col-span-2 sm:col-span-1 w-full sm:w-auto min-h-[30px] sm:min-h-[28px] inline-flex items-center justify-center gap-1 px-2 sm:px-2.5 text-[10px] sm:text-[11px] font-semibold rounded-[2px] border border-[#28C78A]/70 bg-[#28C78A]/15 text-[#28C78A] hover:bg-[#28C78A]/25 text-center leading-tight"
+          >
+            <span>Sync to Piston ICE</span>
+          </button>
+
           <button
             type="button"
             onClick={() => setShowMetrologyGuide(true)}

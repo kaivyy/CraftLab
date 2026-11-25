@@ -9,7 +9,11 @@ import {
   computePistonTargetSpool,
   type PistonEngineParams,
 } from '@/modules/piston-engine/pistonEngine';
-import type { VisualizationMode } from '@/stores/useAppStore';
+import { useAppStore, type VisualizationMode } from '@/stores/useAppStore';
+import { computeCamshaftAnalysis } from '@/modules/camshaft/camMath';
+import { createMillimeterLobeGeometry } from '@/modules/camshaft/camExport';
+import { evaluateValveLiftAtCrankAngle } from '@/modules/camshaft/valveTiming';
+import type { CamProfileSample } from '@/modules/camshaft/types';
 import { animationRuntime } from '../animationRuntime';
 import { createAnimatedBeltTexture } from './engineKinematicsRig';
 import {
@@ -957,6 +961,13 @@ export function PistonEngineModel({
   const crankAngleRef = useRef(0);
   const crankDegRef = useRef(0);
 
+  const camshaftParams = useAppStore((s) => s.camshaftParams);
+  const linkedCamToPiston = useAppStore((s) => s.linkedCamToPiston);
+  const camAnalysis = useMemo(
+    () => (linkedCamToPiston ? computeCamshaftAnalysis(camshaftParams) : null),
+    [linkedCamToPiston, camshaftParams]
+  );
+
   const kin = useMemo(() => computePistonKinematics(pistonParams), [pistonParams]);
   const dims = useMemo(() => computePistonPartDimensions(pistonParams), [pistonParams]);
   const ax = dims.layout;
@@ -1027,7 +1038,22 @@ export function PistonEngineModel({
   const isOhvValley = !isRadial && vtArch === 'ohv_pushrod';
   const isSohc = !isRadial && vtArch === 'sohc';
   const isDohc = !isRadial && vtArch === 'dohc';
-  const isTwoValve = pistonParams.valvesPerCyl < 4 || !isDohc;
+  const intakeValvesCount =
+    pistonParams.intakeValvesPerCyl ?? (pistonParams.valvesPerCyl >= 4 ? 2 : 1);
+  const exhaustValvesCount =
+    pistonParams.exhaustValvesPerCyl ?? (pistonParams.valvesPerCyl >= 4 ? 2 : 1);
+  const inXOffsets = !isDohc || intakeValvesCount < 2 ? [0] : [-rBore * 0.34, rBore * 0.34];
+  const exXOffsets = !isDohc || exhaustValvesCount < 2 ? [0] : [-rBore * 0.34, rBore * 0.34];
+  const inPeakOffsetDeg = camAnalysis
+    ? 360 +
+      camshaftParams.intakeCenterlineDegCA +
+      (camshaftParams.lobeAngularTrimDegCam ?? 0) * 2
+    : 465;
+  const exPeakOffsetDeg = camAnalysis
+    ? 360 -
+      (2 * camshaftParams.lobeSeparationAngleDegCam - camshaftParams.intakeCenterlineDegCA) +
+      (camshaftParams.lobeAngularTrimDegCam ?? 0) * 2
+    : 255;
 
   // Exact zero-gap valvetrain kinematic chain per architecture (DOHC 4V, SOHC 2V, OHV Cam-in-Block Pushrod)
   const valveHalfRad = ((dims.valveIncludedAngleDeg * 0.5) * Math.PI) / 180;
@@ -1744,8 +1770,27 @@ export function PistonEngineModel({
         ? createSmoothPulleyGeometry(nd.r, bw, pw, bt)
         : createFlangedPulleyGeometry(nd.r, bw, pw, bt);
     });
+    const buildLinkedCamLobeGeom = (profile: CamProfileSample[], rawCamLiftMm: number) => {
+      const lobeW = Math.max(4, camshaftParams.lobeWidthMm);
+      const geom = createMillimeterLobeGeometry(profile, lobeW);
+      const rawBaseR = Math.max(4, camshaftParams.baseCircleDiameterMm * 0.5);
+      const rawNoseR = rawBaseR + Math.max(0, rawCamLiftMm);
+      const camScale = Math.min(
+        rCamBase / rawBaseR,
+        (rCamBase + camLobeLift * 1.15) / Math.max(rawBaseR + 0.5, rawNoseR)
+      );
+      const xScale = Math.min(camScale, (rBore * 0.28) / lobeW);
+      geom.scale(xScale, camScale, camScale);
+      geom.computeVertexNormals();
+      return geom;
+    };
     const rodBeamGeom = createHBeamRodGeometry(lRod, rBore);
-    const camLobeGeom = createCamLobeGeometry(rCamBase, camLobeLift, rBore * 0.16);
+    const camLobeGeom = camAnalysis
+      ? buildLinkedCamLobeGeom(camAnalysis.intakeProfile, camshaftParams.intakeCamLiftMm)
+      : createCamLobeGeometry(rCamBase, camLobeLift, rBore * 0.16);
+    const exCamLobeGeom = camAnalysis
+      ? buildLinkedCamLobeGeom(camAnalysis.exhaustProfile, camshaftParams.exhaustCamLiftMm)
+      : camLobeGeom;
     const rockerArmGeom = isOhvValley
       ? createClass1RockerGeometry(ohvLInner, ohvLValve, rRoller, rBore * 0.15)
       : isSohc
@@ -1899,6 +1944,7 @@ export function PistonEngineModel({
       feadNodeGeoms,
       rodBeamGeom,
       camLobeGeom,
+      exCamLobeGeom,
       rockerArmGeom,
       springGeom,
       turboBladeGeom,
@@ -1974,6 +2020,11 @@ export function PistonEngineModel({
     feadArch,
     isRadial,
     isVOrBoxer,
+    camAnalysis,
+    camshaftParams.lobeWidthMm,
+    camshaftParams.baseCircleDiameterMm,
+    camshaftParams.intakeCamLiftMm,
+    camshaftParams.exhaustCamLiftMm,
   ]);
 
   const fxChambers = useMemo<CylinderChamberAnchor[]>(() => {
@@ -2053,6 +2104,9 @@ export function PistonEngineModel({
       cadGeoms.feadNodeGeoms.forEach((g) => g.dispose());
       cadGeoms.rodBeamGeom.dispose();
       cadGeoms.camLobeGeom.dispose();
+      if (cadGeoms.exCamLobeGeom !== cadGeoms.camLobeGeom) {
+        cadGeoms.exCamLobeGeom.dispose();
+      }
       cadGeoms.rockerArmGeom.dispose();
       cadGeoms.springGeom.dispose();
       cadGeoms.turboBladeGeom.dispose();
@@ -2193,8 +2247,32 @@ export function PistonEngineModel({
         rGrp.quaternion.copy(tmpQuat);
       }
 
-      const fIn = computeValveLiftFactor(thetaDeg, c.firingPhaseDeg, 'in');
-      const fEx = computeValveLiftFactor(thetaDeg, c.firingPhaseDeg, 'ex');
+      let fIn: number;
+      let fEx: number;
+      if (camAnalysis) {
+        const pos = (((thetaDeg - c.firingPhaseDeg) % 720) + 720) % 720;
+        const eclDegCA =
+          2 * camshaftParams.lobeSeparationAngleDegCam - camshaftParams.intakeCenterlineDegCA;
+        const pt = evaluateValveLiftAtCrankAngle(
+          pos + 360,
+          camAnalysis.intakeProfile,
+          camAnalysis.exhaustProfile,
+          camshaftParams.intakeCenterlineDegCA,
+          eclDegCA,
+          camshaftParams.lobeAngularTrimDegCam
+        );
+        fIn =
+          camAnalysis.timingCard.intakePeakValveLiftMm > 1e-4
+            ? Math.max(0, Math.min(1, pt.intakeValveLiftMm / camAnalysis.timingCard.intakePeakValveLiftMm))
+            : 0;
+        fEx =
+          camAnalysis.timingCard.exhaustPeakValveLiftMm > 1e-4
+            ? Math.max(0, Math.min(1, pt.exhaustValveLiftMm / camAnalysis.timingCard.exhaustPeakValveLiftMm))
+            : 0;
+      } else {
+        fIn = computeValveLiftFactor(thetaDeg, c.firingPhaseDeg, 'in');
+        fEx = computeValveLiftFactor(thetaDeg, c.firingPhaseDeg, 'ex');
+      }
       const liftIn = fIn * maxLift;
       const liftEx = fEx * maxLift;
       const cosValve = Math.max(0.5, Math.cos(valveHalfRad));
@@ -2827,31 +2905,49 @@ export function PistonEngineModel({
                   clippingPlanes={pBlock.clippingPlanes}
                 />
               </mesh>
-              {[-0.28, 0, 0.28].map((rf) => (
-                <mesh key={rf} position={[0, cylActualLen * rf, 0]} rotation={[Math.PI / 2, 0, 0]}>
-                  <torusGeometry args={[cylOuterR * 1.04, 0.0045, 6, 28]} />
-                  <meshStandardMaterial
-                    color={pBlock.isSelected ? '#00D9FF' : '#64748B'}
-                    metalness={0.78}
-                    roughness={0.36}
-                    transparent={pBlock.transparent}
-                    opacity={pBlock.opacity}
-                    depthWrite={pBlock.depthWrite}
-                  />
-                </mesh>
-              ))}
-              {/* Brass Coolant Freeze Plugs on cylinder outer side */}
-              <mesh position={[0, 0, cylOuterR * 1.01]} rotation={[Math.PI / 2, 0, 0]}>
-                <cylinderGeometry args={[rBore * 0.19, rBore * 0.19, 0.006, 16]} />
-                <meshStandardMaterial
-                  color="#B45309"
-                  metalness={0.88}
-                  roughness={0.26}
-                  transparent={pBlock.transparent}
-                  opacity={pBlock.opacity}
-                  depthWrite={pBlock.depthWrite}
-                />
-              </mesh>
+              {pistonParams.coolingStyle === 'air_finned' ? (
+                [-0.36, -0.24, -0.12, 0, 0.12, 0.24, 0.36].map((rf) => (
+                  <mesh key={rf} position={[0, cylActualLen * rf, 0]}>
+                    <cylinderGeometry args={[cylOuterR * 1.24, cylOuterR * 1.24, 0.0038, 28]} />
+                    <meshStandardMaterial
+                      color={pBlock.isSelected ? '#00D9FF' : '#94A3B8'}
+                      metalness={0.8}
+                      roughness={0.34}
+                      transparent={pBlock.transparent}
+                      opacity={pBlock.opacity}
+                      depthWrite={pBlock.depthWrite}
+                    />
+                  </mesh>
+                ))
+              ) : (
+                <>
+                  {[-0.28, 0, 0.28].map((rf) => (
+                    <mesh key={rf} position={[0, cylActualLen * rf, 0]} rotation={[Math.PI / 2, 0, 0]}>
+                      <torusGeometry args={[cylOuterR * 1.04, 0.0045, 6, 28]} />
+                      <meshStandardMaterial
+                        color={pBlock.isSelected ? '#00D9FF' : '#64748B'}
+                        metalness={0.78}
+                        roughness={0.36}
+                        transparent={pBlock.transparent}
+                        opacity={pBlock.opacity}
+                        depthWrite={pBlock.depthWrite}
+                      />
+                    </mesh>
+                  ))}
+                  {/* Brass Coolant Freeze Plugs on cylinder outer side */}
+                  <mesh position={[0, 0, cylOuterR * 1.01]} rotation={[Math.PI / 2, 0, 0]}>
+                    <cylinderGeometry args={[rBore * 0.19, rBore * 0.19, 0.006, 16]} />
+                    <meshStandardMaterial
+                      color="#B45309"
+                      metalness={0.88}
+                      roughness={0.26}
+                      transparent={pBlock.transparent}
+                      opacity={pBlock.opacity}
+                      depthWrite={pBlock.depthWrite}
+                    />
+                  </mesh>
+                </>
+              )}
             </group>
           );
         })}
@@ -2896,7 +2992,6 @@ export function PistonEngineModel({
           const uy = Math.cos(c.bankAngleRad);
           const uz = Math.sin(c.bankAngleRad);
           const zS = isVOrBoxer && c.bankIndex === 1 ? -1 : 1;
-          const vXOffsets = isTwoValve ? [0] : [-rBore * 0.34, rBore * 0.34];
           const hlaHeight = Math.max(0.018, yPivotLocal - headCastingH * 0.2);
           const hlaBaseY = yPivotLocal - hlaHeight;
           const ohvVxIn = -rBore * 0.24;
@@ -2963,7 +3058,7 @@ export function PistonEngineModel({
                     intakeValveRefs.current[idx] = el;
                   }}
                 >
-                  {vXOffsets.map((vx) => (
+                  {inXOffsets.map((vx) => (
                     <group key={vx} position={[vx, 0, 0]}>
                       <mesh position={[0, valveLen * 0.5, 0]}>
                         <cylinderGeometry args={[rBore * 0.036, rBore * 0.036, valveLen, 8]} />
@@ -2986,7 +3081,7 @@ export function PistonEngineModel({
                   }}
                   position={[0, springSeatOffsetY, 0]}
                 >
-                  {vXOffsets.map((vx) => (
+                  {inXOffsets.map((vx) => (
                     <mesh key={vx} position={[vx, 0, 0]} geometry={cadGeoms.springGeom}>
                       <meshStandardMaterial color="#94A3B8" metalness={0.88} roughness={0.24} />
                     </mesh>
@@ -3008,7 +3103,7 @@ export function PistonEngineModel({
                     exhaustValveRefs.current[idx] = el;
                   }}
                 >
-                  {vXOffsets.map((vx) => (
+                  {exXOffsets.map((vx) => (
                     <group key={vx} position={[vx, 0, 0]}>
                       <mesh position={[0, valveLen * 0.5, 0]}>
                         <cylinderGeometry args={[rBore * 0.036, rBore * 0.036, valveLen, 8]} />
@@ -3031,7 +3126,7 @@ export function PistonEngineModel({
                   }}
                   position={[0, springSeatOffsetY, 0]}
                 >
-                  {vXOffsets.map((vx) => (
+                  {exXOffsets.map((vx) => (
                     <mesh key={vx} position={[vx, 0, 0]} geometry={cadGeoms.springGeom}>
                       <meshStandardMaterial color="#94A3B8" metalness={0.88} roughness={0.24} />
                     </mesh>
@@ -3043,11 +3138,11 @@ export function PistonEngineModel({
               {isDohc && (
                 <>
                   {[
-                    { dirSign: zS, rockerRef: intakeRockerRefs, tag: 'in' },
-                    { dirSign: -zS, rockerRef: exhaustRockerRefs, tag: 'ex' },
-                  ].map(({ dirSign, rockerRef, tag }) => (
+                    { dirSign: zS, rockerRef: intakeRockerRefs, xOffs: inXOffsets, tag: 'in' },
+                    { dirSign: -zS, rockerRef: exhaustRockerRefs, xOffs: exXOffsets, tag: 'ex' },
+                  ].map(({ dirSign, rockerRef, xOffs, tag }) => (
                     <React.Fragment key={tag}>
-                      {vXOffsets.map((vx) => (
+                      {xOffs.map((vx) => (
                         <group
                           key={`hla_${tag}_${vx}`}
                           position={[vx, hlaBaseY + hlaHeight * 0.5, dirSign * zPivotAbs]}
@@ -3071,7 +3166,7 @@ export function PistonEngineModel({
                             rockerRef.current[idx] = el;
                           }}
                         >
-                          {vXOffsets.map((vx) => (
+                          {xOffs.map((vx) => (
                             <group key={`rkr_${tag}_${vx}`} position={[vx, 0, 0]}>
                               <mesh geometry={cadGeoms.rockerArmGeom}>
                                 <meshStandardMaterial color="#94A3B8" metalness={0.88} roughness={0.24} />
@@ -3273,8 +3368,8 @@ export function PistonEngineModel({
                       </mesh>
                       {kin.cylinders.map((c) => {
                         const lx = c.axialXMm * MM_TO_SCENE - camMidX;
-                        const inAng = Math.PI - (((c.firingPhaseDeg + 465) * 0.5) * Math.PI) / 180;
-                        const exAng = Math.PI - (((c.firingPhaseDeg + 255) * 0.5) * Math.PI) / 180;
+                        const inAng = Math.PI - (((c.firingPhaseDeg + inPeakOffsetDeg) * 0.5) * Math.PI) / 180;
+                        const exAng = Math.PI - (((c.firingPhaseDeg + exPeakOffsetDeg) * 0.5) * Math.PI) / 180;
                         return (
                           <React.Fragment key={`ohv_lobe_${c.index}`}>
                             <mesh
@@ -3287,7 +3382,7 @@ export function PistonEngineModel({
                             <mesh
                               position={[lx + rBore * 0.24, 0, 0]}
                               rotation={[exAng, 0, 0]}
-                              geometry={cadGeoms.camLobeGeom}
+                              geometry={cadGeoms.exCamLobeGeom}
                             >
                               <meshStandardMaterial color="#E2E8F0" metalness={0.92} roughness={0.18} />
                             </mesh>
@@ -3426,8 +3521,8 @@ export function PistonEngineModel({
                           </mesh>
                           {b.cylinders.map((c) => {
                             const lx = c.axialXMm * MM_TO_SCENE - camMidX;
-                            const inAng = Math.PI - (((c.firingPhaseDeg + 465) * 0.5) * Math.PI) / 180;
-                            const exAng = Math.PI - (((c.firingPhaseDeg + 255) * 0.5) * Math.PI) / 180;
+                            const inAng = Math.PI - (((c.firingPhaseDeg + inPeakOffsetDeg) * 0.5) * Math.PI) / 180;
+                            const exAng = Math.PI - (((c.firingPhaseDeg + exPeakOffsetDeg) * 0.5) * Math.PI) / 180;
                             return (
                               <React.Fragment key={`sohc_lobe_${c.index}`}>
                                 <mesh
@@ -3440,7 +3535,7 @@ export function PistonEngineModel({
                                 <mesh
                                   position={[lx + rBore * 0.2, 0, 0]}
                                   rotation={[exAng, 0, 0]}
-                                  geometry={cadGeoms.camLobeGeom}
+                                  geometry={cadGeoms.exCamLobeGeom}
                                 >
                                   <meshStandardMaterial color="#E2E8F0" metalness={0.92} roughness={0.18} />
                                 </mesh>
@@ -3542,7 +3637,6 @@ export function PistonEngineModel({
                   const coverLenX = b.maxX - b.minX + rBore * 1.48;
                   const zS = isVOrBoxer && b.bankIndex === 1 ? -1 : 1;
                   const camZOff = zS * camZAbs;
-                  const vXOffsets = isTwoValve ? [0] : [-rBore * 0.34, rBore * 0.34];
                   return (
                     <React.Fragment key={b.bankIndex}>
                       <group
@@ -3562,9 +3656,9 @@ export function PistonEngineModel({
                           </mesh>
                           {b.cylinders.map((c) => {
                             const lx = c.axialXMm * MM_TO_SCENE - inCamMidX;
-                            const peakDeg = (c.firingPhaseDeg + 465) * 0.5;
+                            const peakDeg = (c.firingPhaseDeg + inPeakOffsetDeg) * 0.5;
                             const lobeAngle = Math.PI - (peakDeg * Math.PI) / 180;
-                            return vXOffsets.map((dx) => (
+                            return inXOffsets.map((dx) => (
                               <mesh
                                 key={`${c.index}_${dx}`}
                                 position={[lx + dx, 0, 0]}
@@ -3637,14 +3731,14 @@ export function PistonEngineModel({
                           </mesh>
                           {b.cylinders.map((c) => {
                             const lx = c.axialXMm * MM_TO_SCENE - exCamMidX;
-                            const peakDeg = (c.firingPhaseDeg + 255) * 0.5;
+                            const peakDeg = (c.firingPhaseDeg + exPeakOffsetDeg) * 0.5;
                             const lobeAngle = Math.PI - (peakDeg * Math.PI) / 180;
-                            return vXOffsets.map((dx) => (
+                            return exXOffsets.map((dx) => (
                               <mesh
                                 key={`${c.index}_${dx}`}
                                 position={[lx + dx, 0, 0]}
                                 rotation={[lobeAngle, 0, 0]}
-                                geometry={cadGeoms.camLobeGeom}
+                                geometry={cadGeoms.exCamLobeGeom}
                               >
                                 <meshStandardMaterial color="#E2E8F0" metalness={0.92} roughness={0.18} />
                               </mesh>

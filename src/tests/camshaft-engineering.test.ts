@@ -15,6 +15,7 @@ import {
 import {
   applyPistonPresetToCamParams,
   buildCamshaftAssemblySpec,
+  buildPistonParamsFromCamParams,
   CAM_TARGET_ENGINE_PROFILES,
   computeCamshaftPiston3DEnvelope,
   computeCylinder1ValveClearanceMm,
@@ -47,7 +48,11 @@ import {
 import { CAM_DIAGRAM_META } from '@/components/camshaft/CamshaftReferenceDiagrams';
 import { CamshaftChartsPanel } from '@/components/charts/CamshaftChartsPanel';
 import { CAM_TUNING_STAGES, applyCamStageTuning } from '@/modules/camshaft/stageTuning';
-import { PISTON_ENGINE_PRESETS } from '@/modules/piston-engine/pistonEngine';
+import {
+  computePistonEngineOperatingPoint,
+  DEFAULT_PISTON_ENGINE_PARAMS,
+  PISTON_ENGINE_PRESETS,
+} from '@/modules/piston-engine/pistonEngine';
 import { useAppStore } from '@/stores/useAppStore';
 import type { CamEngineConfigId, CamMotionLawId } from '@/modules/camshaft/types';
 
@@ -1349,5 +1354,162 @@ describe('CRAFTLAB Camshaft Designer & Valvetrain Engineering Module', () => {
     expect(compareBtn).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(compareBtn);
     expect(compareBtn).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('converts Camshaft builds to PistonEngineParams, modulates Heywood thermodynamics via camCoupling, and syncs live via useAppStore', () => {
+    expect(PISTON_ENGINE_PRESETS).toHaveLength(16);
+
+    const expectedMeta: Record<
+      string,
+      {
+        layout: string;
+        cycle: string;
+        vt: string;
+        inV: 1 | 2;
+        exV: 1 | 2;
+        cooling: 'air_finned' | 'liquid';
+        orientation: 'horizontal' | 'vertical';
+      }
+    > = {
+      honda_beat_110_esp: {
+        layout: 'single',
+        cycle: 'otto_4s',
+        vt: 'sohc',
+        inV: 1,
+        exV: 1,
+        cooling: 'air_finned',
+        orientation: 'horizontal',
+      },
+      vespa_sprint_150_iget: {
+        layout: 'single',
+        cycle: 'otto_4s',
+        vt: 'sohc',
+        inV: 2,
+        exV: 1,
+        cooling: 'air_finned',
+        orientation: 'horizontal',
+      },
+      kawasaki_ninja_250_ex250p: {
+        layout: 'inline',
+        cycle: 'otto_4s',
+        vt: 'dohc',
+        inV: 2,
+        exV: 2,
+        cooling: 'liquid',
+        orientation: 'vertical',
+      },
+      mitsubishi_4n15_pajero_triton: {
+        layout: 'inline',
+        cycle: 'diesel_4s',
+        vt: 'dohc',
+        inV: 2,
+        exV: 2,
+        cooling: 'liquid',
+        orientation: 'vertical',
+      },
+    };
+
+    for (const id of [
+      'honda_beat_110_esp',
+      'vespa_sprint_150_iget',
+      'kawasaki_ninja_250_ex250p',
+      'mitsubishi_4n15_pajero_triton',
+    ]) {
+      const cam = CAMSHAFT_PRESETS.find((p) => p.id === id)!.params;
+      const piston = buildPistonParamsFromCamParams(cam, DEFAULT_PISTON_ENGINE_PARAMS);
+      const exp = expectedMeta[id];
+
+      expect(piston.boreMm).toBe(cam.boreMm);
+      expect(piston.strokeMm).toBe(cam.strokeMm);
+      expect(piston.conRodLengthMm).toBe(cam.conRodLengthMm);
+      expect(piston.compressionRatio).toBe(cam.staticCompressionRatio);
+      expect(piston.cylinderCount).toBe(cam.cylinderCount);
+      expect(piston.layout).toBe(exp.layout);
+      expect(piston.cycleType).toBe(exp.cycle);
+      expect(piston.valvetrainArchitecture).toBe(exp.vt);
+      expect(piston.intakeValvesPerCyl).toBe(exp.inV);
+      expect(piston.exhaustValvesPerCyl).toBe(exp.exV);
+      expect(piston.valvesPerCyl).toBe(exp.inV + exp.exV);
+      expect(piston.coolingStyle).toBe(exp.cooling);
+      expect(piston.cylinderOrientation).toBe(exp.orientation);
+      expect(piston.camCoupling).toBeDefined();
+      expect(piston.camCoupling!.sourcePresetId).toBe(id);
+      expect(piston.camCoupling!.intakeDurationDegCA).toBeGreaterThan(180);
+      expect(piston.camCoupling!.exhaustDurationDegCA).toBeGreaterThan(180);
+      expect(piston.camCoupling!.peakValveLiftMm).toBeGreaterThan(4);
+      expect(piston.camCoupling!.meanValveLiftMm).toBeGreaterThan(1);
+      expect(piston.camCoupling!.intakeValveDiaMm).toBe(cam.intakeValveDiaMm);
+      expect(piston.camCoupling!.exhaustValveDiaMm).toBe(cam.exhaustValveDiaMm);
+      expect(piston.camCoupling!.intakeValvesPerCyl).toBe(exp.inV);
+    }
+
+    // Verify liquid-cooled vs air-cooled & V/Boxer/OHV topology mappings
+    const vario125 = CAMSHAFT_PRESETS.find((p) => p.id === 'honda_vario_125_esp')!.params;
+    const varioPiston = buildPistonParamsFromCamParams(vario125, DEFAULT_PISTON_ENGINE_PARAMS);
+    expect(varioPiston.coolingStyle).toBe('liquid');
+    expect(varioPiston.cylinderOrientation).toBe('horizontal');
+
+    const v8Ohv = CAMSHAFT_PRESETS.find((p) => p.id === 'drag_pro_v8_ohv')!.params;
+    const v8Piston = buildPistonParamsFromCamParams(v8Ohv, DEFAULT_PISTON_ENGINE_PARAMS);
+    expect(v8Piston.layout).toBe('v_angle');
+    expect(v8Piston.valvetrainArchitecture).toBe('ohv_pushrod');
+
+    const boxer6 = CAMSHAFT_PRESETS.find((p) => p.id === 'boxer6_gt3_dohc')!.params;
+    const boxerPiston = buildPistonParamsFromCamParams(boxer6, DEFAULT_PISTON_ENGINE_PARAMS);
+    expect(boxerPiston.layout).toBe('boxer');
+
+    // Stage 3 high-duration/late-IVC camCoupling genuinely shifts VE peak, HP, Peak RPM & Idle RPM
+    const ninjaOemCam = CAMSHAFT_PRESETS.find((p) => p.id === 'kawasaki_ninja_250_ex250p')!.params;
+    const ninjaStage3Cam = applyCamStageTuning(ninjaOemCam, ninjaOemCam, 'stage3_drag');
+    const oemPiston = buildPistonParamsFromCamParams(ninjaOemCam, DEFAULT_PISTON_ENGINE_PARAMS);
+    const stage3Piston = buildPistonParamsFromCamParams(ninjaStage3Cam, DEFAULT_PISTON_ENGINE_PARAMS);
+    const stage3SameRedline = {
+      ...stage3Piston,
+      redlineRpm: oemPiston.redlineRpm,
+    };
+
+    const oemSummary = computePistonEngineOperatingPoint(oemPiston, 100);
+    const stage3SameRedlineSummary = computePistonEngineOperatingPoint(stage3SameRedline, 100);
+    const stage3FullSummary = computePistonEngineOperatingPoint(stage3Piston, 100);
+
+    expect(stage3SameRedlineSummary.idleRpm).toBeGreaterThan(oemSummary.idleRpm);
+    expect(stage3SameRedlineSummary.peakPowerRpm).toBeGreaterThan(oemSummary.peakPowerRpm);
+    expect(stage3SameRedlineSummary.peakPowerHp).toBeGreaterThan(oemSummary.peakPowerHp);
+    expect(stage3SameRedlineSummary.volumetricEfficiencyPct).toBeGreaterThan(
+      oemSummary.volumetricEfficiencyPct
+    );
+    expect(stage3FullSummary.peakPowerHp).toBeGreaterThan(oemSummary.peakPowerHp);
+    expect(stage3FullSummary.peakPowerRpm).toBeGreaterThan(oemSummary.peakPowerRpm);
+
+    // Live bidirectional Zustand store sync
+    const store = useAppStore.getState();
+    store.applyPistonPreset(PISTON_ENGINE_PRESETS[2].params);
+    expect(useAppStore.getState().linkedCamToPiston).toBe(false);
+
+    store.applyCamshaftPreset(ninjaOemCam);
+    useAppStore.getState().syncPistonEngineFromCamshaft();
+    const linkedState = useAppStore.getState();
+    expect(linkedState.linkedCamToPiston).toBe(true);
+    expect(linkedState.viewport.pistonViewMode).toBe('cutaway_kinematics');
+    expect(linkedState.viewport.modelSource).toBe('piston_ice');
+    expect(linkedState.pistonEngineParams.boreMm).toBe(62.0);
+    expect(linkedState.pistonEngineParams.strokeMm).toBe(41.2);
+    expect(linkedState.pistonEngineParams.cylinderCount).toBe(2);
+    expect(linkedState.pistonEngineParams.camCoupling?.sourcePresetId).toBe(
+      'kawasaki_ninja_250_ex250p'
+    );
+
+    // Direct parameter tweak keeps linkedCamToPiston active; switching Piston preset clears link
+    linkedState.updatePistonEngineParam('compressionRatio', 12.2);
+    expect(useAppStore.getState().linkedCamToPiston).toBe(true);
+    useAppStore.getState().applyPistonPreset(PISTON_ENGINE_PRESETS[0].params);
+    expect(useAppStore.getState().linkedCamToPiston).toBe(false);
+
+    // Zero boxGeometry anywhere in PistonEngineModel.tsx
+    const pistonModelSrc = readFileSync(
+      resolve(process.cwd(), 'src/three/geometry/PistonEngineModel.tsx'),
+      'utf-8'
+    );
+    expect(pistonModelSrc.includes('boxGeometry')).toBe(false);
   });
 });

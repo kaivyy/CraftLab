@@ -1,4 +1,11 @@
-import { PISTON_ENGINE_PRESETS, resolveValvetrainArchitecture } from '@/modules/piston-engine/pistonEngine';
+import {
+  PISTON_ENGINE_PRESETS,
+  resolveValvetrainArchitecture,
+  type PistonEngineParams,
+  type PistonLayout,
+  type ValvetrainArchitectureId,
+} from '@/modules/piston-engine/pistonEngine';
+import { computeCamshaftAnalysis } from './camMath';
 import {
   INDONESIA_CAMSHAFT_PRESETS,
   INDONESIA_TARGET_ENGINE_PROFILES,
@@ -1402,5 +1409,259 @@ export function applyPistonPresetToCamParams(
     oilGrade: '10w40',
     zddpPpm: 1100,
     fuelType: profile.staticCompressionRatio >= 12.2 ? 'e85' : 'pump_98',
+  };
+}
+
+const AIR_FINNED_CAM_IDS = new Set([
+  'honda_beat_110_esp',
+  'single_110_beat',
+  'honda_supra_x_125_fi',
+  'single_125_supra_x',
+  'yamaha_mio_m3_125',
+  'single_125_mio_m3',
+  'kawasaki_klx_150_sohc',
+  'single_144_klx150',
+  'honda_crf150l_k84',
+  'single_150_crf150l',
+  'vespa_sprint_150_iget',
+  'single_150_vespa_iget',
+  'honda_tiger_200_gl200',
+  'single_200_tiger',
+  'drag_boreup_200cc_1cyl',
+  'single_200_drag_boreup',
+  'kawasaki_klx_230_sohc',
+  'single_230_klx230',
+]);
+
+const LIQUID_COOLED_TOKENS = [
+  'vario',
+  'pcx',
+  'adv',
+  'stylo',
+  'nmax',
+  'aerox',
+  'xmax',
+  'cb150',
+  'cbr',
+  'crf250',
+  'ninja',
+  'zx25',
+  'mx_king',
+  'mxking',
+  'satria',
+  'r15',
+  'r25',
+  'vixion',
+];
+
+const AIR_FINNED_TOKENS = [
+  'beat',
+  'scoopy',
+  'genio',
+  'supra',
+  'revo',
+  'mio',
+  'fazzio',
+  'filano',
+  'vespa',
+  'klx',
+  'crf150',
+  'tiger',
+  'scorpio',
+  'w175',
+  'gl200',
+];
+
+const HORIZONTAL_CAM_IDS = new Set([
+  'honda_beat_110_esp',
+  'single_110_beat',
+  'honda_supra_x_125_fi',
+  'single_125_supra_x',
+  'honda_vario_125_esp',
+  'single_125_vario',
+  'yamaha_mio_m3_125',
+  'single_125_mio_m3',
+  'vespa_sprint_150_iget',
+  'single_150_vespa_iget',
+  'yamaha_nmax_155_vva',
+  'single_155_vva',
+  'honda_vario_160_esp_plus',
+  'single_160_vario',
+  'yamaha_xmax_250',
+  'single_250_xmax',
+]);
+
+const HORIZONTAL_TOKENS = [
+  'beat',
+  'scoopy',
+  'genio',
+  'vario',
+  'pcx',
+  'adv',
+  'stylo',
+  'supra',
+  'revo',
+  'mio',
+  'fazzio',
+  'filano',
+  'nmax',
+  'aerox',
+  'xmax',
+  'vespa',
+];
+
+function inferCoolingStyleFromCam(camParams: CamshaftDesignParams): 'liquid' | 'air_finned' {
+  const presetId = camParams.presetId.toLowerCase();
+  const targetId = camParams.targetEnginePresetId.toLowerCase();
+  if (AIR_FINNED_CAM_IDS.has(presetId) || AIR_FINNED_CAM_IDS.has(targetId)) {
+    return 'air_finned';
+  }
+  const combined = `${presetId} ${targetId}`;
+  if (LIQUID_COOLED_TOKENS.some((tok) => combined.includes(tok))) {
+    return 'liquid';
+  }
+  if (
+    AIR_FINNED_TOKENS.some((tok) => combined.includes(tok)) ||
+    /(?:^|[_-])(?:rx|gl)(?:$|[_-])/.test(presetId) ||
+    /(?:^|[_-])(?:rx|gl)(?:$|[_-])/.test(targetId)
+  ) {
+    return 'air_finned';
+  }
+  return 'liquid';
+}
+
+function inferCylinderOrientationFromCam(camParams: CamshaftDesignParams): 'vertical' | 'horizontal' {
+  if (camParams.engineConfig !== 'single_1') return 'vertical';
+  const presetId = camParams.presetId.toLowerCase();
+  const targetId = camParams.targetEnginePresetId.toLowerCase();
+  if (HORIZONTAL_CAM_IDS.has(presetId) || HORIZONTAL_CAM_IDS.has(targetId)) {
+    return 'horizontal';
+  }
+  const combined = `${presetId} ${targetId}`;
+  return HORIZONTAL_TOKENS.some((tok) => combined.includes(tok)) ? 'horizontal' : 'vertical';
+}
+
+function mapCamConfigToPistonLayout(config: CamEngineConfigId): PistonLayout {
+  if (config === 'single_1') return 'single';
+  if (config.startsWith('inline')) return 'inline';
+  if (config.startsWith('boxer')) return 'boxer';
+  return 'v_angle';
+}
+
+/**
+ * Convert Camshaft Designer geometry, valvetrain architecture, and valve timing analysis
+ * into full PistonEngineParams with thermodynamic camCoupling descriptors.
+ */
+export function buildPistonParamsFromCamParams(
+  camParams: CamshaftDesignParams,
+  currentPiston: PistonEngineParams,
+  analysis?: CamshaftAnalysisResult
+): PistonEngineParams {
+  const layout = mapCamConfigToPistonLayout(camParams.engineConfig);
+  const cylinderCount = getCylinderCountForConfig(camParams.engineConfig);
+  const bankAngleDeg =
+    layout === 'single' || layout === 'inline'
+      ? 0
+      : layout === 'boxer'
+        ? 180
+        : camParams.bankAngleDeg || 90;
+  const cycleType = camParams.fuelType === 'diesel_cetane51' ? 'diesel_4s' : 'otto_4s';
+  const valvetrainArchitecture: ValvetrainArchitectureId =
+    camParams.valvetrainArch === 'ohv' ? 'ohv_pushrod' : camParams.valvetrainArch;
+
+  const intakeValvesPerCyl: 1 | 2 =
+    camParams.intakeValvesPerCyl ?? (camParams.valvetrainArch === 'dohc' ? 2 : 1);
+  const exhaustValvesPerCyl: 1 | 2 = camParams.exhaustValvesPerCyl ?? intakeValvesPerCyl;
+  const valvesPerCyl = intakeValvesPerCyl + exhaustValvesPerCyl;
+
+  const resolvedAnalysis = analysis ?? computeCamshaftAnalysis(camParams);
+  const snap = resolvedAnalysis.valveTiming.snapshot;
+  const tc = resolvedAnalysis.timingCard;
+
+  const intakeDurationDegCA =
+    snap.intakeDurationDegCA ?? camParams.intakeDurationAtCheckDegCA;
+  const exhaustDurationDegCA =
+    snap.exhaustDurationDegCA ?? camParams.exhaustDurationAtCheckDegCA;
+  const overlapDegCA = snap.overlap.available
+    ? snap.overlap.overlapDegCA
+    : Math.max(0, tc.overlapAtCheckDegCA);
+  const ivcAbdcDegCA =
+    snap.events.ivc.available && snap.events.ivc.relativeDegCA !== null
+      ? snap.events.ivc.relativeDegCA
+      : tc.ivcAtCheckDegCA;
+  const peakValveLiftMm =
+    snap.intakePeakLiftMm > 0 ? snap.intakePeakLiftMm : tc.intakePeakValveLiftMm;
+  const meanValveLiftMm =
+    resolvedAnalysis.dynamics.intakeMeanCurtainAreaMm2 /
+    Math.max(10, intakeValvesPerCyl * Math.PI * Math.max(8, camParams.intakeValveDiaMm));
+
+  const profile = CAM_TARGET_ENGINE_PROFILES.find(
+    (e) => e.id === camParams.targetEnginePresetId || e.id === camParams.presetId
+  );
+  const directPistonPreset = PISTON_ENGINE_PRESETS.find(
+    (p) => p.id === (profile?.pistonStudioPresetId ?? camParams.targetEnginePresetId)
+  );
+  const layoutFallbackPreset = PISTON_ENGINE_PRESETS.find(
+    (p) => p.params.layout === layout && p.params.cylinderCount === cylinderCount
+  );
+  const matchedPiston = directPistonPreset ?? layoutFallbackPreset;
+  const presetId = matchedPiston?.id ?? currentPiston.presetId;
+
+  const combinedLower = `${camParams.presetId} ${camParams.targetEnginePresetId}`.toLowerCase();
+  const isTurboOrVnt =
+    combinedLower.includes('turbo') ||
+    combinedLower.includes('2jz') ||
+    combinedLower.includes('k20c1') ||
+    combinedLower.includes('l15b7') ||
+    combinedLower.includes('ljo') ||
+    combinedLower.includes('2gdftv') ||
+    combinedLower.includes('4n15');
+
+  let boostBar = 0;
+  if (camParams.targetEnginePresetId === currentPiston.presetId) {
+    boostBar = currentPiston.boostBar;
+  } else if (camParams.targetEnginePresetId === matchedPiston?.id) {
+    boostBar = matchedPiston.params.boostBar;
+  } else if (isTurboOrVnt) {
+    boostBar = 0.85;
+  }
+
+  const dispCc = computeEngineDisplacementCc(camParams.boreMm, camParams.strokeMm, cylinderCount);
+  const dryMassKg =
+    camParams.targetEnginePresetId === matchedPiston?.id && matchedPiston
+      ? matchedPiston.params.dryMassKg
+      : Math.round(Math.max(16, Math.min(320, 14 + dispCc * 0.042 + cylinderCount * 4)));
+
+  return {
+    presetId,
+    layout,
+    cylinderCount,
+    bankAngleDeg,
+    boreMm: camParams.boreMm,
+    strokeMm: camParams.strokeMm,
+    conRodLengthMm: camParams.conRodLengthMm,
+    compressionRatio: camParams.staticCompressionRatio,
+    cycleType,
+    redlineRpm: camParams.designRpm,
+    boostBar,
+    valvesPerCyl,
+    valvetrainArchitecture,
+    intakeValvesPerCyl,
+    exhaustValvesPerCyl,
+    coolingStyle: inferCoolingStyleFromCam(camParams),
+    cylinderOrientation: inferCylinderOrientationFromCam(camParams),
+    camCoupling: {
+      sourcePresetId: camParams.presetId,
+      intakeDurationDegCA: Number(intakeDurationDegCA.toFixed(1)),
+      exhaustDurationDegCA: Number(exhaustDurationDegCA.toFixed(1)),
+      overlapDegCA: Number(overlapDegCA.toFixed(1)),
+      ivcAbdcDegCA: Number(ivcAbdcDegCA.toFixed(1)),
+      peakValveLiftMm: Number(peakValveLiftMm.toFixed(2)),
+      meanValveLiftMm: Number(meanValveLiftMm.toFixed(2)),
+      intakeValveDiaMm: camParams.intakeValveDiaMm,
+      exhaustValveDiaMm: camParams.exhaustValveDiaMm,
+      intakeValvesPerCyl,
+    },
+    dryMassKg,
   };
 }

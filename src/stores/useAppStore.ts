@@ -25,7 +25,10 @@ import {
   ELECTRIC_MOTOR_PRESETS,
   type ElectricMotorParams,
 } from '@/modules/electric-motor/electricMotor';
-import { applyPistonPresetToCamParams } from '@/modules/camshaft/camEngineLayout';
+import {
+  applyPistonPresetToCamParams,
+  buildPistonParamsFromCamParams,
+} from '@/modules/camshaft/camEngineLayout';
 import { CAMSHAFT_PRESETS, DEFAULT_CAMSHAFT_PARAMS } from '@/modules/camshaft/presets';
 import type { CamshaftDesignParams } from '@/modules/camshaft/types';
 
@@ -317,6 +320,7 @@ interface AppStoreState {
   turbofanParams: TurbofanDesignParams;
   pistonEngineParams: PistonEngineParams;
   camshaftParams: CamshaftDesignParams;
+  linkedCamToPiston: boolean;
   electricMotorParams: ElectricMotorParams;
 
   initialize: () => Promise<void>;
@@ -374,6 +378,7 @@ interface AppStoreState {
   applyCamshaftPreset: (params: CamshaftDesignParams) => void;
   resetCamshaftParams: (section?: CamshaftResetSection) => void;
   syncCamshaftFromPistonEngine: () => void;
+  syncPistonEngineFromCamshaft: () => void;
 
   // Electric Motor (BLDC / PMSM / Axial-Flux) actions
   updateElectricMotorParam: <K extends keyof ElectricMotorParams>(
@@ -459,6 +464,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   turbofanParams: loadSavedTurbofanParams(),
   pistonEngineParams: loadSavedPistonParams(),
   camshaftParams: loadSavedCamshaftParams(),
+  linkedCamToPiston: false,
   electricMotorParams: loadSavedMotorParams(),
 
   initialize: async () => {
@@ -592,6 +598,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
         if (found) {
           savePistonParams(found.params);
           nextPatch.pistonEngineParams = { ...found.params };
+          nextPatch.linkedCamToPiston = false;
         }
         nextPatch.viewport.pistonViewMode = PISTON_REAL_CAD_ASSETS[presetId]
           ? 'real_cad'
@@ -1054,7 +1061,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     set(() => {
       const next = { ...params };
       savePistonParams(next);
-      return { pistonEngineParams: next };
+      return { pistonEngineParams: next, linkedCamToPiston: false };
     }),
 
   resetPistonEngineParams: () =>
@@ -1062,7 +1069,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       const matched = PISTON_ENGINE_PRESETS.find((p) => p.id === s.pistonEngineParams.presetId)?.params;
       const next = { ...(matched ?? DEFAULT_PISTON_ENGINE_PARAMS) };
       savePistonParams(next);
-      return { pistonEngineParams: next };
+      return { pistonEngineParams: next, linkedCamToPiston: false };
     }),
 
   updateCamshaftParam: (key, value) =>
@@ -1166,6 +1173,25 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       );
       saveCamshaftParams(synced);
       return { camshaftParams: synced };
+    }),
+
+  syncPistonEngineFromCamshaft: () =>
+    set((s) => {
+      const nextPiston = buildPistonParamsFromCamParams(
+        s.camshaftParams,
+        s.pistonEngineParams
+      );
+      savePistonParams(nextPiston);
+      return {
+        pistonEngineParams: nextPiston,
+        linkedCamToPiston: true,
+        viewport: {
+          ...s.viewport,
+          modelSource: 'piston_ice',
+          selectedPartId: null,
+          pistonViewMode: 'cutaway_kinematics',
+        },
+      };
     }),
 
   updateElectricMotorParam: (key, value) =>
@@ -1325,6 +1351,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       turbofanParams: { ...DEFAULT_TURBOFAN_PARAMS },
       pistonEngineParams: { ...DEFAULT_PISTON_ENGINE_PARAMS },
       camshaftParams: { ...DEFAULT_CAMSHAFT_PARAMS },
+      linkedCamToPiston: false,
       electricMotorParams: { ...DEFAULT_ELECTRIC_MOTOR_PARAMS },
     });
   },
