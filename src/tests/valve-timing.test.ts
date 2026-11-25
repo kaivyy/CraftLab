@@ -320,6 +320,49 @@ describe('Authoritative Valve Timing Kernel (valveTiming.ts)', () => {
     const emptyVt = computeValveTimingAnalysis(DEFAULT_CAMSHAFT_PARAMS, [], baseEx);
     expect(emptyVt.validationStatus).toBe('Invalid Input');
     expect(emptyVt.snapshot.events.ivc.available).toBe(false);
+
+    // Invalid engine geometry for DCR (NaN / <= 0) must reject with Invalid Input rather than silent NaN DCR with Valid
+    const zeroCrVt = computeValveTimingAnalysis(
+      { ...DEFAULT_CAMSHAFT_PARAMS, staticCompressionRatio: 0 },
+      baseIn,
+      baseEx
+    );
+    expect(zeroCrVt.validationStatus).toBe('Invalid Input');
+    expect(zeroCrVt.issues.some((iss) => iss.code === 'INVALID_COMPRESSION_RATIO')).toBe(true);
+
+    const nanStrokeVt = computeValveTimingAnalysis(
+      { ...DEFAULT_CAMSHAFT_PARAMS, strokeMm: Number.NaN },
+      baseIn,
+      baseEx
+    );
+    expect(nanStrokeVt.validationStatus).toBe('Invalid Input');
+    expect(nanStrokeVt.issues.some((iss) => iss.code === 'INVALID_STROKE')).toBe(true);
+
+    const negRodVt = computeValveTimingAnalysis(
+      { ...DEFAULT_CAMSHAFT_PARAMS, conRodLengthMm: -15 },
+      baseIn,
+      baseEx
+    );
+    expect(negRodVt.validationStatus).toBe('Invalid Input');
+    expect(negRodVt.issues.some((iss) => iss.code === 'INVALID_CON_ROD_LENGTH')).toBe(true);
+
+    // Missing crossings when lift stays continuously above threshold across 0..720 degCA
+    const alwaysOpenProfile = baseIn.map((sample) => ({
+      ...sample,
+      camLiftMm: 2.0,
+      valveLiftMm: 2.0,
+    }));
+    const missingCrossVt = computeValveTimingAnalysis(
+      DEFAULT_CAMSHAFT_PARAMS,
+      alwaysOpenProfile,
+      baseEx,
+      { detectionMode: 'custom_threshold', customThresholdMm: 1.0 }
+    );
+    expect(missingCrossVt.validationStatus).toBe('Warning');
+    expect(missingCrossVt.issues.some((iss) => iss.code === 'INTAKE_MISSING_CROSSING')).toBe(true);
+    expect(missingCrossVt.snapshot.events.ivo.available).toBe(false);
+    expect(missingCrossVt.snapshot.events.ivo.method).not.toContain('exceeds peak');
+    expect(missingCrossVt.snapshot.events.ivo.method.toLowerCase()).toContain('crossing');
   });
 
   it('computes wrapped crank/cam durations across Seat, Euro, SAE J604, JIS 1.00 mm, and SAE 1.27 mm thresholds', () => {
@@ -425,6 +468,81 @@ describe('Authoritative Valve Timing Kernel (valveTiming.ts)', () => {
     expect(sepVt.snapshot.overlap.overlapDegCA).toBe(0);
     expect(sepVt.snapshot.overlap.separationGapDegCA).toBeCloseTo(24.0, 2);
     expect(sepVt.snapshot.overlap.explanation.length).toBeGreaterThan(20);
+  });
+
+  it('detects symmetric circular overlap when EVO lies inside [IVO, IVC) and matches point inspection', () => {
+    // At thr = 5.0 mm on SHM lobe with peak h = 10.0 mm, duration is 0.5 * seatDurationDegCA.
+    // Intake: ICL = 100 degCA, duration = 240 degCA -> IVO = 700 degCA, IVC = 220 degCA.
+    // Exhaust: LSA = 260, ECL = 2*260 - 100 = 420 -> center = 720 - 420 = 300 degCA, duration = 220 degCA -> EVO = 190 degCA, EVC = 410 degCA.
+    // EVO (190) lies inside [IVO=700, IVC=220), while IVO (700) is NOT inside [EVO=190, EVC=410) => overlap is [190, 220) = 30 degCA!
+    const inProf = makeSyntheticLobeProfile({ seatDurationDegCA: 480, camLiftMm: 10, motionLaw: 'shm' });
+    const exProf = makeSyntheticLobeProfile({ seatDurationDegCA: 440, camLiftMm: 10, motionLaw: 'shm' });
+    const params: CamshaftDesignParams = {
+      ...DEFAULT_CAMSHAFT_PARAMS,
+      lobeSeparationAngleDegCam: 260,
+      intakeCenterlineDegCA: 100,
+      lobeAngularTrimDegCam: 0,
+    };
+    const thr = 5.0;
+    const vt = computeValveTimingAnalysis(params, inProf, exProf, {
+      detectionMode: 'custom_threshold',
+      customThresholdMm: thr,
+    });
+
+    expect(vt.validationStatus).toBe('Valid');
+    expect(vt.snapshot.events.ivo.crankAngleDeg!).toBeCloseTo(700, 1);
+    expect(vt.snapshot.events.ivc.crankAngleDeg!).toBeCloseTo(220, 1);
+    expect(vt.snapshot.events.evo.crankAngleDeg!).toBeCloseTo(190, 1);
+    expect(vt.snapshot.events.evc.crankAngleDeg!).toBeCloseTo(410, 1);
+    expect(vt.snapshot.overlap.available).toBe(true);
+    expect(vt.snapshot.overlap.hasOverlap).toBe(true);
+    expect(vt.snapshot.overlap.overlapDegCA).toBeCloseTo(30.0, 1);
+    expect(vt.snapshot.overlap.startCrankAngleDeg!).toBeCloseTo(190, 1);
+    expect(vt.snapshot.overlap.endCrankAngleDeg!).toBeCloseTo(220, 1);
+    expect(vt.snapshot.overlap.separationGapDegCA).toBe(0);
+
+    const ecl = 2 * params.lobeSeparationAngleDegCam - params.intakeCenterlineDegCA;
+    const insideOverlap = evaluateValveLiftAtCrankAngle(205, inProf, exProf, params.intakeCenterlineDegCA, ecl, 0, thr);
+    const beforeEvo = evaluateValveLiftAtCrankAngle(180, inProf, exProf, params.intakeCenterlineDegCA, ecl, 0, thr);
+    const afterIvc = evaluateValveLiftAtCrankAngle(230, inProf, exProf, params.intakeCenterlineDegCA, ecl, 0, thr);
+    expect(insideOverlap.isOverlapNow).toBe(true);
+    expect(beforeEvo.isOverlapNow).toBe(false);
+    expect(afterIvc.isOverlapNow).toBe(false);
+
+    // Exhaust fully contained inside Intake: IVO=650..IVC=270 (dur 340), EVO=660..EVC=700 (dur 40)
+    const wideIn = makeSyntheticLobeProfile({ seatDurationDegCA: 680, camLiftMm: 10, motionLaw: 'shm' });
+    const narrowEx = makeSyntheticLobeProfile({ seatDurationDegCA: 80, camLiftMm: 10, motionLaw: 'shm' });
+    const containedParams: CamshaftDesignParams = {
+      ...DEFAULT_CAMSHAFT_PARAMS,
+      lobeSeparationAngleDegCam: 70,
+      intakeCenterlineDegCA: 100, // ECL = 40 -> exCenter = 680
+      lobeAngularTrimDegCam: 0,
+    };
+    const containedVt = computeValveTimingAnalysis(containedParams, wideIn, narrowEx, {
+      detectionMode: 'custom_threshold',
+      customThresholdMm: thr,
+    });
+    expect(containedVt.snapshot.overlap.hasOverlap).toBe(true);
+    expect(containedVt.snapshot.overlap.overlapDegCA).toBeCloseTo(40.0, 1);
+    expect(containedVt.snapshot.overlap.startCrankAngleDeg!).toBeCloseTo(660, 1);
+    expect(containedVt.snapshot.overlap.endCrankAngleDeg!).toBeCloseTo(700, 1);
+    expect(
+      evaluateValveLiftAtCrankAngle(680, wideIn, narrowEx, 100, 40, 0, thr).isOverlapNow
+    ).toBe(true);
+    expect(
+      evaluateValveLiftAtCrankAngle(655, wideIn, narrowEx, 100, 40, 0, thr).isOverlapNow
+    ).toBe(false);
+
+    // Sub-0.005 mm custom threshold agrees between state classification and isOverlapNow
+    const subFloorThr = 0.002;
+    const microSweep = Array.from({ length: 720 }, (_, ca) =>
+      evaluateValveLiftAtCrankAngle(ca, wideIn, narrowEx, 100, 40, 0, subFloorThr)
+    );
+    const subFloorOpenPoint = microSweep.find(
+      (pt) => pt.intakeValveLiftMm >= subFloorThr && pt.intakeValveLiftMm < 0.005
+    );
+    expect(subFloorOpenPoint).toBeDefined();
+    expect(subFloorOpenPoint!.intakeState).toBe('Open');
   });
 
   it('distinguishes symmetric vs asymmetric centerlines (closingDurationRatio = 1.12) and computes modular LSA', () => {

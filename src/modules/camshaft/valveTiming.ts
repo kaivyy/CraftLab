@@ -155,7 +155,8 @@ function classifyValveState(
   localCamDeg: number,
   activeThresholdMm: number
 ): ValveMechanicalState {
-  if (valveLiftMm <= CLOSED_RAMP_FLOOR_MM) return 'Closed';
+  const closedFloor = Math.min(CLOSED_RAMP_FLOOR_MM, Math.max(1e-6, activeThresholdMm * 0.5));
+  if (valveLiftMm <= closedFloor) return 'Closed';
   if (valveLiftMm >= activeThresholdMm) return 'Open';
 
   const ahead = interpolateLobeLiftsAtLocalCamDeg(profile, localCamDeg + 0.05).valveLiftMm;
@@ -593,6 +594,7 @@ function computeOverlapResult(
     !evo.available ||
     !evc.available ||
     ivo.crankAngleDeg === null ||
+    ivc.crankAngleDeg === null ||
     evo.crankAngleDeg === null ||
     evc.crankAngleDeg === null ||
     intakeDurationDegCA === null ||
@@ -611,12 +613,53 @@ function computeOverlapResult(
     };
   }
 
-  const distEvoToIvo = normalizeCrankAngleDeg(ivo.crankAngleDeg - evo.crankAngleDeg);
+  const ivoCA = ivo.crankAngleDeg;
+  const ivcCA = ivc.crankAngleDeg;
+  const evoCA = evo.crankAngleDeg;
+  const evcCA = evc.crankAngleDeg;
 
-  if (distEvoToIvo < exhaustDurationDegCA - 1e-6) {
-    const ovl = Math.min(exhaustDurationDegCA - distEvoToIvo, intakeDurationDegCA);
-    const startCA = ivo.crankAngleDeg;
+  const distEvoToIvo = normalizeCrankAngleDeg(ivoCA - evoCA);
+  const distIvoToEvo = normalizeCrankAngleDeg(evoCA - ivoCA);
+
+  const ivoInsideExhaust = distEvoToIvo < exhaustDurationDegCA - 1e-6;
+  const evoInsideIntake = distIvoToEvo < intakeDurationDegCA - 1e-6;
+
+  if (ivoInsideExhaust || evoInsideIntake) {
+    const sameStart = distEvoToIvo <= 1e-6 || distEvoToIvo >= 720 - 1e-6;
+
+    if (ivoInsideExhaust && evoInsideIntake && !sameStart) {
+      const ovlFromIvo = Math.min(exhaustDurationDegCA - distEvoToIvo, intakeDurationDegCA);
+      const endFromIvo = normalizeCrankAngleDeg(ivoCA + ovlFromIvo);
+      const ovlFromEvo = Math.min(intakeDurationDegCA - distIvoToEvo, exhaustDurationDegCA);
+      const endFromEvo = normalizeCrankAngleDeg(evoCA + ovlFromEvo);
+
+      const midDistIvo = Math.abs(wrapSignedCrankDeg(ivoCA + ovlFromIvo * 0.5));
+      const midDistEvo = Math.abs(wrapSignedCrankDeg(evoCA + ovlFromEvo * 0.5));
+      const primary =
+        midDistIvo <= midDistEvo
+          ? { startCA: ivoCA, endCA: endFromIvo }
+          : { startCA: evoCA, endCA: endFromEvo };
+      const totalOvl = ovlFromIvo + ovlFromEvo;
+
+      return {
+        available: true,
+        hasOverlap: true,
+        overlapDegCA: totalOvl,
+        startCrankAngleDeg: primary.startCA,
+        endCrankAngleDeg: primary.endCA,
+        separationGapDegCA: 0,
+        thresholdMm,
+        detectionMode,
+        explanation: `Intake and exhaust valves are simultaneously open above ${thresholdMm.toFixed(2)} mm for ${totalOvl.toFixed(1)} degCA total (primary TDC window ${primary.startCA.toFixed(1)} to ${primary.endCA.toFixed(1)} degCA).`,
+      };
+    }
+
+    const startCA = ivoInsideExhaust ? ivoCA : evoCA;
+    const ovl = ivoInsideExhaust
+      ? Math.min(exhaustDurationDegCA - distEvoToIvo, intakeDurationDegCA)
+      : Math.min(intakeDurationDegCA - distIvoToEvo, exhaustDurationDegCA);
     const endCA = normalizeCrankAngleDeg(startCA + ovl);
+
     return {
       available: true,
       hasOverlap: true,
@@ -630,8 +673,14 @@ function computeOverlapResult(
     };
   }
 
-  const gapEvcToIvo = normalizeCrankAngleDeg(ivo.crankAngleDeg - evc.crankAngleDeg);
-  if (Math.abs(distEvoToIvo - exhaustDurationDegCA) <= 1e-6 || gapEvcToIvo <= 1e-6 || gapEvcToIvo >= 720 - 1e-6) {
+  const rawGapEvcToIvo = normalizeCrankAngleDeg(ivoCA - evcCA);
+  const rawGapIvcToEvo = normalizeCrankAngleDeg(evoCA - ivcCA);
+  const gapEvcToIvo = rawGapEvcToIvo >= 720 - 1e-6 ? 0 : rawGapEvcToIvo;
+  const gapIvcToEvo = rawGapIvcToEvo >= 720 - 1e-6 ? 0 : rawGapIvcToEvo;
+  const separationGap = Math.min(gapEvcToIvo, gapIvcToEvo);
+
+  if (separationGap <= 1e-6) {
+    const tangentAtTdcOverlap = gapEvcToIvo <= 1e-6;
     return {
       available: true,
       hasOverlap: false,
@@ -641,20 +690,25 @@ function computeOverlapResult(
       separationGapDegCA: 0,
       thresholdMm,
       detectionMode,
-      explanation: `Zero valve overlap at ${thresholdMm.toFixed(2)} mm threshold: exhaust closes at ${evc.crankAngleDeg.toFixed(1)} degCA (${evc.relativeLabel}) as intake opens at ${ivo.crankAngleDeg.toFixed(1)} degCA (${ivo.relativeLabel}).`,
+      explanation: tangentAtTdcOverlap
+        ? `Zero valve overlap at ${thresholdMm.toFixed(2)} mm threshold: exhaust closes at ${evcCA.toFixed(1)} degCA (${evc.relativeLabel}) as intake opens at ${ivoCA.toFixed(1)} degCA (${ivo.relativeLabel}).`
+        : `Zero valve overlap at ${thresholdMm.toFixed(2)} mm threshold: intake closes at ${ivcCA.toFixed(1)} degCA (${ivc.relativeLabel}) as exhaust opens at ${evoCA.toFixed(1)} degCA (${evo.relativeLabel}).`,
     };
   }
 
+  const closerAtEvcToIvo = gapEvcToIvo <= gapIvcToEvo;
   return {
     available: true,
     hasOverlap: false,
     overlapDegCA: 0,
     startCrankAngleDeg: null,
     endCrankAngleDeg: null,
-    separationGapDegCA: gapEvcToIvo,
+    separationGapDegCA: separationGap,
     thresholdMm,
     detectionMode,
-    explanation: `No valve overlap at ${thresholdMm.toFixed(2)} mm threshold: exhaust closes at ${evc.crankAngleDeg.toFixed(1)} degCA (${evc.relativeLabel}), leaving a ${gapEvcToIvo.toFixed(1)} degCA closed-valve separation before intake opens at ${ivo.crankAngleDeg.toFixed(1)} degCA (${ivo.relativeLabel}).`,
+    explanation: closerAtEvcToIvo
+      ? `No valve overlap at ${thresholdMm.toFixed(2)} mm threshold: exhaust closes at ${evcCA.toFixed(1)} degCA (${evc.relativeLabel}), leaving a ${separationGap.toFixed(1)} degCA closed-valve separation before intake opens at ${ivoCA.toFixed(1)} degCA (${ivo.relativeLabel}).`
+      : `No valve overlap at ${thresholdMm.toFixed(2)} mm threshold: intake closes at ${ivcCA.toFixed(1)} degCA (${ivc.relativeLabel}), leaving a ${separationGap.toFixed(1)} degCA closed-valve separation before exhaust opens at ${evoCA.toFixed(1)} degCA (${evo.relativeLabel}).`,
   };
 }
 
@@ -733,6 +787,16 @@ function computeCenterlineResult(
   };
 }
 
+function getScanUnavailableReason(scan: SingleLobeCrossingScan): string {
+  if (scan.status === 'Not Evaluated') {
+    return 'Zero valve lift (not evaluated)';
+  }
+  if (scan.issueCode?.endsWith('_MISSING_CROSSING')) {
+    return 'Valve lift curve lacks complete opening/closing crossings at threshold';
+  }
+  return 'Threshold exceeds peak valve lift';
+}
+
 function evaluateSnapshotAtTrim(
   intakeProfile: CamProfileSample[],
   exhaustProfile: CamProfileSample[],
@@ -753,14 +817,8 @@ function evaluateSnapshotAtTrim(
   const inScan = scanSingleLobeCrossings('Intake', intakeProfile, inNominalCenterCA, thresholdMm);
   const exScan = scanSingleLobeCrossings('Exhaust', exhaustProfile, exNominalCenterCA, thresholdMm);
 
-  const inUnavailableReason =
-    inScan.status === 'Not Evaluated'
-      ? 'Zero valve lift (not evaluated)'
-      : 'Threshold exceeds peak valve lift';
-  const exUnavailableReason =
-    exScan.status === 'Not Evaluated'
-      ? 'Zero valve lift (not evaluated)'
-      : 'Threshold exceeds peak valve lift';
+  const inUnavailableReason = getScanUnavailableReason(inScan);
+  const exUnavailableReason = getScanUnavailableReason(exScan);
 
   const ivo = buildValveEventDetail(
     'IVO',
@@ -966,6 +1024,31 @@ export function computeValveTimingAnalysis(
       message: 'Camshaft phase trim (lobeAngularTrimDegCam) must be a finite camshaft angle.',
     });
   }
+  if (
+    !params ||
+    !Number.isFinite(params.staticCompressionRatio) ||
+    params.staticCompressionRatio <= 0
+  ) {
+    invalidIssues.push({
+      code: 'INVALID_COMPRESSION_RATIO',
+      status: 'Invalid Input',
+      message: 'Static compression ratio (staticCompressionRatio) must be a finite positive value.',
+    });
+  }
+  if (!params || !Number.isFinite(params.strokeMm) || params.strokeMm <= 0) {
+    invalidIssues.push({
+      code: 'INVALID_STROKE',
+      status: 'Invalid Input',
+      message: 'Engine stroke (strokeMm) must be a finite positive distance in millimeters.',
+    });
+  }
+  if (!params || !Number.isFinite(params.conRodLengthMm) || params.conRodLengthMm <= 0) {
+    invalidIssues.push({
+      code: 'INVALID_CON_ROD_LENGTH',
+      status: 'Invalid Input',
+      message: 'Connecting rod length (conRodLengthMm) must be a finite positive distance in millimeters.',
+    });
+  }
   if (!Number.isFinite(rawThreshold) || rawThreshold <= 0) {
     invalidIssues.push({
       code: 'INVALID_THRESHOLD',
@@ -1032,6 +1115,8 @@ export function computeValveTimingAnalysis(
 
   const cached = analysisCache.get(cacheKey);
   if (cached) {
+    analysisCache.delete(cacheKey);
+    analysisCache.set(cacheKey, cached);
     return cached;
   }
 
