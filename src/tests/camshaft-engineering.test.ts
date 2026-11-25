@@ -17,6 +17,7 @@ import {
   computeCylinder1ValveClearanceMm,
   computeEngineDisplacementCc,
   getCylinderCountForConfig,
+  verifyCamshaftJournalClearanceMm,
 } from '@/modules/camshaft/camEngineLayout';
 import { evaluateCamshaftHealth } from '@/modules/camshaft/camValidation';
 import {
@@ -856,6 +857,34 @@ describe('CRAFTLAB Camshaft Designer & Valvetrain Engineering Module', () => {
       expect(Number.isFinite(res.dynamics.predictedValveFloatRpm)).toBe(true);
       expect(Number.isFinite(res.dynamics.springSurgeNaturalHz)).toBe(true);
       expect(Number.isFinite(res.dynamics.taylorMachIndex)).toBe(true);
+    }
+
+    // Journal-vs-lobe axial clearance across all presets (including DOHC 4V twin lobes)
+    for (const preset of CAMSHAFT_PRESETS) {
+      const asm = buildCamshaftAssemblySpec(preset.params);
+      const jr = verifyCamshaftJournalClearanceMm(preset.params, asm);
+      expect(jr.clashCount, `${preset.id} journal clashes`).toBe(0);
+      expect(jr.minJournalGapMm, `${preset.id} min journal gap`).toBeGreaterThanOrEqual(0.5);
+    }
+
+    // V12 Ferrari F140 class & Boxer-6 bank symmetry and mirrored Bank 2 contact angles
+    for (const id of ['v12_na_gt_dohc', 'boxer6_gt3_dohc', 'street_strip_v8_dohc']) {
+      const p = CAMSHAFT_PRESETS.find((x) => x.id === id)!.params;
+      const asm = buildCamshaftAssemblySpec(p);
+      expect(asm.shafts, id).toHaveLength(4);
+      const bIn0 = asm.shafts.find((s) => s.id === 'cam_dohc_b0_intake')!;
+      const bIn1 = asm.shafts.find((s) => s.id === 'cam_dohc_b1_intake')!;
+      const bEx0 = asm.shafts.find((s) => s.id === 'cam_dohc_b0_exhaust')!;
+      const bEx1 = asm.shafts.find((s) => s.id === 'cam_dohc_b1_exhaust')!;
+      expect(Math.abs(bIn0.positionOffsetMm[2]), id).toBeCloseTo(Math.abs(bIn1.positionOffsetMm[2]), 4);
+      expect(bIn0.positionOffsetMm[1], id).toBeCloseTo(bIn1.positionOffsetMm[1], 4);
+      expect(bIn0.xEndMm, id).toBe(bIn1.xEndMm);
+      expect(bEx0.xEndMm, id).toBe(bEx1.xEndMm);
+      const bp = asm.valvetrainBlueprint;
+      if (bp.rockerStyle === 'direct_bucket' || bp.rockerStyle === 'finger_follower') {
+        expect(bIn0.lobes[0].contactAngleDeg, id).toBeCloseTo(180 + bp.intakeValveTiltDeg, 4);
+        expect(bIn1.lobes[0].contactAngleDeg, id).toBeCloseTo(180 - bp.intakeValveTiltDeg, 4);
+      }
     }
 
     // ZX-25R dynamic float & Shigley Eq. 10-37 spring surge validation

@@ -391,7 +391,26 @@ export function buildCamshaftAssemblySpec(params: CamshaftDesignParams): Camshaf
   const desc = describeCamEngineConfig(params.engineConfig, params.bankAngleDeg);
   const cylCount = getCylinderCountForConfig(params.engineConfig);
   const blueprint = resolveValvetrainBlueprint(params);
-  const pitchMm = Math.max(params.boreMm * 1.16, params.lobeSpacingMm * 3.15);
+  const hg = blueprint.headGeometry;
+  const halfLobeSpace = params.lobeSpacingMm * 0.5;
+  const isDohcTwin =
+    params.valvetrainArch === 'dohc' &&
+    (blueprint.rockerStyle === 'finger_follower' || blueprint.rockerStyle === 'direct_bucket');
+  const maxPairHalfMm = isDohcTwin
+    ? Math.max(hg.intakePairHalfXMm, hg.exhaustPairHalfXMm)
+    : 0;
+  const lobeOuterHalfMm =
+    (isDohcTwin
+      ? maxPairHalfMm
+      : params.valvetrainArch === 'dohc'
+        ? 0
+        : halfLobeSpace) +
+    params.lobeWidthMm * 0.5;
+  const ohvPairStaggerMm = desc.isVOrBoxer && params.valvetrainArch === 'ohv' ? params.boreMm * 0.12 : 0;
+  const clusterHalfMm = lobeOuterHalfMm + ohvPairStaggerMm;
+  const minPitchForJournals =
+    (clusterHalfMm * 2 + params.journalWidthMm + 5.0) / (desc.isVOrBoxer ? 1.05 : 1.0);
+  const pitchMm = Math.max(params.boreMm * 1.16, params.lobeSpacingMm * 3.15, minPitchForJournals);
   const eclDegCA = params.lobeSeparationAngleDegCam * 2 - params.intakeCenterlineDegCA;
   // Align Cylinder #1 lobes with 4-stroke cycleSeries720 (0 degCA = Combustion TDC, 360 degCA = Overlap TDC)
   const inShiftDegCam = 180 + params.intakeCenterlineDegCA * 0.5 + params.lobeAngularTrimDegCam;
@@ -404,6 +423,7 @@ export function buildCamshaftAssemblySpec(params: CamshaftDesignParams): Camshaf
     firingDeg: number;
   }
   const cylinders: CylEntry[] = [];
+  const pairCentersMm: number[] = [];
 
   if (!desc.isVOrBoxer) {
     const x0 = -0.5 * (cylCount - 1) * pitchMm;
@@ -420,6 +440,7 @@ export function buildCamshaftAssemblySpec(params: CamshaftDesignParams): Camshaf
     const x0 = -0.5 * (pairs - 1) * pitchMm * 1.05;
     for (let p = 0; p < pairs; p++) {
       const xp = x0 + p * pitchMm * 1.05;
+      pairCentersMm.push(xp);
       cylinders.push({
         cylIdx: p * 2,
         bankIdx: 0,
@@ -435,13 +456,14 @@ export function buildCamshaftAssemblySpec(params: CamshaftDesignParams): Camshaf
     }
   }
 
-  const xMin = Math.min(...cylinders.map((c) => c.xMm)) - params.lobeSpacingMm * 1.4;
-  const xMax = Math.max(...cylinders.map((c) => c.xMm)) + params.lobeSpacingMm * 1.8;
+  const xMin =
+    Math.min(...cylinders.map((c) => c.xMm)) - lobeOuterHalfMm - params.journalWidthMm - 6.0;
+  const xMax =
+    Math.max(...cylinders.map((c) => c.xMm)) + lobeOuterHalfMm + params.journalWidthMm + 6.0;
   const lengthMm = Math.max(params.engineConfig === 'single_1' ? 72 : 90, xMax - xMin);
   const bankSpreadDeg = desc.isBoxer ? 180 : desc.bankAngleDeg;
   const halfBankRad = ((bankSpreadDeg * 0.5) * Math.PI) / 180;
   const headHeightAboveCrankMm = Math.max(145, params.strokeMm * 0.5 + params.conRodLengthMm * 1.15);
-  const halfLobeSpace = params.lobeSpacingMm * 0.5;
 
   const shafts: CamshaftShaftSpec[] = [];
 
@@ -476,7 +498,14 @@ export function buildCamshaftAssemblySpec(params: CamshaftDesignParams): Camshaf
         crankFiringDeg: c.firingDeg,
       });
     }
-    const journalsXMm = buildJournalPositions(xMin, xMax, desc.isVOrBoxer ? Math.floor(cylCount / 2) + 1 : cylCount + 1);
+    const centerGroups = desc.isVOrBoxer ? pairCentersMm : cylinders.map((c) => c.xMm);
+    const journalsXMm = buildClearJournalPositions(
+      centerGroups,
+      clusterHalfMm,
+      params.journalWidthMm
+    );
+    const shStart = Math.min(xMin, journalsXMm[0] - params.journalWidthMm * 0.5 - 3);
+    const shEnd = Math.max(xMax, journalsXMm[journalsXMm.length - 1] + params.journalWidthMm * 0.5 + 3);
     shafts.push({
       id: 'cam_valley_ohv',
       label: 'Cam-in-Block (OHV Valley)',
@@ -484,9 +513,9 @@ export function buildCamshaftAssemblySpec(params: CamshaftDesignParams): Camshaf
       role: 'combined',
       positionOffsetMm: [0, Math.max(82, params.strokeMm * 0.85), 0],
       bankAngleRad: 0,
-      lengthMm,
-      xStartMm: xMin,
-      xEndMm: xMax,
+      lengthMm: Math.max(lengthMm, shEnd - shStart),
+      xStartMm: shStart,
+      xEndMm: shEnd,
       lobes,
       journalsXMm,
     });
@@ -495,6 +524,7 @@ export function buildCamshaftAssemblySpec(params: CamshaftDesignParams): Camshaf
     for (const bIdx of bankList) {
       const bankRad = desc.isVOrBoxer ? (bIdx === 0 ? -halfBankRad : halfBankRad) : 0;
       const bankCyls = cylinders.filter((c) => c.bankIdx === bIdx);
+      const isMirroredBank = desc.isVOrBoxer && bIdx === 1;
       const lobes: CamLobePlacement[] = [];
       for (const c of bankCyls) {
         const baseCamDeg = c.firingDeg * 0.5;
@@ -505,7 +535,11 @@ export function buildCamshaftAssemblySpec(params: CamshaftDesignParams): Camshaf
           kind: 'intake',
           axialXMm: c.xMm - halfLobeSpace,
           camPhaseDeg: baseCamDeg + inShiftDegCam,
-          contactAngleDeg: blueprint.intakeCamContactAngleDeg,
+          contactAngleDeg:
+            isMirroredBank &&
+            (blueprint.rockerStyle === 'direct_bucket' || blueprint.rockerStyle === 'finger_follower')
+              ? 180 - blueprint.intakeValveTiltDeg
+              : blueprint.intakeCamContactAngleDeg,
           crankFiringDeg: c.firingDeg,
         });
         lobes.push({
@@ -515,12 +549,21 @@ export function buildCamshaftAssemblySpec(params: CamshaftDesignParams): Camshaf
           kind: 'exhaust',
           axialXMm: c.xMm + halfLobeSpace,
           camPhaseDeg: baseCamDeg + exShiftDegCam,
-          contactAngleDeg: blueprint.exhaustCamContactAngleDeg,
+          contactAngleDeg:
+            isMirroredBank &&
+            (blueprint.rockerStyle === 'direct_bucket' || blueprint.rockerStyle === 'finger_follower')
+              ? 180 - blueprint.exhaustValveTiltDeg
+              : blueprint.exhaustCamContactAngleDeg,
           crankFiringDeg: c.firingDeg,
         });
       }
       const uy = Math.cos(bankRad);
       const uz = Math.sin(bankRad);
+      const journalsXMm = buildClearJournalPositions(
+        bankCyls.map((c) => c.xMm),
+        lobeOuterHalfMm,
+        params.journalWidthMm
+      );
       shafts.push({
         id: `cam_sohc_b${bIdx}`,
         label: desc.isVOrBoxer ? `Bank ${bIdx + 1} SOHC Cam` : 'SOHC Overhead Cam',
@@ -532,7 +575,7 @@ export function buildCamshaftAssemblySpec(params: CamshaftDesignParams): Camshaf
         xStartMm: xMin,
         xEndMm: xMax,
         lobes,
-        journalsXMm: buildJournalPositions(xMin, xMax, bankCyls.length + 1),
+        journalsXMm,
       });
     }
   } else {
@@ -545,19 +588,28 @@ export function buildCamshaftAssemblySpec(params: CamshaftDesignParams): Camshaf
       const uz = Math.sin(bankRad);
       const wy = -uz;
       const wz = uy;
-      const zSign = desc.isVOrBoxer && bIdx === 1 ? -1 : 1;
+      const isMirroredBank = desc.isVOrBoxer && bIdx === 1;
+      const zSign = isMirroredBank ? -1 : 1;
+      const journalsXMm = buildClearJournalPositions(
+        bankCyls.map((c) => c.xMm),
+        lobeOuterHalfMm,
+        params.journalWidthMm
+      );
 
       for (const role of ['intake', 'exhaust'] as const) {
         const zOff =
           zSign *
-          (role === 'intake'
-            ? blueprint.headGeometry.intakeCamCenterZMm
-            : blueprint.headGeometry.exhaustCamCenterZMm);
+          (role === 'intake' ? hg.intakeCamCenterZMm : hg.exhaustCamCenterZMm);
         const shiftDegCam = role === 'intake' ? inShiftDegCam : exShiftDegCam;
-        const contactAngleDeg =
+        const baseContact =
           role === 'intake'
             ? blueprint.intakeCamContactAngleDeg
             : blueprint.exhaustCamContactAngleDeg;
+        const contactAngleDeg =
+          isMirroredBank &&
+          (blueprint.rockerStyle === 'direct_bucket' || blueprint.rockerStyle === 'finger_follower')
+            ? 180 - (role === 'intake' ? blueprint.intakeValveTiltDeg : blueprint.exhaustValveTiltDeg)
+            : baseContact;
         const lobes: CamLobePlacement[] = bankCyls.map((c) => ({
           id: `dohc_b${bIdx}_${role}_${c.cylIdx}`,
           cylinderIndex: c.cylIdx,
@@ -583,7 +635,7 @@ export function buildCamshaftAssemblySpec(params: CamshaftDesignParams): Camshaf
           xStartMm: xMin,
           xEndMm: xMax,
           lobes,
-          journalsXMm: buildJournalPositions(xMin, xMax, bankCyls.length + 1),
+          journalsXMm,
         });
       }
     }
@@ -666,13 +718,59 @@ export function computeCylinder1ValveClearanceMm(
   return { minInExGapMm, minInInGapMm, minExExGapMm, crossed };
 }
 
-function buildJournalPositions(xMin: number, xMax: number, count: number): number[] {
-  const n = Math.max(2, count);
-  const out: number[] = [];
-  for (let i = 0; i < n; i++) {
-    out.push(xMin + ((xMax - xMin) * i) / (n - 1));
+function buildClearJournalPositions(
+  groupCentersMm: number[],
+  clusterHalfMm: number,
+  journalWidthMm: number
+): number[] {
+  const sorted = [...groupCentersMm].sort((a, b) => a - b);
+  if (sorted.length === 0) return [-25, 25];
+  const endOffset = clusterHalfMm + journalWidthMm * 0.5 + 3.0;
+  const out: number[] = [sorted[0] - endOffset];
+  for (let i = 0; i < sorted.length - 1; i++) {
+    out.push(0.5 * (sorted[i] + sorted[i + 1]));
   }
+  out.push(sorted[sorted.length - 1] + endOffset);
   return out;
+}
+
+/**
+ * Verify axial clearance between every cam bearing journal and every rendered cam lobe
+ * (including DOHC 4V twin lobes on each cylinder).
+ */
+export function verifyCamshaftJournalClearanceMm(
+  params: CamshaftDesignParams,
+  assembly: CamshaftAssemblySpec
+): { minJournalGapMm: number; clashCount: number } {
+  const bp = assembly.valvetrainBlueprint;
+  const hg = bp.headGeometry;
+  const isDohcTwin =
+    params.valvetrainArch === 'dohc' &&
+    (bp.rockerStyle === 'finger_follower' || bp.rockerStyle === 'direct_bucket');
+  let minJournalGapMm = Infinity;
+  let clashCount = 0;
+
+  for (const sh of assembly.shafts) {
+    for (const jx of sh.journalsXMm) {
+      for (const lb of sh.lobes) {
+        const pairHalf =
+          isDohcTwin &&
+          (lb.kind === 'intake' ? bp.intakeValvesPerCyl : bp.exhaustValvesPerCyl) === 2
+            ? lb.kind === 'intake'
+              ? hg.intakePairHalfXMm
+              : hg.exhaustPairHalfXMm
+            : 0;
+        const xs = pairHalf > 0 ? [lb.axialXMm - pairHalf, lb.axialXMm + pairHalf] : [lb.axialXMm];
+        for (const lx of xs) {
+          const gap = Math.abs(jx - lx) - (params.journalWidthMm + params.lobeWidthMm) * 0.5;
+          if (gap < minJournalGapMm) minJournalGapMm = gap;
+          if (gap < 0.5) clashCount += 1;
+        }
+      }
+    }
+  }
+
+  return { minJournalGapMm, clashCount };
 }
 
 /**
