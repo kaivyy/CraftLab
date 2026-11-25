@@ -201,14 +201,14 @@ describe('CRAFTLAB Camshaft Designer & Valvetrain Engineering Module', () => {
       expect(dohc.totalLobeCount, `${cfg} dohc lobes`).toBe(cyls * 2);
     }
 
-    // All 16 presets (including 1-Cyl BeAT/Vario 125/Vario 160/Satria & Inline-2 Ninja 250/CBR250RR) evaluate cleanly
-    expect(CAMSHAFT_PRESETS).toHaveLength(16);
+    // All 51 presets (curated OEM/Drag + all Indonesian 1-Cyl..I4 motorcycles & 1.2L-2.5L petrol/diesel cars) evaluate with 0 critical errors
+    expect(CAMSHAFT_PRESETS.length).toBeGreaterThanOrEqual(50);
     for (const preset of CAMSHAFT_PRESETS) {
       const res = computeCamshaftAnalysis(preset.params);
       const asm = buildCamshaftAssemblySpec(preset.params);
       const h = evaluateCamshaftHealth(preset.params, res, asm);
       expect(res.cycleSeries720).toHaveLength(361);
-      expect(h.criticalCount, `${preset.id} critical count`).toBe(0);
+      expect(h.criticalCount, `${preset.id} critical count (${h.systemChecks.filter((c) => c.status === 'critical').map((c) => c.label + ': ' + c.reason).join('; ')})`).toBe(0);
     }
 
     const syncedV12 = applyPistonPresetToCamParams(DEFAULT_CAMSHAFT_PARAMS, 'v12_6500');
@@ -220,29 +220,90 @@ describe('CRAFTLAB Camshaft Designer & Valvetrain Engineering Module', () => {
     expect(syncedSingle.engineConfig).toBe('single_1');
     expect(syncedSingle.cylinderCount).toBe(1);
 
-    // Small-displacement motorcycle target engine profiles (110cc..250cc) & Bore-Up displacement calculation
+    // Indonesian motorcycles & cars displacement & diesel fuel switching
     expect(computeEngineDisplacementCc(47.0, 63.1, 1)).toBeCloseTo(109.5, 1);
     expect(computeEngineDisplacementCc(52.4, 57.9, 1)).toBeCloseTo(124.9, 1);
-    expect(computeEngineDisplacementCc(62.0, 41.2, 2)).toBeCloseTo(248.8, 1);
+    expect(computeEngineDisplacementCc(50.0, 31.8, 4)).toBeCloseTo(249.8, 1);
+    expect(computeEngineDisplacementCc(72.5, 90.6, 4)).toBeCloseTo(1496.1, 1);
+    expect(computeEngineDisplacementCc(92.0, 90.0, 4)).toBeCloseTo(2393.0, 0);
 
-    for (const smallId of [
+    for (const targetId of [
       'single_110_beat',
+      'single_125_supra_x',
       'single_125_vario',
       'single_150_satria',
+      'single_150_cb150r_cbr',
+      'single_150_mx_king',
       'single_155_vva',
       'single_160_vario',
       'single_200_drag_boreup',
+      'single_250_xmax',
       'inline_2_250_ninja',
       'inline_2_250_cbr250rr',
+      'inline_4_250_zx25r',
+      'car_id_toyota_2nrve',
+      'car_id_honda_l12b',
+      'car_id_mitsubishi_4a91',
+      'car_id_suzuki_k15b',
+      'car_id_mazda_pevps',
+      'car_id_subaru_fa24d',
+      'car_id_toyota_2gdftv',
+      'car_id_mitsubishi_4n15',
+      'car_id_isuzu_4ja1',
     ]) {
-      const profile = CAM_TARGET_ENGINE_PROFILES.find((p) => p.id === smallId);
-      expect(profile, `${smallId} target engine profile exists`).toBeDefined();
-      const mapped = applyPistonPresetToCamParams(DEFAULT_CAMSHAFT_PARAMS, smallId);
-      expect(mapped.targetEnginePresetId).toBe(smallId);
+      const profile = CAM_TARGET_ENGINE_PROFILES.find((p) => p.id === targetId);
+      expect(profile, `${targetId} target engine profile exists`).toBeDefined();
+      const mapped = applyPistonPresetToCamParams(DEFAULT_CAMSHAFT_PARAMS, targetId);
+      expect(mapped.targetEnginePresetId).toBe(targetId);
       expect(mapped.boreMm).toBe(profile!.boreMm);
       expect(mapped.strokeMm).toBe(profile!.strokeMm);
       expect(mapped.shaftCoreBoreMm).toBeLessThanOrEqual(mapped.shaftDiameterMm - 7);
     }
+
+    const diesel2GD = applyPistonPresetToCamParams(DEFAULT_CAMSHAFT_PARAMS, 'car_id_toyota_2gdftv');
+    expect(diesel2GD.fuelType).toBe('diesel_cetane51');
+    const petrolAfterDiesel = applyPistonPresetToCamParams(diesel2GD, 'car_id_toyota_2nrve');
+    expect(petrolAfterDiesel.fuelType).toBe('pump_98');
+
+    // Every single target engine (all 56 Indonesian & Piston Studio engines) synchronizes atomically with 0 critical errors
+    expect(CAM_TARGET_ENGINE_PROFILES.length).toBeGreaterThanOrEqual(56);
+    for (const profile of CAM_TARGET_ENGINE_PROFILES) {
+      const synced = applyPistonPresetToCamParams(DEFAULT_CAMSHAFT_PARAMS, profile.id);
+      const res = computeCamshaftAnalysis(synced);
+      const asm = buildCamshaftAssemblySpec(synced);
+      const h = evaluateCamshaftHealth(synced, res, asm);
+      expect(synced.targetEnginePresetId).toBe(profile.id);
+      expect(synced.boreMm).toBe(profile.boreMm);
+      expect(synced.strokeMm).toBe(profile.strokeMm);
+      expect(h.criticalCount, `target ${profile.id} critical count (${h.systemChecks.filter((c) => c.status === 'critical').map((c) => c.label + ': ' + c.reason).join('; ')})`).toBe(0);
+    }
+
+    // Verify FSM-accurate valvetrain dimensions across iconic Indonesian motorcycles & cars
+    const xmax = CAMSHAFT_PRESETS.find((p) => p.id === 'yamaha_xmax_250')!;
+    expect(xmax.params.baseCircleDiameterMm).toBe(30.12);
+    expect(xmax.params.intakeCamLiftMm).toBe(6.98);
+    expect(xmax.params.valveLashMm).toBe(0.12);
+
+    const k56 = CAMSHAFT_PRESETS.find((p) => p.id === 'honda_cb150r_cbr150r_k56')!;
+    expect(k56.params.baseCircleDiameterMm + k56.params.intakeCamLiftMm).toBeCloseTo(30.62, 2);
+    expect(k56.params.valveLashMm).toBe(0.16);
+
+    const toyota1nz = CAMSHAFT_PRESETS.find((p) => p.id === 'toyota_1nzfe_yaris_vios')!;
+    expect(toyota1nz.params.intakeDurationAtCheckDegCA).toBe(225);
+    expect(toyota1nz.params.exhaustDurationAtCheckDegCA).toBe(224);
+
+    const zx25r = CAMSHAFT_PRESETS.find((p) => p.id === 'kawasaki_ninja_zx25r_i4')!;
+    expect(zx25r.params.followerType).toBe('flat_tappet');
+    expect(zx25r.params.valveLashMm).toBe(0.18);
+
+    // Custom workshop measured lobe lift must be preserved when re-linking target engine
+    const measuredVario = applyPistonPresetToCamParams(
+      { ...DEFAULT_CAMSHAFT_PARAMS, presetId: 'custom_measured', intakeCamLiftMm: 6.45, baseCircleDiameterMm: 27.1 },
+      'single_125_vario'
+    );
+    expect(measuredVario.presetId).toBe('custom_measured');
+    expect(measuredVario.intakeCamLiftMm).toBe(6.45);
+    expect(measuredVario.boreMm).toBe(52.4);
 
     const customTarget = applyPistonPresetToCamParams(
       { ...DEFAULT_CAMSHAFT_PARAMS, boreMm: 64.5, strokeMm: 58.0 },

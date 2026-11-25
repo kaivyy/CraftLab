@@ -367,13 +367,34 @@ export function CamshaftStudioView() {
               </span>
               <CadDropdown
                 ariaLabel="Camshaft Workshop Preset"
+                menuAlign="right"
+                className="[&_[role='listbox']]:max-w-[300px]"
                 prefix="Preset"
+                searchable
+                searchPlaceholder="Cari motor/mobil/kode mesin (Vario, NMAX, Avanza, 2GD)..."
+                categories={[
+                  { id: 'all', label: 'Semua' },
+                  { id: 'motorcycle_single', label: 'Motor 1-Sil' },
+                  { id: 'motorcycle_multi', label: 'Motor 2-4 Sil' },
+                  { id: 'car_indonesia', label: 'Mobil ID' },
+                  { id: 'racing_global', label: 'Racing/V6-V12' },
+                ]}
                 value={camshaftParams.presetId === 'custom_measured' ? activePreset.id : camshaftParams.presetId}
-                options={CAMSHAFT_PRESETS.map((p) => ({
-                  value: p.id,
-                  label: p.label,
-                  shortLabel: p.shortLabel,
-                }))}
+                options={CAMSHAFT_PRESETS.map((p) => {
+                  const cc = computeEngineDisplacementCc(
+                    p.params.boreMm,
+                    p.params.strokeMm,
+                    p.params.cylinderCount
+                  ).toFixed(0);
+                  return {
+                    value: p.id,
+                    label: p.label,
+                    shortLabel: p.shortLabel,
+                    badge: `${cc} cc`,
+                    category: p.category ?? 'racing_global',
+                    keywords: [p.applicationClass, p.reference, `${cc}cc`, ...(p.searchKeywords ?? [])],
+                  };
+                })}
                 onChange={(val) => {
                   const found = CAMSHAFT_PRESETS.find((p) => p.id === val);
                   if (found) applyCamshaftPreset(found.params);
@@ -402,19 +423,39 @@ export function CamshaftStudioView() {
               ariaLabel="Target CraftLab Piston Engine"
               menuAlign="right"
               className="[&_[role='listbox']]:max-w-[300px]"
+              searchable
+              searchPlaceholder="Cari target mesin (Vario 125, NMAX, 2NR-VE, 2GD, V8)..."
+              categories={[
+                { id: 'all', label: 'Semua' },
+                { id: 'motorcycle_single', label: 'Motor 1-Sil' },
+                { id: 'motorcycle_multi', label: 'Motor 2-4 Sil' },
+                { id: 'car_indonesia', label: 'Mobil ID' },
+                { id: 'racing_global', label: 'Racing/V6-V12' },
+              ]}
               value={camshaftParams.targetEnginePresetId}
               options={[
-                ...CAM_TARGET_ENGINE_PROFILES.map((p) => ({
-                  value: p.id,
-                  label: p.label,
-                  shortLabel: p.shortLabel,
-                  badge: `${computeEngineDisplacementCc(p.boreMm, p.strokeMm, p.cylinderCount).toFixed(0)} cc`,
-                })),
+                ...CAM_TARGET_ENGINE_PROFILES.map((p) => {
+                  const cc = computeEngineDisplacementCc(
+                    p.boreMm,
+                    p.strokeMm,
+                    p.cylinderCount
+                  ).toFixed(0);
+                  return {
+                    value: p.id,
+                    label: p.label,
+                    shortLabel: p.shortLabel,
+                    badge: `${cc} cc`,
+                    category: p.category === 'automotive_piston' ? 'racing_global' : p.category,
+                    keywords: [p.sourceReference, `${cc}cc`, ...(p.searchKeywords ?? [])],
+                  };
+                }),
                 {
                   value: 'custom_target_engine',
                   label: 'Custom Bore / Stroke / Bore-Up (Manual)',
                   shortLabel: 'Custom Bore-Up',
                   badge: `${displacementCc.toFixed(0)} cc`,
+                  category: 'all',
+                  keywords: ['custom', 'bore up', 'stroke up', 'manual'],
                 },
               ]}
               onChange={(pid) => {
@@ -529,14 +570,14 @@ export function CamshaftStudioView() {
                   type="number"
                   step={0.1}
                   min={7.0}
-                  max={16.5}
+                  max={20.0}
                   value={Number(camshaftParams.staticCompressionRatio.toFixed(1))}
                   onChange={(e) =>
                     updateTargetSpecField(
                       'staticCompressionRatio',
                       Number(e.target.value),
                       7.0,
-                      16.5
+                      20.0
                     )
                   }
                   className="w-full bg-[#141414] border border-[#292929] px-1.5 py-1 text-[11px] font-mono-num text-[#F5F5F5] rounded-[2px] focus:border-[#00D9FF] outline-none"
@@ -951,7 +992,7 @@ export function CamshaftStudioView() {
             defaultValue={activePreset.params.designRpm}
             unit="RPM"
             min={3500}
-            max={15000}
+            max={17500}
             step={100}
             onChange={(v) => updateCamshaftParam('designRpm', v)}
           />
@@ -983,7 +1024,7 @@ export function CamshaftStudioView() {
             value={Number((camshaftParams.effectiveValvetrainMassG * massScale).toFixed(2))}
             defaultValue={Number((activePreset.params.effectiveValvetrainMassG * massScale).toFixed(2))}
             unit={massUnit}
-            min={Number((25 * massScale).toFixed(1))}
+            min={Number((18 * massScale).toFixed(1))}
             max={Number((260 * massScale).toFixed(1))}
             step={isImp ? 0.1 : 2}
             onChange={(v) => updateCamshaftParam('effectiveValvetrainMassG', v / massScale)}

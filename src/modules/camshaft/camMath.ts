@@ -129,6 +129,14 @@ export const CAM_FUEL_CHEMISTRY: Record<
     flameSpeedFactor: 1.28,
     latentHeatKjKg: 560,
   },
+  diesel_cetane51: {
+    label: 'Diesel Cetane 51+ (Pertamina Dex / CI)',
+    stoichAfr: 14.5,
+    octaneRonMon: 51,
+    maxSafeDcr: 18.5,
+    flameSpeedFactor: 0.72,
+    latentHeatKjKg: 270,
+  },
 };
 
 export interface NormalizedMotionValue {

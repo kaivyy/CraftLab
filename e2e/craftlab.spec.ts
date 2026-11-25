@@ -435,8 +435,20 @@ test.describe('CRAFTLAB Desktop, Tablet & Mobile Verification', () => {
     await expect(page.getByText(/Camshaft Designer & Valvetrain Engineering/)).toBeVisible();
     await expect(page.getByText(/Camshaft Kinematic & Dynamic Health/)).toBeVisible();
 
-    // Select 1-Cyl 125cc Honda Vario 125 from Link Target CraftLab Piston Engine & verify custom Bore-Up cc calculation
+    // Search Indonesian car preset ("Avanza") INSIDE Camshaft Workshop Preset dropdown
+    await page.locator('button[title="Camshaft Workshop Preset"]').click();
+    const presetSearch = page.getByLabel('Cari Camshaft Workshop Preset');
+    await presetSearch.fill('Avanza');
+    await page
+      .getByRole('listbox', { name: 'Camshaft Workshop Preset' })
+      .locator('button', { hasText: 'Toyota Avanza / Veloz / Rush' })
+      .first()
+      .click();
+    await expect(page.getByText('Total: 1496.1 cc')).toBeVisible();
+
+    // Select 1-Cyl 125cc Honda Vario 125 by searching INSIDE Target CraftLab Piston Engine dropdown & verify custom Bore-Up cc calculation
     await page.locator('button[title="Target CraftLab Piston Engine"]').click();
+    await page.getByLabel('Cari Target CraftLab Piston Engine').fill('Vario 125');
     await page
       .getByRole('listbox', { name: 'Target CraftLab Piston Engine' })
       .locator('button', { hasText: '1-Cyl 125cc SOHC 2V - Honda Vario 125 eSP' })

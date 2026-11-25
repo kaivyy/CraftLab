@@ -39,7 +39,7 @@ export type CamMaterialId =
 
 export type CamOilGradeId = '0w20' | '5w30' | '10w40' | '15w50_racing';
 
-export type CamFuelTypeId = 'pump_98' | 'e85' | 'methanol_drag' | 'nitromethane';
+export type CamFuelTypeId = 'pump_98' | 'e85' | 'methanol_drag' | 'nitromethane' | 'diesel_cetane51';
 
 export interface CustomSplineControlPoint {
   u: number;

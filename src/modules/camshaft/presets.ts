@@ -1,3 +1,4 @@
+import { INDONESIA_CAMSHAFT_PRESETS } from './indonesiaEngineCatalog';
 import type { CamshaftDesignParams, CustomSplineControlPoint } from './types';
 
 export const DEFAULT_CUSTOM_SPLINE_POINTS: CustomSplineControlPoint[] = [
@@ -12,11 +13,13 @@ export interface CamshaftPreset {
   label: string;
   shortLabel: string;
   applicationClass: string;
+  category?: 'motorcycle_single' | 'motorcycle_multi' | 'car_indonesia' | 'racing_global';
+  searchKeywords?: string[];
   reference: string;
   params: CamshaftDesignParams;
 }
 
-export const CAMSHAFT_PRESETS: CamshaftPreset[] = [
+const CURATED_CAMSHAFT_PRESETS: CamshaftPreset[] = [
   {
     id: 'drag_pro_v8_ohv',
     label: 'V8 6.2L Drag Solid Roller OHV (268/276 @ 0.050 in)',
@@ -572,7 +575,7 @@ export const CAMSHAFT_PRESETS: CamshaftPreset[] = [
     label: 'Honda BeAT eSP 110cc 1-Cyl SOHC 2V (K1A eSAF)',
     shortLabel: 'Honda BeAT 110',
     applicationClass: '1-Cyl Indonesian Commuter SOHC Roller Rocker',
-    reference: 'Honda K1A / BeAT eSP Service Manual (47x63.1 mm, Lobe H 32.5/32.1 mm)',
+    reference: 'Honda K1A / BeAT eSP Service Manual (47x63.1 mm, Lobe H 32.5/32.1 mm, Lash 0.10 mm)',
     params: {
       presetId: 'honda_beat_110_esp',
       targetEnginePresetId: 'single_110_beat',
@@ -603,7 +606,7 @@ export const CAMSHAFT_PRESETS: CamshaftPreset[] = [
       intakeDurationAtCheckDegCA: 218,
       exhaustDurationAtCheckDegCA: 216,
       checkingLiftMm: 1.0,
-      valveLashMm: 0.14,
+      valveLashMm: 0.1,
       rockerArmRatio: 1.05,
       motionLaw: 'polynomial_4567',
       followerType: 'rocker_arm',
@@ -627,7 +630,7 @@ export const CAMSHAFT_PRESETS: CamshaftPreset[] = [
     label: 'Honda Vario 125 eSP 1-Cyl SOHC 2V (K60/K2V)',
     shortLabel: 'Vario 125 eSP',
     applicationClass: '1-Cyl 124.8cc Liquid-Cooled SOHC 2V Scooter',
-    reference: 'Honda K60/K2V Service Manual (52.4x57.9 mm, CR 11.0:1, 11.1 PS @ 8500 RPM)',
+    reference: 'Honda K60/K2V Service Manual (52.4x57.9 mm, CR 11.0:1, Lash 0.10/0.17 mm)',
     params: {
       presetId: 'honda_vario_125_esp',
       targetEnginePresetId: 'single_125_vario',
@@ -658,7 +661,7 @@ export const CAMSHAFT_PRESETS: CamshaftPreset[] = [
       intakeDurationAtCheckDegCA: 222,
       exhaustDurationAtCheckDegCA: 220,
       checkingLiftMm: 1.0,
-      valveLashMm: 0.16,
+      valveLashMm: 0.1,
       rockerArmRatio: 1.08,
       motionLaw: 'polynomial_4567',
       followerType: 'rocker_arm',
@@ -897,6 +900,31 @@ export const CAMSHAFT_PRESETS: CamshaftPreset[] = [
       fuelType: 'pump_98',
     },
   },
+];
+
+const CURATED_PRESET_IDS = new Set(CURATED_CAMSHAFT_PRESETS.map((p) => p.id));
+
+const ENRICHED_CURATED_PRESETS: CamshaftPreset[] = CURATED_CAMSHAFT_PRESETS.map((p) => ({
+  ...p,
+  category:
+    p.params.engineConfig === 'single_1'
+      ? 'motorcycle_single'
+      : p.params.engineConfig === 'inline_2'
+        ? 'motorcycle_multi'
+        : 'racing_global',
+  searchKeywords: [
+    p.id,
+    p.shortLabel,
+    p.applicationClass,
+    p.params.targetEnginePresetId,
+    p.params.engineConfig,
+    p.params.valvetrainArch,
+  ],
+}));
+
+export const CAMSHAFT_PRESETS: CamshaftPreset[] = [
+  ...ENRICHED_CURATED_PRESETS,
+  ...INDONESIA_CAMSHAFT_PRESETS.filter((p) => !CURATED_PRESET_IDS.has(p.id)),
 ];
 
 export const DEFAULT_CAMSHAFT_PARAMS: CamshaftDesignParams = {
