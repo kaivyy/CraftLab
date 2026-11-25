@@ -38,7 +38,7 @@ import {
   RealInternetEngineMesh,
 } from '../geometry/RealInternetEngineMesh';
 import { animationRuntime } from '../animationRuntime';
-import { CadDropdown } from '@/components/ui/CadPrimitives';
+import { CadDropdown, SafeRangeSlider } from '@/components/ui/CadPrimitives';
 
 const CAMERA_PRESET_POSITIONS: Record<CameraPreset, [number, number, number]> = {
   isometric: [-1.9, 1.15, 2.05],
@@ -538,14 +538,13 @@ export function PistonEngineViewport() {
             <label htmlFor="ice-throttle-slider" className="text-[11px] text-[#8A8A8A]">
               Throttle
             </label>
-            <input
+            <SafeRangeSlider
               id="ice-throttle-slider"
-              type="range"
               min={0}
               max={100}
               step={5}
               value={viewport.engineThrottlePct}
-              onChange={(e) => setViewport({ engineThrottlePct: Number(e.target.value) })}
+              onChange={(val) => setViewport({ engineThrottlePct: val })}
               className="w-24 h-1.5 bg-[#292929] accent-[#FF9B45]"
             />
             <span className="font-mono-num text-[11px] text-[#FF9B45] w-8 text-right">
@@ -558,15 +557,14 @@ export function PistonEngineViewport() {
           <label htmlFor="ice-explode-slider" className="text-[11px] text-[#8A8A8A]">
             Explode Assembly
           </label>
-          <input
+          <SafeRangeSlider
             id="ice-explode-slider"
-            type="range"
             min={0}
             max={100}
             step={1}
             value={explodePct}
-            onChange={(e) => {
-              const p = Number(e.target.value) / 100;
+            onChange={(val) => {
+              const p = val / 100;
               animationRuntime.assemblyProgress = p;
               setAssemblyProgress(p);
             }}

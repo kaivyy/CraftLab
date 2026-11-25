@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Download, RotateCcw } from 'lucide-react';
 import { useAppStore } from '@/stores/useAppStore';
 import type { RoundingRule } from '@/core/engineering/unit-system';
-import { AlertBanner, CadDropdown, Panel, ResetButton } from '@/components/ui/CadPrimitives';
+import { AlertBanner, CadDropdown, Panel, ResetButton, SafeRangeSlider } from '@/components/ui/CadPrimitives';
 
 export function SettingsView() {
   const { preferences, updatePreferences, resetPreferences, projects, jetEngineParams, resetAllLocalData, setViewport } = useAppStore();
@@ -110,14 +110,13 @@ export function SettingsView() {
             <label htmlFor="pref-prec" className="block text-[#D4D4D4] mb-1">
               Precision Digits ({preferences.precisionDigits})
             </label>
-            <input
+            <SafeRangeSlider
               id="pref-prec"
-              type="range"
               min={2}
               max={8}
               value={preferences.precisionDigits}
-              onChange={(e) => updatePreferences({ precisionDigits: Number(e.target.value) })}
-              className="w-full accent-[#00D9FF]"
+              onChange={(val) => updatePreferences({ precisionDigits: val })}
+              className="w-full h-1.5 bg-[#292929] accent-[#00D9FF] rounded-[1px]"
             />
           </div>
         </div>

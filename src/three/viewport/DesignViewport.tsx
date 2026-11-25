@@ -57,7 +57,7 @@ import { SIMPLE_ENGINE_PARTS, SimpleMicroJetModel } from '../geometry/SimpleMicr
 import { JetEngineEffects } from '../effects/JetEngineEffects';
 import { WindFlowEffects } from '../effects/WindFlowEffects';
 import { animationRuntime } from '../animationRuntime';
-import { CadDropdown } from '@/components/ui/CadPrimitives';
+import { CadDropdown, SafeRangeSlider } from '@/components/ui/CadPrimitives';
 
 const MM_TO_M = 0.001;
 const NATIVE_LENGTH_M = 1.96;
@@ -740,13 +740,12 @@ export function DesignViewport({
           <label htmlFor="section-plane-slider" className="text-[#D4D4D4] shrink-0">
             X Section Cut:
           </label>
-          <input
+          <SafeRangeSlider
             id="section-plane-slider"
-            type="range"
             min={5}
             max={98}
             value={viewport.sectionClipPercent}
-            onChange={(e) => setViewport({ sectionClipPercent: Number(e.target.value) })}
+            onChange={(val) => setViewport({ sectionClipPercent: val })}
             className="flex-1 h-1.5 bg-[#292929] accent-[#00D9FF]"
           />
           <span className="font-mono-num text-[#00D9FF] w-20 text-right">
@@ -1164,14 +1163,13 @@ export function DesignViewport({
                 <label htmlFor="assembly-progress-slider" className="sr-only">
                   Assembly Disassembly Progress
                 </label>
-                <input
+                <SafeRangeSlider
                   id="assembly-progress-slider"
-                  type="range"
                   min={0}
                   max={100}
                   step={1}
                   value={assemblyPct}
-                  onChange={(e) => setAssemblyProgress(Number(e.target.value) / 100)}
+                  onChange={(val) => setAssemblyProgress(val / 100)}
                   className="flex-1 h-1.5 bg-[#292929] accent-[#00D9FF]"
                 />
                 <span className="font-mono-num text-[11px] text-[#00D9FF] w-9 text-right shrink-0">
@@ -1223,14 +1221,13 @@ export function DesignViewport({
                 <label htmlFor="jet-throttle-slider" className="text-[11px] text-[#8A8A8A]">
                   Thr
                 </label>
-                <input
+                <SafeRangeSlider
                   id="jet-throttle-slider"
-                  type="range"
                   min={0}
                   max={100}
                   step={5}
                   value={viewport.engineThrottlePct}
-                  onChange={(e) => setViewport({ engineThrottlePct: Number(e.target.value) })}
+                  onChange={(val) => setViewport({ engineThrottlePct: val })}
                   className="flex-1 sm:w-20 h-1.5 bg-[#292929] accent-[#FF9B45]"
                 />
                 <span className="font-mono-num text-[11px] text-[#FF9B45] w-8 text-right">

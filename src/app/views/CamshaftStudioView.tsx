@@ -179,14 +179,14 @@ export function CamshaftStudioView() {
               sourceCitation="Blair SAE R-186 (Float), Norton Eq. 8.27 (Undercut), Shigley (Hertz)"
             />
             <ResetButton
-              label="Reset"
-              title="Reset camshaft parameters to preset baseline"
-              onClick={resetCamshaftParams}
+              label="Reset Preset"
+              title={`Reset semua parameter ke baseline ${activePreset.shortLabel}`}
+              onClick={() => resetCamshaftParams('all')}
             />
           </div>
         </div>
 
-        <div className="grid grid-cols-3 gap-1.5 font-mono-num text-[11px]">
+        <div className="grid grid-cols-3 gap-1.5 font-mono-num text-[11px] text-center">
           <div className="bg-[#0D0D0D] border border-[#28C78A]/40 px-2 py-1 rounded-[2px] text-[#28C78A]">
             {health.optimalCount} Optimal
           </div>
@@ -198,7 +198,7 @@ export function CamshaftStudioView() {
           </div>
         </div>
 
-        <div className="text-[10px] text-[#8A8A8A] border-t border-[#292929]/70 pt-1.5">
+        <div className="text-[10px] text-[#8A8A8A] border-t border-[#292929]/70 pt-1.5 text-justify leading-relaxed">
           Notice: Kinematic derivatives, Hertzian contact stress, EHL oil film, and float RPM are
           theoretical analytical models. Validate PTV clay clearance, coil bind, and spintron durability
           before engine dyno or drag pass operation.
@@ -227,10 +227,10 @@ export function CamshaftStudioView() {
                     <span>{fl.title}</span>
                     <span className="font-mono-num">{fl.measuredText}</span>
                   </div>
-                  <div className="text-[#CBD5E1]">
+                  <div className="text-[#CBD5E1] text-justify leading-relaxed">
                     Limit: {fl.limitText} | Ref: {fl.formulaRef}
                   </div>
-                  <div className="text-[#93C5FD]">Fix: {fl.remedy}</div>
+                  <div className="text-[#93C5FD] text-justify leading-relaxed">Fix: {fl.remedy}</div>
                 </li>
               ))}
             </ul>
@@ -243,7 +243,7 @@ export function CamshaftStudioView() {
               .filter((c) => c.status !== 'optimal')
               .map((chk) => (
                 <li key={chk.key} className="flex items-start justify-between gap-1.5">
-                  <span className="text-[#F5F5F5]">
+                  <span className="text-[#F5F5F5] text-justify leading-relaxed">
                     {chk.label}: {chk.reason}
                   </span>
                   <FitStatusBadge status={chk.status} text={chk.badgeText} />
@@ -280,7 +280,7 @@ export function CamshaftStudioView() {
                   className="bg-[#0A1116] border border-[#00D9FF]/30 rounded-[2px] p-1.5 space-y-0.5 text-[11px]"
                 >
                   <div className="flex items-start justify-between gap-1.5">
-                    <span className="font-medium text-[#F5F5F5]">{rec.actionText}</span>
+                    <span className="font-medium text-[#F5F5F5] text-justify leading-relaxed">{rec.actionText}</span>
                     <button
                       type="button"
                       onClick={() =>
@@ -487,6 +487,11 @@ export function CamshaftStudioView() {
                   fallbackSingleTool="Tanpa dial bore gauge, ukur langsung diameter mahkota piston dan payung klep dengan jangka sorong digital/manual."
                   sourceCitation="Heywood Ch. 9 (DCR), Taylor Inlet Mach Index Z & Blair STA"
                 />
+                <ResetButton
+                  label="Reset"
+                  title="Reset Spec Mesin Target ke preset baseline"
+                  onClick={() => resetCamshaftParams('target_engine')}
+                />
               </div>
             </div>
             {activeTargetProfile && (
@@ -686,20 +691,27 @@ export function CamshaftStudioView() {
         title="Cam Timing Card (Crank vs Cam Deg)"
         subtitle="4-Stroke Ratio 2:1 (720 CA = 360 Cam)"
         action={
-          <MetrologyTooltipButton
-            title="Cam Timing Card (Crank vs Cam Deg)"
-            summary="Menentukan di RPM berapa tenaga keluar (powerband), besarnya Overlap saat TMA, sudut LSA (degCam), ICL (degCA), Durasi, Rasio Pelatuk, dan Celah Klep."
-            diagramId="dial_degree_wheel"
-            recommendedTool="Dial Gauge 0.01 mm + Busur Derajat >= 180 mm + Piston Stop + Feeler Gauge DIN 2275."
-            howToUse="1 degCam noken as = 2 degCA kruk as. Durasi besar + LSA sempit menggeser powerband ke RPM atas (drag); LSA lebar memperhalus idle."
-            implementationSteps={[
-              'Tentukan True TDC di mesin dengan Piston Stop (bukan garis T magnet standar).',
-              'Nol-kan dial di Base Circle dan ukur sudut bukaan/tutup di Checking Lift (1.00 mm atau 1.27 mm / 0.050 in).',
-              'Setel celah klep (Valve Lash) dengan Feeler Gauge saat mesin dingin, dan geser gigi sentrik bila ICL meleset.',
-            ]}
-            fallbackSingleTool="Jika cuma punya Feeler Gauge + busur kertas DIY: set bilah 1.00 mm sebagai pemicu sentuh klep di zero-lash untuk cek IVO/IVC/EVO/EVC."
-            sourceCitation="A. Graham Bell (Four-Stroke Tuning), ISO 463 & DIN 2275"
-          />
+          <div className="flex items-center gap-1.5">
+            <MetrologyTooltipButton
+              title="Cam Timing Card (Crank vs Cam Deg)"
+              summary="Menentukan di RPM berapa tenaga keluar (powerband), besarnya Overlap saat TMA, sudut LSA (degCam), ICL (degCA), Durasi, Rasio Pelatuk, dan Celah Klep."
+              diagramId="dial_degree_wheel"
+              recommendedTool="Dial Gauge 0.01 mm + Busur Derajat >= 180 mm + Piston Stop + Feeler Gauge DIN 2275."
+              howToUse="1 degCam noken as = 2 degCA kruk as. Durasi besar + LSA sempit menggeser powerband ke RPM atas (drag); LSA lebar memperhalus idle."
+              implementationSteps={[
+                'Tentukan True TDC di mesin dengan Piston Stop (bukan garis T magnet standar).',
+                'Nol-kan dial di Base Circle dan ukur sudut bukaan/tutup di Checking Lift (1.00 mm atau 1.27 mm / 0.050 in).',
+                'Setel celah klep (Valve Lash) dengan Feeler Gauge saat mesin dingin, dan geser gigi sentrik bila ICL meleset.',
+              ]}
+              fallbackSingleTool="Jika cuma punya Feeler Gauge + busur kertas DIY: set bilah 1.00 mm sebagai pemicu sentuh klep di zero-lash untuk cek IVO/IVC/EVO/EVC."
+              sourceCitation="A. Graham Bell (Four-Stroke Tuning), ISO 463 & DIN 2275"
+            />
+            <ResetButton
+              label="Reset"
+              title="Reset Cam Timing Card ke preset baseline"
+              onClick={() => resetCamshaftParams('timing')}
+            />
+          </div>
         }
       >
         <div className="space-y-2.5">
@@ -788,20 +800,27 @@ export function CamshaftStudioView() {
         title="Profile Motion Law, Follower & Geometry"
         subtitle="Conjugate Lobe Synthesis & Curvature Control"
         action={
-          <MetrologyTooltipButton
-            title="Profile Motion Law, Follower & Geometry"
-            summary="Mengubah bentuk lengkungan fisik noken as 3D (hukum tanjakan ramp), mekanisme pelatuk/follower, ukuran D_base, lift cam, lebar lobe, lubang as hollow, dan trim gigi sentrik."
-            diagramId="regrind_vs_weldup"
-            recommendedTool="Tab Per-Shaft & Mechanic Blueprint + file DXF/CSV + Jangka Sorong / Mikrometer + Mesin Copy-Cam."
-            howToUse="Pilih Follower sesuai head mesin (Rocker Arm, Finger Follower, atau Bucket Flat Tappet) agar sintesa profil bebas undercut, lalu cek tebal dinding as hollow."
-            implementationSteps={[
-              'Turunkan Base Circle Diameter hanya sebatas angka aman agar tidak muncul peringatan CRITICAL Undercut.',
-              'Buka tab Per-Shaft & Mechanic Blueprint untuk cek apakah butuh Papas saja (Base Circle Drop) atau Wajib Las (Weld-Up).',
-              'Gunakan Cam Gear Phasing Trim (-12..+12 degCam) untuk simulasi geser gigi sentrik tanpa memapas ulang cam.',
-            ]}
-            fallbackSingleTool="Di bengkel manual: turunkan base circle lebih dulu secara bulat merata, baru rapikan puncak hidung H_total = D_base_baru + Cam Lift."
-            sourceCitation="Norton Cam Design Handbook Eq. 8.21-8.35 & Shigley Eq. 3-37"
-          />
+          <div className="flex items-center gap-1.5">
+            <MetrologyTooltipButton
+              title="Profile Motion Law, Follower & Geometry"
+              summary="Mengubah bentuk lengkungan fisik noken as 3D (hukum tanjakan ramp), mekanisme pelatuk/follower, ukuran D_base, lift cam, lebar lobe, lubang as hollow, dan trim gigi sentrik."
+              diagramId="regrind_vs_weldup"
+              recommendedTool="Tab Per-Shaft & Mechanic Blueprint + file DXF/CSV + Jangka Sorong / Mikrometer + Mesin Copy-Cam."
+              howToUse="Pilih Follower sesuai head mesin (Rocker Arm, Finger Follower, atau Bucket Flat Tappet) agar sintesa profil bebas undercut, lalu cek tebal dinding as hollow."
+              implementationSteps={[
+                'Turunkan Base Circle Diameter hanya sebatas angka aman agar tidak muncul peringatan CRITICAL Undercut.',
+                'Buka tab Per-Shaft & Mechanic Blueprint untuk cek apakah butuh Papas saja (Base Circle Drop) atau Wajib Las (Weld-Up).',
+                'Gunakan Cam Gear Phasing Trim (-12..+12 degCam) untuk simulasi geser gigi sentrik tanpa memapas ulang cam.',
+              ]}
+              fallbackSingleTool="Di bengkel manual: turunkan base circle lebih dulu secara bulat merata, baru rapikan puncak hidung H_total = D_base_baru + Cam Lift."
+              sourceCitation="Norton Cam Design Handbook Eq. 8.21-8.35 & Shigley Eq. 3-37"
+            />
+            <ResetButton
+              label="Reset"
+              title="Reset Profile & Geometry ke preset baseline"
+              onClick={() => resetCamshaftParams('geometry')}
+            />
+          </div>
         }
       >
         <div className="space-y-2.5">
@@ -968,20 +987,27 @@ export function CamshaftStudioView() {
         title="Spring Dynamics, Metallurgy & Fuel Chemistry"
         subtitle="Blair Float / Hertz Stress / Dowson-Higginson EHL"
         action={
-          <MetrologyTooltipButton
-            title="Spring Dynamics, Metallurgy & Fuel Chemistry"
-            summary="Menghitung batas RPM aman sebelum klep mengambang (Valve Float), sisa jarak ulir per klep (Coil Bind), keausan permukaan Hertz, ketebalan film oli EHL, dan anti-knocking BBM."
-            diagramId="ptv_clay_coilbind"
-            recommendedTool="Valve Spring Tester (pengukur gaya N) + Timbangan digital 0.1 g (berat klep/retainer) + Feeler Gauge."
-            howToUse="Masukkan target Shift/Redline RPM, gaya duduk per klep, kekakuan per (Rate), dan bahan cam. Jaga agar predicted Valve Float RPM minimal 10% di atas target RPM."
-            implementationSteps={[
-              'Timbang klep + retainer + kuku + ~1/3 massa per untuk mengisi Effective Valvetrain Mass (atau ringankan dengan retainer titanium).',
-              'Saat uji fisik di head, tekan klep penuh ke Peak Lift dan pastikan celah ulir per klep >= 1.2 mm (tidak Coil Bind).',
-              'Gunakan oli dengan kadar ZDDP sesuai anjuran (>= 1200 ppm untuk cam flat tappet / las baru) saat break-in awal.',
-            ]}
-            fallbackSingleTool="Jika belum punya alat tes tekanan per, jangan dorong RPM melewati preset per OEM atau kurangi akselerasi puncak cam (4-5-6-7 Poly)."
-            sourceCitation="Blair SAE R-186 (Ch. 8), Dowson-Higginson EHL & SAE ZDDP Tribology"
-          />
+          <div className="flex items-center gap-1.5">
+            <MetrologyTooltipButton
+              title="Spring Dynamics, Metallurgy & Fuel Chemistry"
+              summary="Menghitung batas RPM aman sebelum klep mengambang (Valve Float), sisa jarak ulir per klep (Coil Bind), keausan permukaan Hertz, ketebalan film oli EHL, dan anti-knocking BBM."
+              diagramId="ptv_clay_coilbind"
+              recommendedTool="Valve Spring Tester (pengukur gaya N) + Timbangan digital 0.1 g (berat klep/retainer) + Feeler Gauge."
+              howToUse="Masukkan target Shift/Redline RPM, gaya duduk per klep, kekakuan per (Rate), dan bahan cam. Jaga agar predicted Valve Float RPM minimal 10% di atas target RPM."
+              implementationSteps={[
+                'Timbang klep + retainer + kuku + ~1/3 massa per untuk mengisi Effective Valvetrain Mass (atau ringankan dengan retainer titanium).',
+                'Saat uji fisik di head, tekan klep penuh ke Peak Lift dan pastikan celah ulir per klep >= 1.2 mm (tidak Coil Bind).',
+                'Gunakan oli dengan kadar ZDDP sesuai anjuran (>= 1200 ppm untuk cam flat tappet / las baru) saat break-in awal.',
+              ]}
+              fallbackSingleTool="Jika belum punya alat tes tekanan per, jangan dorong RPM melewati preset per OEM atau kurangi akselerasi puncak cam (4-5-6-7 Poly)."
+              sourceCitation="Blair SAE R-186 (Ch. 8), Dowson-Higginson EHL & SAE ZDDP Tribology"
+            />
+            <ResetButton
+              label="Reset"
+              title="Reset Spring, Metallurgy & Fuel ke preset baseline"
+              onClick={() => resetCamshaftParams('dynamics')}
+            />
+          </div>
         }
       >
         <div className="space-y-2.5">
@@ -1119,17 +1145,17 @@ export function CamshaftStudioView() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto">
+        <div className="grid grid-cols-3 sm:flex sm:flex-wrap items-center gap-1.5 w-full sm:w-auto">
           <div
             role="group"
             aria-label="Engineering Unit System Toggle"
-            className="inline-flex rounded-[2px] border border-[#292929] overflow-hidden"
+            className="col-span-3 grid grid-cols-2 sm:inline-flex w-full sm:w-auto rounded-[2px] border border-[#292929] overflow-hidden"
           >
             <button
               type="button"
               onClick={() => setUnitSystem('metric')}
               aria-pressed={!isImp}
-              className={`min-h-[28px] px-2.5 text-[11px] font-mono-num ${
+              className={`w-full sm:w-auto min-h-[30px] sm:min-h-[28px] px-2.5 text-[11px] font-mono-num inline-flex items-center justify-center text-center ${
                 !isImp
                   ? 'bg-[#00D9FF] text-[#080808] font-semibold'
                   : 'bg-[#141414] text-[#D4D4D4]'
@@ -1141,7 +1167,7 @@ export function CamshaftStudioView() {
               type="button"
               onClick={() => setUnitSystem('imperial')}
               aria-pressed={isImp}
-              className={`min-h-[28px] px-2.5 text-[11px] font-mono-num ${
+              className={`w-full sm:w-auto min-h-[30px] sm:min-h-[28px] px-2.5 text-[11px] font-mono-num inline-flex items-center justify-center text-center ${
                 isImp
                   ? 'bg-[#FF9B45] text-[#080808] font-semibold'
                   : 'bg-[#141414] text-[#D4D4D4]'
@@ -1154,16 +1180,16 @@ export function CamshaftStudioView() {
           <button
             type="button"
             onClick={() => setShowMetrologyGuide(true)}
-            className="min-h-[28px] inline-flex items-center gap-1 px-2.5 text-[11px] font-medium rounded-[2px] border border-[#00D9FF]/60 bg-[#00D9FF]/10 text-[#00D9FF] hover:bg-[#00D9FF]/20"
+            className="w-full sm:w-auto min-h-[30px] sm:min-h-[28px] inline-flex items-center justify-center gap-1 px-1.5 sm:px-2.5 text-[10px] sm:text-[11px] font-medium rounded-[2px] border border-[#00D9FF]/60 bg-[#00D9FF]/10 text-[#00D9FF] hover:bg-[#00D9FF]/20 text-center leading-tight"
           >
-            <HelpCircle className="w-3.5 h-3.5" aria-hidden="true" />
+            <HelpCircle className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" aria-hidden="true" />
             <span>Panduan Alat &amp; Ukur</span>
           </button>
 
           <button
             type="button"
             onClick={() => setShowEquations(!showEquations)}
-            className="min-h-[28px] px-2.5 text-[11px] rounded-[2px] border border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF]"
+            className="w-full sm:w-auto min-h-[30px] sm:min-h-[28px] inline-flex items-center justify-center px-1.5 sm:px-2.5 text-[10px] sm:text-[11px] rounded-[2px] border border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF] text-center leading-tight"
           >
             {showEquations ? 'Hide Equations' : 'Equations & Ref'}
           </button>
@@ -1171,7 +1197,7 @@ export function CamshaftStudioView() {
           <button
             type="button"
             onClick={() => setRoute('piston_studio')}
-            className="min-h-[28px] px-2.5 text-[11px] rounded-[2px] border border-[#28C78A]/60 bg-[#28C78A]/10 text-[#28C78A] hover:bg-[#28C78A]/20"
+            className="w-full sm:w-auto min-h-[30px] sm:min-h-[28px] inline-flex items-center justify-center px-1.5 sm:px-2.5 text-[10px] sm:text-[11px] rounded-[2px] border border-[#28C78A]/60 bg-[#28C78A]/10 text-[#28C78A] hover:bg-[#28C78A]/20 text-center leading-tight"
           >
             Open Piston Studio
           </button>
@@ -1185,7 +1211,7 @@ export function CamshaftStudioView() {
             title="Theoretical Equations, Assumptions & Experimental Separation"
             message="Analytical motion laws (Cycloidal, SHM, Modified Sine SCCA, 3-4-5 & 4-5-6-7 Polynomials, Monotone Hermite Spline), conjugate cam surfaces (Norton Eq. 8.21-8.35), Hertzian line contact stress, Dowson-Higginson isothermal EHL film, Heywood trapped DCR, Taylor Inlet Mach Index Z, and Blair Specific Time-Area (STA) provide theoretical sizing. Experimental bench verification (spintron, dyno, piston-to-valve clay check) is mandatory prior to machining."
           />
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-2 font-mono-num text-[10px] text-[#D4D4D4]">
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-2 font-mono-num text-[10px] text-[#D4D4D4] text-justify leading-relaxed">
             <div className="bg-[#111111] border border-[#292929] p-1.5 rounded-[2px]">
               Timing Conversions: 1 degCam = 2 degCA | ECL = 2*LSA - ICL | IVO = DurIn/2 - ICL | IVC = DurIn/2 + ICL - 180
             </div>

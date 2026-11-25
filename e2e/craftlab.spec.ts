@@ -476,6 +476,15 @@ test.describe('CRAFTLAB Desktop, Tablet & Mobile Verification', () => {
       .click();
     await expect(page.getByText(/Layout: 2x Camshaft\(s\) \| 4 Lobes/)).toBeVisible();
 
+    // Modify CBR250RR intake cam lift, click Reset Preset, verify CBR250RR baseline is restored (NOT V8!)
+    const inLiftInput = page.locator('#cam-in-lift');
+    const cbrBaselineLift = await inLiftInput.inputValue();
+    await inLiftInput.fill('9.2');
+    await expect(inLiftInput).toHaveValue('9.2');
+    await page.getByRole('button', { name: /Reset semua parameter ke baseline/i }).click();
+    await expect(inLiftInput).toHaveValue(cbrBaselineLift);
+    await expect(page.getByText(/Layout: 2x Camshaft\(s\) \| 4 Lobes/)).toBeVisible();
+
     // Switch chart tabs (Velocity -> Timing Wheel -> Per-Shaft Blueprint -> Custom Spline)
     const chartTabs = page.getByRole('tablist', { name: 'Camshaft Engineering Charts' });
     await chartTabs.getByRole('tab', { name: 'Velocity / Accel / Jerk' }).click();
@@ -539,6 +548,55 @@ test.describe('CRAFTLAB Desktop, Tablet & Mobile Verification', () => {
       () => document.documentElement.scrollWidth > window.innerWidth
     );
     expect(overflowMobile).toBe(false);
+
+    // Verify symmetric 1-row button layout on Camshaft mobile header & compact 1-row viewport toolbars
+    const guideBox = await page.getByRole('button', { name: /Panduan Alat & Ukur/i }).boundingBox();
+    const eqBox = await page.getByRole('button', { name: /Equations & Ref|Hide Equations/i }).boundingBox();
+    const pistonNavBox = await page.getByRole('button', { name: 'Open Piston Studio' }).boundingBox();
+    expect(guideBox && eqBox && pistonNavBox).toBeTruthy();
+    if (guideBox && eqBox && pistonNavBox) {
+      expect(Math.abs(guideBox.y - eqBox.y)).toBeLessThanOrEqual(2);
+      expect(Math.abs(guideBox.y - pistonNavBox.y)).toBeLessThanOrEqual(2);
+    }
+
+    // View / Dims / Focus / Shaft all fit cleanly in 1 single row on mobile
+    const viewBtnBox = await page.locator('button[title="Camshaft Visualization Mode"]').boundingBox();
+    const dimsBtnBox = await page.getByRole('button', { name: 'Dims' }).boundingBox();
+    const focusBtnBox = await page.getByRole('button', { name: /Lobe Focus/i }).boundingBox();
+    const shaftBtnBox = await page.locator('button[title="Per-Shaft Isolation Selector"]').boundingBox();
+    expect(viewBtnBox && dimsBtnBox && focusBtnBox && shaftBtnBox).toBeTruthy();
+    if (viewBtnBox && dimsBtnBox && focusBtnBox && shaftBtnBox) {
+      expect(Math.abs(viewBtnBox.y - dimsBtnBox.y)).toBeLessThanOrEqual(2);
+      expect(Math.abs(dimsBtnBox.y - focusBtnBox.y)).toBeLessThanOrEqual(2);
+      expect(Math.abs(focusBtnBox.y - shaftBtnBox.y)).toBeLessThanOrEqual(2);
+    }
+
+    // Download STL..CSV & Full buttons all fit cleanly in 1 single row on mobile
+    const stlBox = await page.getByRole('button', { name: 'STL', exact: true }).boundingBox();
+    const csvBox = await page.getByRole('button', { name: 'CSV', exact: true }).boundingBox();
+    const fullBox = await page.getByRole('button', { name: /Full|Exit/ }).first().boundingBox();
+    expect(stlBox && csvBox && fullBox).toBeTruthy();
+    if (stlBox && csvBox && fullBox) {
+      expect(Math.abs(stlBox.y - csvBox.y)).toBeLessThanOrEqual(2);
+      expect(Math.abs(csvBox.y - fullBox.y)).toBeLessThanOrEqual(2);
+    }
+
+    // Verify touch tap away from thumb on mobile range slider does not accidentally shift value
+    const explodeSlider = page.locator('#cam-explode-slider');
+    await expect(explodeSlider).toHaveValue('0');
+    const sliderBox = await explodeSlider.boundingBox();
+    expect(sliderBox).toBeTruthy();
+    if (sliderBox) {
+      await explodeSlider.evaluate((el, box) => {
+        const x = box.x + box.width * 0.85;
+        const y = box.y + box.height / 2;
+        el.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch', clientX: x, clientY: y, bubbles: true }));
+        (el as HTMLInputElement).value = '85';
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+        el.dispatchEvent(new PointerEvent('pointerup', { pointerType: 'touch', clientX: x, clientY: y, bubbles: true }));
+      }, sliderBox);
+    }
+    await expect(explodeSlider).toHaveValue('0');
 
     const realErrors = consoleErrors.filter(
       (e) => !e.toLowerCase().includes('webgl') && !e.toLowerCase().includes('font')

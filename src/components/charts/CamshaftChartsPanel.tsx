@@ -14,6 +14,7 @@ import {
 } from 'recharts';
 import { RotateCcw } from 'lucide-react';
 import { computeOemRegrindReport } from '@/modules/camshaft/camMath';
+import { SafeRangeSlider } from '@/components/ui/CadPrimitives';
 import { MetrologyTooltipButton } from '@/components/camshaft/CamshaftMeasurementTools';
 import { DEFAULT_CUSTOM_SPLINE_POINTS } from '@/modules/camshaft/presets';
 import type {
@@ -335,8 +336,12 @@ export function CamshaftChartsPanel({
 
   return (
     <div className="bg-[#0D0D0D] border-t border-[#292929] px-3 py-2.5 space-y-2.5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label="Camshaft Engineering Charts">
+      <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2">
+        <div
+          className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-1.5 w-full sm:w-auto"
+          role="tablist"
+          aria-label="Camshaft Engineering Charts"
+        >
           {(
             [
               { id: 'valve_lift', label: 'Valve Lift vs Crank (720 CA)' },
@@ -353,7 +358,7 @@ export function CamshaftChartsPanel({
               role="tab"
               aria-selected={tab === t.id}
               onClick={() => setTab(t.id)}
-              className={`min-h-[28px] px-2.5 py-1 text-[11px] font-medium rounded-[2px] border transition-colors ${
+              className={`w-full sm:w-auto min-h-[34px] sm:min-h-[28px] px-2.5 py-1 text-[11px] font-medium rounded-[2px] border inline-flex items-center justify-center text-center leading-tight transition-colors ${
                 tab === t.id
                   ? 'border-[#00D9FF] bg-[#00D9FF]/15 text-[#00D9FF]'
                   : 'border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF]/50'
@@ -363,7 +368,7 @@ export function CamshaftChartsPanel({
             </button>
           ))}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center justify-between sm:justify-end gap-2 w-full sm:w-auto">
           <span className="text-[10px] font-mono-num text-[#8A8A8A]">
             Synchronized 4-Stroke Traces ({unitSystem.toUpperCase()})
           </span>
@@ -519,12 +524,12 @@ export function CamshaftChartsPanel({
               <div className="text-xs font-semibold text-[#F5F5F5]">
                 Mechanic Workshop Lobe Curvature &amp; OEM Regrind (Papas) Blueprint
               </div>
-              <div className="text-[11px] text-[#8A8A8A]">
+              <div className="text-[11px] text-[#8A8A8A] text-justify leading-relaxed">
                 Overlay compares Modified Lobe vs OEM Blank curvature radius rho_cam and dial-indicator lift table.
               </div>
             </div>
             <div
-              className={`px-2 py-1 text-[11px] font-mono-num rounded-[2px] border ${
+              className={`px-2 py-1 text-[11px] font-mono-num rounded-[2px] border text-center sm:text-left w-full sm:w-auto ${
                 regrindReport.canRegrindWithoutWeld
                   ? 'border-[#28C78A]/60 bg-[#28C78A]/10 text-[#28C78A]'
                   : 'border-[#F2B84B]/60 bg-[#F2B84B]/10 text-[#F2B84B]'
@@ -693,16 +698,18 @@ export function CamshaftChartsPanel({
                 <div className="text-xs font-semibold text-[#F5F5F5]">
                   Monotone Cubic Hermite Custom Cam Profile Editor
                 </div>
-                <div className="text-[11px] text-[#8A8A8A]">
+                <div className="text-[11px] text-[#8A8A8A] text-justify leading-relaxed">
                   Edit normalized rise checkpoints u in (0..1) from seat opening (0,0) to peak nose (1,1).
                 </div>
               </div>
-              <div className="flex items-center gap-1.5">
+              <div
+                className={`grid ${params.motionLaw !== 'custom_spline' ? 'grid-cols-2' : 'grid-cols-1'} sm:flex items-center gap-1.5 w-full sm:w-auto`}
+              >
                 {params.motionLaw !== 'custom_spline' && (
                   <button
                     type="button"
                     onClick={() => onChangeMotionLaw('custom_spline')}
-                    className="min-h-[28px] px-2.5 text-[11px] font-semibold rounded-[2px] border border-[#00D9FF] bg-[#00D9FF]/15 text-[#00D9FF]"
+                    className="w-full sm:w-auto min-h-[32px] sm:min-h-[28px] px-2.5 text-[11px] font-semibold rounded-[2px] border border-[#00D9FF] bg-[#00D9FF]/15 text-[#00D9FF] inline-flex items-center justify-center text-center"
                   >
                     Activate Custom Spline Law
                   </button>
@@ -710,7 +717,7 @@ export function CamshaftChartsPanel({
                 <button
                   type="button"
                   onClick={() => onChangeSplinePoints([...DEFAULT_CUSTOM_SPLINE_POINTS])}
-                  className="min-h-[28px] inline-flex items-center gap-1 px-2 text-[11px] rounded-[2px] border border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF]"
+                  className="w-full sm:w-auto min-h-[32px] sm:min-h-[28px] inline-flex items-center justify-center gap-1 px-2 text-[11px] rounded-[2px] border border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF]"
                 >
                   <RotateCcw className="w-3 h-3" aria-hidden="true" />
                   <span>Reset Points</span>
@@ -725,21 +732,20 @@ export function CamshaftChartsPanel({
                     <span className="text-[#00D9FF]">Knot {idx + 1}: u = {pt.u.toFixed(2)}</span>
                     <span className="text-[#28C78A]">y = {(pt.liftFrac * 100).toFixed(0)}%</span>
                   </div>
-                  <input
-                    type="range"
-                    aria-label={`Spline knot ${idx + 1} lift fraction`}
+                  <SafeRangeSlider
+                    ariaLabel={`Spline knot ${idx + 1} lift fraction`}
                     min={0.02}
                     max={0.98}
                     step={0.01}
                     value={pt.liftFrac}
-                    onChange={(e) => {
+                    onChange={(val) => {
                       const next = params.customSplinePoints.map((old, oi) =>
-                        oi === idx ? { ...old, liftFrac: Number(e.target.value) } : old
+                        oi === idx ? { ...old, liftFrac: val } : old
                       );
                       onChangeSplinePoints(next);
                       if (params.motionLaw !== 'custom_spline') onChangeMotionLaw('custom_spline');
                     }}
-                    className="w-full h-1.5 bg-[#292929] accent-[#00D9FF]"
+                    className="w-full h-1.5 bg-[#292929] accent-[#00D9FF] rounded-[1px]"
                   />
                 </div>
               ))}

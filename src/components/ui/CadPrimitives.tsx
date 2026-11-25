@@ -428,9 +428,9 @@ export function AlertBanner({
       className={`flex items-start gap-2.5 border rounded-[2px] px-3 py-2 text-xs leading-relaxed ${styles[tone]}`}
     >
       {icons[tone]}
-      <div className="min-w-0">
+      <div className="min-w-0 flex-1">
         {title && <div className="font-semibold text-[#F5F5F5] mb-0.5">{title}</div>}
-        <p className="text-[#D4D4D4]">{message}</p>
+        <p className="text-[#D4D4D4] text-justify leading-relaxed">{message}</p>
       </div>
     </div>
   );
@@ -502,6 +502,150 @@ export function Modal({
         <div className="p-4 overflow-y-auto">{children}</div>
       </div>
     </div>
+  );
+}
+
+/**
+ * Touch-safe range slider: preserves instant mouse/keyboard control on desktop,
+ * while gating touch input so accidental taps or vertical scrolling on mobile
+ * cannot shift parameter values (requires touching near the thumb and dragging horizontally).
+ */
+export function SafeRangeSlider({
+  id,
+  ariaLabel,
+  min,
+  max,
+  step = 1,
+  value,
+  disabled = false,
+  onChange,
+  className = 'w-full h-1.5 bg-[#292929] accent-[#00D9FF] rounded-[1px]',
+}: {
+  id?: string;
+  ariaLabel?: string;
+  min: number;
+  max: number;
+  step?: number;
+  value: number;
+  disabled?: boolean;
+  onChange: (val: number) => void;
+  className?: string;
+}) {
+  const touchGuardRef = useRef({
+    active: false,
+    nearThumb: false,
+    unlocked: false,
+    cancelled: false,
+    startX: 0,
+    startY: 0,
+  });
+  const lastTouchBlockedAtRef = useRef(0);
+
+  const safeMax = max >= min ? max : min;
+  const clampedValue = Math.min(safeMax, Math.max(min, Number.isFinite(value) ? value : min));
+
+  const snapFromClientX = (el: HTMLInputElement, clientX: number): number => {
+    const rect = el.getBoundingClientRect();
+    const width = Math.max(1, rect.width);
+    const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / width));
+    const raw = min + ratio * (safeMax - min);
+    const safeStep = step > 0 ? step : 1;
+    const stepped = min + Math.round((raw - min) / safeStep) * safeStep;
+    const decimals = (safeStep.toString().split('.')[1] ?? '').length;
+    return Number(Math.min(safeMax, Math.max(min, stepped)).toFixed(decimals));
+  };
+
+  return (
+    <input
+      id={id}
+      type="range"
+      aria-label={ariaLabel}
+      min={min}
+      max={safeMax}
+      step={step}
+      value={clampedValue}
+      disabled={disabled}
+      onPointerDown={(e) => {
+        if (disabled || e.pointerType !== 'touch') {
+          touchGuardRef.current.active = false;
+          return;
+        }
+        const rect = e.currentTarget.getBoundingClientRect();
+        const span = safeMax - min;
+        const ratio = span > 0 ? (clampedValue - min) / span : 0;
+        const thumbX = rect.left + Math.min(1, Math.max(0, ratio)) * rect.width;
+        const nearThumb = Math.abs(e.clientX - thumbX) <= 28;
+        touchGuardRef.current = {
+          active: true,
+          nearThumb,
+          unlocked: false,
+          cancelled: !nearThumb,
+          startX: e.clientX,
+          startY: e.clientY,
+        };
+        if (!nearThumb) {
+          lastTouchBlockedAtRef.current = performance.now();
+        }
+      }}
+      onPointerMove={(e) => {
+        const guard = touchGuardRef.current;
+        if (!guard.active || guard.cancelled) return;
+        const dx = Math.abs(e.clientX - guard.startX);
+        const dy = Math.abs(e.clientY - guard.startY);
+        if (!guard.unlocked) {
+          if (dy >= 8 && dy >= dx) {
+            guard.cancelled = true;
+            lastTouchBlockedAtRef.current = performance.now();
+            e.currentTarget.value = String(clampedValue);
+            return;
+          }
+          if (guard.nearThumb && dx >= 8 && dx > dy * 1.25) {
+            guard.unlocked = true;
+            try {
+              e.currentTarget.setPointerCapture(e.pointerId);
+            } catch {
+              // Synthetic touch tests without active pointerId can continue cleanly
+            }
+          }
+        }
+        if (guard.unlocked) {
+          const next = snapFromClientX(e.currentTarget, e.clientX);
+          if (Math.abs(next - clampedValue) > 1e-9) {
+            onChange(next);
+          }
+        }
+      }}
+      onPointerUp={(e) => {
+        const guard = touchGuardRef.current;
+        if (guard.active && !guard.unlocked) {
+          lastTouchBlockedAtRef.current = performance.now();
+          e.currentTarget.value = String(clampedValue);
+        }
+        touchGuardRef.current.active = false;
+      }}
+      onPointerCancel={(e) => {
+        if (touchGuardRef.current.active && !touchGuardRef.current.unlocked) {
+          lastTouchBlockedAtRef.current = performance.now();
+          e.currentTarget.value = String(clampedValue);
+        }
+        touchGuardRef.current.active = false;
+      }}
+      onLostPointerCapture={() => {
+        touchGuardRef.current.active = false;
+      }}
+      onChange={(e) => {
+        const guard = touchGuardRef.current;
+        const blockedByActiveTouch = guard.active && (!guard.nearThumb || !guard.unlocked || guard.cancelled);
+        const blockedByRecentTouch = performance.now() - lastTouchBlockedAtRef.current < 400;
+        if (blockedByActiveTouch || blockedByRecentTouch) {
+          e.currentTarget.value = String(clampedValue);
+          return;
+        }
+        const parsed = parseFloat(e.target.value);
+        if (Number.isFinite(parsed)) onChange(parsed);
+      }}
+      className={`touch-pan-y select-none ${className}`}
+    />
   );
 }
 
@@ -577,21 +721,21 @@ export function NumberInputRow({
               const parsed = parseFloat(e.target.value);
               if (Number.isFinite(parsed)) onChange(parsed);
             }}
+            onWheel={(e) => e.currentTarget.blur()}
             className={`w-20 bg-[#080808] border ${inputBorder} rounded-[2px] px-2 py-1 text-right font-mono-num text-xs text-[#F5F5F5] focus:border-[#00D9FF] disabled:opacity-50`}
           />
           <span className="font-mono-num text-[11px] text-[#8A8A8A] w-8">{unit}</span>
         </div>
       </div>
       {min !== undefined && max !== undefined && (
-        <input
-          type="range"
-          aria-label={`${label} slider`}
+        <SafeRangeSlider
+          ariaLabel={`${label} slider`}
           min={min}
           max={max}
           step={step}
-          value={Math.min(max, Math.max(min, Number.isFinite(value) ? value : min))}
+          value={Number.isFinite(value) ? value : min}
           disabled={disabled}
-          onChange={(e) => onChange(parseFloat(e.target.value))}
+          onChange={onChange}
           className="w-full h-1.5 bg-[#292929] accent-[#00D9FF] rounded-[1px]"
         />
       )}
@@ -605,7 +749,7 @@ export function NumberInputRow({
       )}
       {health && health.status !== 'optimal' && (
         <div
-          className={`text-[11px] leading-snug px-2 py-1 rounded-[2px] border ${
+          className={`text-[11px] text-justify leading-relaxed px-2 py-1 rounded-[2px] border ${
             health.status === 'critical'
               ? 'bg-[#EF5350]/10 border-[#EF5350]/40 text-[#F5F5F5]'
               : 'bg-[#F2B84B]/8 border-[#F2B84B]/35 text-[#D4D4D4]'
@@ -631,7 +775,7 @@ export function NumberInputRow({
                   </button>
                 )}
               </div>
-              <div className="text-[10px] text-[#D4D4D4]">{sug.rationale}</div>
+              <div className="text-[10px] text-[#D4D4D4] text-justify leading-relaxed">{sug.rationale}</div>
               <div className="text-[10px] text-[#8A8A8A]">Jurnal: {sug.journalReference}</div>
             </div>
           ))}

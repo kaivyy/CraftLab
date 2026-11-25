@@ -34,7 +34,7 @@ import type {
   CamshaftDesignParams,
   CamUnitSystem,
 } from '@/modules/camshaft/types';
-import { CadDropdown } from '@/components/ui/CadPrimitives';
+import { CadDropdown, SafeRangeSlider } from '@/components/ui/CadPrimitives';
 import { CamshaftAssemblyModel } from '../geometry/CamshaftAssemblyModel';
 
 const CAMERA_PRESET_POSITIONS: Record<CameraPreset, [number, number, number]> = {
@@ -192,95 +192,103 @@ export function CamshaftViewport({
       }
     >
       {/* Top Camera, Section, Dimensions & CAD Export Bar */}
-      <div className="shrink-0 bg-[#0D0D0D] border-b border-[#292929] px-2 py-1.5 flex flex-wrap items-center justify-between gap-1.5 z-30">
-        <div className="flex flex-wrap items-center gap-1">
-          {CAMERA_VIEWS.map((v) => (
+      <div className="shrink-0 bg-[#0D0D0D] border-b border-[#292929] px-2 py-1.5 flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-1.5 z-30">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-1.5 w-full sm:w-auto">
+          <div className="grid grid-cols-6 sm:flex sm:items-center gap-1 w-full sm:w-auto">
+            {CAMERA_VIEWS.map((v) => (
+              <button
+                key={v.id}
+                type="button"
+                onClick={() => triggerCameraPreset(v.id)}
+                className={`w-full sm:w-auto min-h-[32px] sm:min-h-[28px] px-1 sm:px-2 inline-flex items-center justify-center text-[11px] rounded-[2px] border ${
+                  viewport.cameraPreset === v.id
+                    ? 'bg-[#171717] border-[#00D9FF]/60 text-[#00D9FF]'
+                    : 'bg-[#111111] border-[#292929] text-[#D4D4D4]'
+                }`}
+              >
+                {v.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-4 sm:flex sm:items-center gap-1 w-full sm:w-auto">
+            <CadDropdown
+              ariaLabel="Camshaft Visualization Mode"
+              prefix="View"
+              value={viewport.visualizationMode}
+              options={VIZ_MODES.map((m) => ({ value: m.id, label: m.label }))}
+              onChange={(val) => setViewport({ visualizationMode: val })}
+              className="w-full sm:w-[128px] [&>button]:min-h-[28px] [&>button]:px-1.5 sm:[&>button]:px-2.5 [&>button]:text-[10px] sm:[&>button]:text-[11px] [&>button]:gap-0.5"
+            />
             <button
-              key={v.id}
               type="button"
-              onClick={() => triggerCameraPreset(v.id)}
-              className={`min-h-[28px] px-1.5 text-[11px] rounded-[2px] border ${
-                viewport.cameraPreset === v.id
-                  ? 'bg-[#171717] border-[#00D9FF]/60 text-[#00D9FF]'
-                  : 'bg-[#111111] border-[#292929] text-[#D4D4D4]'
+              onClick={() => setShowDimensions(!showDimensions)}
+              aria-pressed={showDimensions}
+              className={`w-full sm:w-auto min-h-[28px] inline-flex items-center justify-center gap-0.5 sm:gap-1 px-1 sm:px-2 text-[10px] sm:text-[11px] rounded-[2px] border whitespace-nowrap ${
+                showDimensions
+                  ? 'border-[#28C78A]/60 bg-[#28C78A]/15 text-[#28C78A]'
+                  : 'border-[#292929] bg-[#111111] text-[#8A8A8A]'
               }`}
             >
-              {v.label}
+              <Ruler className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" aria-hidden="true" />
+              <span>Dims</span>
             </button>
-          ))}
-          <CadDropdown
-            ariaLabel="Camshaft Visualization Mode"
-            prefix="View"
-            value={viewport.visualizationMode}
-            options={VIZ_MODES.map((m) => ({ value: m.id, label: m.label }))}
-            onChange={(val) => setViewport({ visualizationMode: val })}
-            className="w-[128px]"
-          />
-          <button
-            type="button"
-            onClick={() => setShowDimensions(!showDimensions)}
-            aria-pressed={showDimensions}
-            className={`min-h-[28px] inline-flex items-center gap-1 px-2 text-[11px] rounded-[2px] border ${
-              showDimensions
-                ? 'border-[#28C78A]/60 bg-[#28C78A]/15 text-[#28C78A]'
-                : 'border-[#292929] bg-[#111111] text-[#8A8A8A]'
-            }`}
-          >
-            <Ruler className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Dims</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setLobeFocusMode(!lobeFocusMode)}
-            aria-pressed={lobeFocusMode}
-            title="Zoom closely onto Cylinder #1 cam lobe curvature & follower contact"
-            className={`min-h-[28px] inline-flex items-center gap-1 px-2 text-[11px] rounded-[2px] border ${
-              lobeFocusMode
-                ? 'border-[#00D9FF]/70 bg-[#00D9FF]/15 text-[#00D9FF]'
-                : 'border-[#292929] bg-[#111111] text-[#D4D4D4] hover:border-[#00D9FF]/50'
-            }`}
-          >
-            <Crosshair className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Lobe Focus</span>
-          </button>
-          <CadDropdown
-            ariaLabel="Per-Shaft Isolation Selector"
-            prefix="Shaft"
-            value={selectedShaftId}
-            options={[
-              { value: 'all', label: `All Shafts (${assembly.totalCamshaftCount})`, shortLabel: `All (${assembly.totalCamshaftCount})` },
-              ...assembly.shafts.map((sh) => ({
-                value: sh.id,
-                label: `${sh.label} (${sh.lobes.length} lobes)`,
-                shortLabel: sh.label,
-              })),
-            ]}
-            onChange={(val) => onSelectShaftId(val)}
-            className="w-[155px]"
-          />
+            <button
+              type="button"
+              onClick={() => setLobeFocusMode(!lobeFocusMode)}
+              aria-pressed={lobeFocusMode}
+              aria-label="Lobe Focus"
+              title="Zoom closely onto Cylinder #1 cam lobe curvature & follower contact"
+              className={`w-full sm:w-auto min-h-[28px] inline-flex items-center justify-center gap-0.5 sm:gap-1 px-1 sm:px-2 text-[10px] sm:text-[11px] rounded-[2px] border whitespace-nowrap ${
+                lobeFocusMode
+                  ? 'border-[#00D9FF]/70 bg-[#00D9FF]/15 text-[#00D9FF]'
+                  : 'border-[#292929] bg-[#111111] text-[#D4D4D4] hover:border-[#00D9FF]/50'
+              }`}
+            >
+              <Crosshair className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" aria-hidden="true" />
+              <span className="sm:hidden">Focus</span>
+              <span className="hidden sm:inline">Lobe Focus</span>
+            </button>
+            <CadDropdown
+              ariaLabel="Per-Shaft Isolation Selector"
+              prefix="Shaft"
+              menuAlign="right"
+              value={selectedShaftId}
+              options={[
+                { value: 'all', label: `All Shafts (${assembly.totalCamshaftCount})`, shortLabel: `All (${assembly.totalCamshaftCount})` },
+                ...assembly.shafts.map((sh) => ({
+                  value: sh.id,
+                  label: `${sh.label} (${sh.lobes.length} lobes)`,
+                  shortLabel: sh.label,
+                })),
+              ]}
+              onChange={(val) => onSelectShaftId(val)}
+              className="w-full sm:w-[155px] [&>button]:min-h-[28px] [&>button]:px-1.5 sm:[&>button]:px-2.5 [&>button]:text-[10px] sm:[&>button]:text-[11px] [&>button]:gap-0.5"
+            />
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1">
+        <div className="grid grid-cols-6 sm:flex sm:flex-wrap sm:items-center gap-1 w-full sm:w-auto">
           {(['stl', 'obj', 'glb', 'dxf', 'csv'] as const).map((fmt) => (
             <button
               key={fmt}
               type="button"
               onClick={() => void handleExport(fmt)}
-              className="min-h-[28px] inline-flex items-center gap-1 px-2 text-[11px] font-mono-num rounded-[2px] border border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF] hover:text-[#00D9FF]"
+              className="w-full sm:w-auto min-h-[28px] inline-flex items-center justify-center gap-0.5 sm:gap-1 px-1 sm:px-2 text-[10px] sm:text-[11px] font-mono-num rounded-[2px] border border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF] hover:text-[#00D9FF] whitespace-nowrap"
             >
-              <Download className="w-3 h-3" aria-hidden="true" />
+              <Download className="w-2.5 h-2.5 sm:w-3 sm:h-3 shrink-0" aria-hidden="true" />
               <span>{fmt.toUpperCase()}</span>
             </button>
           ))}
           <button
             type="button"
             onClick={() => setCssFullscreen(!cssFullscreen)}
-            className="min-h-[28px] inline-flex items-center gap-1 px-2 text-[11px] rounded-[2px] border border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF]"
+            className="w-full sm:w-auto min-h-[28px] inline-flex items-center justify-center gap-0.5 sm:gap-1 px-1 sm:px-2 text-[10px] sm:text-[11px] rounded-[2px] border border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF] whitespace-nowrap"
           >
             {cssFullscreen ? (
-              <Minimize className="w-3.5 h-3.5" aria-hidden="true" />
+              <Minimize className="w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 shrink-0" aria-hidden="true" />
             ) : (
-              <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
+              <Maximize2 className="w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 shrink-0" aria-hidden="true" />
             )}
             <span>{cssFullscreen ? 'Exit' : 'Full'}</span>
           </button>
@@ -443,7 +451,7 @@ export function CamshaftViewport({
 
       {/* Bottom Synchronization, Crank Angle Scrubber, Speed & Explode Control Dock */}
       <div className="shrink-0 bg-[#111111] border-t border-[#292929] px-2.5 py-2 space-y-2 md:space-y-0 md:flex md:flex-wrap md:items-center md:justify-between md:gap-1.5 text-xs z-20">
-        <div className="grid grid-cols-2 md:flex items-center gap-1.5 shrink-0">
+        <div className="grid grid-cols-2 md:flex items-center gap-1.5 w-full md:w-auto shrink-0">
           <button
             type="button"
             onClick={toggleEngine}
@@ -483,15 +491,14 @@ export function CamshaftViewport({
           <label htmlFor="cam-crank-deg" className="text-[11px] text-[#8A8A8A] shrink-0">
             Phase
           </label>
-          <input
+          <SafeRangeSlider
             id="cam-crank-deg"
-            type="range"
             min={0}
             max={720}
             step={2}
             value={manualCrankDeg}
-            onChange={(e) => onChangeManualCrankDeg(Number(e.target.value))}
-            className="flex-1 min-w-[64px] h-1.5 bg-[#292929] accent-[#FF9B45]"
+            onChange={(val) => onChangeManualCrankDeg(val)}
+            className="flex-1 min-w-[64px] h-1.5 bg-[#292929] accent-[#FF9B45] rounded-[1px]"
           />
           <span className="font-mono-num text-[11px] text-[#FF9B45] shrink-0 whitespace-nowrap text-right">
             {manualCrankDeg}CA / {(manualCrankDeg * 0.5).toFixed(0)}Cam
@@ -509,7 +516,7 @@ export function CamshaftViewport({
               key={snap.label}
               type="button"
               onClick={() => onChangeManualCrankDeg(snap.deg)}
-              className="min-h-[32px] md:min-h-[28px] px-2 text-[10px] font-mono-num rounded-[2px] border border-[#292929] bg-[#141414] text-[#CBD5E1] hover:border-[#FF9B45] hover:text-[#FF9B45] text-center whitespace-nowrap"
+              className="w-full md:w-auto min-h-[32px] md:min-h-[28px] px-2 text-[10px] font-mono-num rounded-[2px] border border-[#292929] bg-[#141414] text-[#CBD5E1] hover:border-[#FF9B45] hover:text-[#FF9B45] inline-flex items-center justify-center text-center whitespace-nowrap"
             >
               {snap.label}
             </button>
@@ -520,15 +527,14 @@ export function CamshaftViewport({
           <label htmlFor="cam-explode-slider" className="text-[11px] text-[#8A8A8A] shrink-0">
             Explode
           </label>
-          <input
+          <SafeRangeSlider
             id="cam-explode-slider"
-            type="range"
             min={0}
             max={100}
             step={1}
             value={explodePct}
-            onChange={(e) => setAssemblyProgress(Number(e.target.value) / 100)}
-            className="flex-1 md:w-20 h-1.5 bg-[#292929] accent-[#00D9FF]"
+            onChange={(val) => setAssemblyProgress(val / 100)}
+            className="flex-1 md:w-20 h-1.5 bg-[#292929] accent-[#00D9FF] rounded-[1px]"
           />
           <span className="font-mono-num text-[11px] text-[#00D9FF] w-9 shrink-0 text-right">
             {explodePct}%

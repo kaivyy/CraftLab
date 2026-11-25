@@ -38,6 +38,8 @@ import {
   WORKSHOP_IMPLEMENTATION_PHASES,
 } from '@/modules/camshaft/camMetrology';
 import { CAM_DIAGRAM_META } from '@/components/camshaft/CamshaftReferenceDiagrams';
+import { PISTON_ENGINE_PRESETS } from '@/modules/piston-engine/pistonEngine';
+import { useAppStore } from '@/stores/useAppStore';
 import type { CamEngineConfigId, CamMotionLawId } from '@/modules/camshaft/types';
 
 describe('CRAFTLAB Camshaft Designer & Valvetrain Engineering Module', () => {
@@ -496,5 +498,41 @@ describe('CRAFTLAB Camshaft Designer & Valvetrain Engineering Module', () => {
       'utf-8'
     );
     expect(camModelSrc.includes('<boxGeometry')).toBe(false);
+  });
+
+  it('resets modified parameters back to the active preset baseline instead of V8 defaults', () => {
+    const varioPreset = CAMSHAFT_PRESETS.find((p) => p.id === 'honda_vario_125_esp')!;
+    expect(varioPreset).toBeDefined();
+
+    const store = useAppStore.getState();
+    store.applyCamshaftPreset(varioPreset.params);
+    store.updateCamshaftParam('lobeSeparationAngleDegCam', 103.5);
+    store.updateCamshaftParam('intakeCamLiftMm', 7.45);
+    store.updateCamshaftParam('boreMm', 58.0);
+
+    // Partial section reset restores only Timing Card fields to Vario 125 baseline
+    useAppStore.getState().resetCamshaftParams('timing');
+    let state = useAppStore.getState();
+    expect(state.camshaftParams.presetId).toBe('honda_vario_125_esp');
+    expect(state.camshaftParams.lobeSeparationAngleDegCam).toBe(
+      varioPreset.params.lobeSeparationAngleDegCam
+    );
+    expect(state.camshaftParams.intakeCamLiftMm).toBe(7.45);
+    expect(state.camshaftParams.boreMm).toBe(58.0);
+
+    // Full preset reset restores ALL fields to Vario 125 baseline (NOT V8 6.2L)
+    useAppStore.getState().resetCamshaftParams('all');
+    state = useAppStore.getState();
+    expect(state.camshaftParams.presetId).toBe('honda_vario_125_esp');
+    expect(state.camshaftParams.intakeCamLiftMm).toBe(varioPreset.params.intakeCamLiftMm);
+    expect(state.camshaftParams.boreMm).toBe(varioPreset.params.boreMm);
+
+    // Piston studio reset also preserves the active Piston preset baseline
+    const targetPiston = PISTON_ENGINE_PRESETS[2];
+    useAppStore.getState().applyPistonPreset(targetPiston.params);
+    useAppStore.getState().updatePistonEngineParam('redlineRpm', targetPiston.params.redlineRpm + 900);
+    useAppStore.getState().resetPistonEngineParams();
+    expect(useAppStore.getState().pistonEngineParams.presetId).toBe(targetPiston.id);
+    expect(useAppStore.getState().pistonEngineParams.redlineRpm).toBe(targetPiston.params.redlineRpm);
   });
 });

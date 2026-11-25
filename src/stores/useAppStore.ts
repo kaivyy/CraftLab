@@ -26,8 +26,15 @@ import {
   type ElectricMotorParams,
 } from '@/modules/electric-motor/electricMotor';
 import { applyPistonPresetToCamParams } from '@/modules/camshaft/camEngineLayout';
-import { DEFAULT_CAMSHAFT_PARAMS } from '@/modules/camshaft/presets';
+import { CAMSHAFT_PRESETS, DEFAULT_CAMSHAFT_PARAMS } from '@/modules/camshaft/presets';
 import type { CamshaftDesignParams } from '@/modules/camshaft/types';
+
+export type CamshaftResetSection =
+  | 'all'
+  | 'target_engine'
+  | 'timing'
+  | 'geometry'
+  | 'dynamics';
 import { MICROJET_PRESETS } from '@/data/microJetKnowledgeBase';
 import type { EngineeringMaterial } from '@/types/material';
 import type { LibraryComponent } from '@/types/component';
@@ -365,7 +372,7 @@ interface AppStoreState {
     value: CamshaftDesignParams[K]
   ) => void;
   applyCamshaftPreset: (params: CamshaftDesignParams) => void;
-  resetCamshaftParams: () => void;
+  resetCamshaftParams: (section?: CamshaftResetSection) => void;
   syncCamshaftFromPistonEngine: () => void;
 
   // Electric Motor (BLDC / PMSM / Axial-Flux) actions
@@ -1029,8 +1036,9 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     }),
 
   resetTurbofanParams: () =>
-    set(() => {
-      const next = { ...DEFAULT_TURBOFAN_PARAMS };
+    set((s) => {
+      const matched = TURBOFAN_PRESETS.find((p) => p.id === s.turbofanParams.presetId)?.params;
+      const next = { ...(matched ?? DEFAULT_TURBOFAN_PARAMS) };
       saveTurbofanParams(next);
       return { turbofanParams: next };
     }),
@@ -1050,8 +1058,9 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     }),
 
   resetPistonEngineParams: () =>
-    set(() => {
-      const next = { ...DEFAULT_PISTON_ENGINE_PARAMS };
+    set((s) => {
+      const matched = PISTON_ENGINE_PRESETS.find((p) => p.id === s.pistonEngineParams.presetId)?.params;
+      const next = { ...(matched ?? DEFAULT_PISTON_ENGINE_PARAMS) };
       savePistonParams(next);
       return { pistonEngineParams: next };
     }),
@@ -1070,9 +1079,77 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       return { camshaftParams: next };
     }),
 
-  resetCamshaftParams: () =>
-    set(() => {
-      const next = { ...DEFAULT_CAMSHAFT_PARAMS };
+  resetCamshaftParams: (section = 'all') =>
+    set((s) => {
+      const cur = s.camshaftParams;
+      const baseline =
+        CAMSHAFT_PRESETS.find((p) => p.id === cur.presetId)?.params ??
+        CAMSHAFT_PRESETS.find((p) => p.params.targetEnginePresetId === cur.targetEnginePresetId)?.params ??
+        DEFAULT_CAMSHAFT_PARAMS;
+
+      let next: CamshaftDesignParams;
+      if (section === 'target_engine') {
+        next = {
+          ...cur,
+          targetEnginePresetId: baseline.targetEnginePresetId,
+          boreMm: baseline.boreMm,
+          strokeMm: baseline.strokeMm,
+          conRodLengthMm: baseline.conRodLengthMm,
+          staticCompressionRatio: baseline.staticCompressionRatio,
+          intakeValveDiaMm: baseline.intakeValveDiaMm,
+          exhaustValveDiaMm: baseline.exhaustValveDiaMm,
+          engineConfig: baseline.engineConfig,
+          cylinderCount: baseline.cylinderCount,
+          valvetrainArch: baseline.valvetrainArch,
+        };
+      } else if (section === 'timing') {
+        next = {
+          ...cur,
+          lobeSeparationAngleDegCam: baseline.lobeSeparationAngleDegCam,
+          intakeCenterlineDegCA: baseline.intakeCenterlineDegCA,
+          intakeDurationAtCheckDegCA: baseline.intakeDurationAtCheckDegCA,
+          exhaustDurationAtCheckDegCA: baseline.exhaustDurationAtCheckDegCA,
+          checkingLiftMm: baseline.checkingLiftMm,
+          rockerArmRatio: baseline.rockerArmRatio,
+          valveLashMm: baseline.valveLashMm,
+        };
+      } else if (section === 'geometry') {
+        next = {
+          ...cur,
+          motionLaw: baseline.motionLaw,
+          followerType: baseline.followerType,
+          baseCircleDiameterMm: baseline.baseCircleDiameterMm,
+          intakeCamLiftMm: baseline.intakeCamLiftMm,
+          exhaustCamLiftMm: baseline.exhaustCamLiftMm,
+          lobeWidthMm: baseline.lobeWidthMm,
+          lobeSpacingMm: baseline.lobeSpacingMm,
+          shaftDiameterMm: baseline.shaftDiameterMm,
+          shaftCoreBoreMm: baseline.shaftCoreBoreMm,
+          lobeAngularTrimDegCam: baseline.lobeAngularTrimDegCam,
+          tappetFaceDiameterMm: baseline.tappetFaceDiameterMm,
+          rollerRadiusMm: baseline.rollerRadiusMm,
+          customSplinePoints: baseline.customSplinePoints.map((pt) => ({ ...pt })),
+        };
+      } else if (section === 'dynamics') {
+        next = {
+          ...cur,
+          designRpm: baseline.designRpm,
+          springSeatForceN: baseline.springSeatForceN,
+          springRateNPerMm: baseline.springRateNPerMm,
+          effectiveValvetrainMassG: baseline.effectiveValvetrainMassG,
+          springCoilBindClearanceMm: baseline.springCoilBindClearanceMm,
+          camMaterialId: baseline.camMaterialId,
+          fuelType: baseline.fuelType,
+          oilGrade: baseline.oilGrade,
+          zddpPpm: baseline.zddpPpm,
+        };
+      } else {
+        next = {
+          ...baseline,
+          customSplinePoints: baseline.customSplinePoints.map((pt) => ({ ...pt })),
+        };
+      }
+
       saveCamshaftParams(next);
       return { camshaftParams: next };
     }),
@@ -1102,8 +1179,9 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     }),
 
   resetElectricMotorParams: () =>
-    set(() => {
-      const next = { ...DEFAULT_ELECTRIC_MOTOR_PARAMS };
+    set((s) => {
+      const matched = ELECTRIC_MOTOR_PRESETS.find((p) => p.id === s.electricMotorParams.presetId)?.params;
+      const next = { ...(matched ?? DEFAULT_ELECTRIC_MOTOR_PARAMS) };
       saveMotorParams(next);
       return { electricMotorParams: next };
     }),

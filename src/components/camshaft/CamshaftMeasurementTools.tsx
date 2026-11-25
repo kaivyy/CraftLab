@@ -107,7 +107,7 @@ export function MetrologyTooltipButton({
           {summary && (
             <div className="bg-[#11151B] border border-[#1E293B] rounded-[2px] p-1.5">
               <span className="text-[#94A3B8] block text-[10px] uppercase">Fungsi &amp; Pengaruh:</span>
-              <span className="text-[#E2E8F0]">{summary}</span>
+              <span className="text-[#E2E8F0] block text-justify leading-relaxed">{summary}</span>
             </div>
           )}
 
@@ -115,12 +115,12 @@ export function MetrologyTooltipButton({
 
           <div>
             <span className="text-[#8A8A8A] block text-[10px] uppercase">Alat Rekomendasi:</span>
-            <span className="text-[#F5F5F5]">{recommendedTool}</span>
+            <span className="text-[#F5F5F5] block text-justify leading-relaxed">{recommendedTool}</span>
           </div>
 
           <div>
             <span className="text-[#8A8A8A] block text-[10px] uppercase">Cara Ukur / Cara Pakai:</span>
-            <span className="text-[#D4D4D4]">{howToUse}</span>
+            <span className="text-[#D4D4D4] block text-justify leading-relaxed">{howToUse}</span>
           </div>
 
           {implementationSteps && implementationSteps.length > 0 && (
@@ -128,7 +128,7 @@ export function MetrologyTooltipButton({
               <span className="text-[#00D9FF] font-semibold block text-[10px] uppercase">
                 Langkah Implementasi Bengkel:
               </span>
-              <ol className="list-decimal pl-4 space-y-0.5 text-[#D4D4D4]">
+              <ol className="list-decimal pl-4 space-y-0.5 text-[#D4D4D4] text-justify leading-relaxed">
                 {implementationSteps.map((step, idx) => (
                   <li key={idx}>{step}</li>
                 ))}
@@ -140,7 +140,7 @@ export function MetrologyTooltipButton({
             <span className="text-[#28C78A] font-semibold block text-[10px] uppercase">
               Jika Bengkel Rumahan / 1 Alat:
             </span>
-            <span className="text-[#D1FAE5]">{fallbackSingleTool}</span>
+            <span className="text-[#D1FAE5] block text-justify leading-relaxed">{fallbackSingleTool}</span>
           </div>
 
           <div className="text-[10px] font-mono-num text-[#F2B84B] border-t border-[#292929] pt-1">
@@ -176,7 +176,7 @@ export function CamshaftMetrologyGuideModal({
     >
       <div className="space-y-3 text-xs">
         <div
-          className="flex flex-wrap gap-1.5 border-b border-[#292929] pb-2"
+          className="grid grid-cols-2 sm:flex sm:flex-wrap gap-1.5 border-b border-[#292929] pb-2"
           role="tablist"
           aria-label="Kategori Panduan Alat dan Ukur Camshaft"
         >
@@ -188,7 +188,7 @@ export function CamshaftMetrologyGuideModal({
               { id: 'home_workshop', label: 'Bengkel Rumahan / 1 Alat', icon: Wrench },
               { id: 'references', label: 'Sumber Ilmiah & Manual', icon: BookOpen },
             ] as const
-          ).map((t) => {
+          ).map((t, idx) => {
             const Icon = t.icon;
             return (
               <button
@@ -197,13 +197,15 @@ export function CamshaftMetrologyGuideModal({
                 role="tab"
                 aria-selected={tab === t.id}
                 onClick={() => setTab(t.id)}
-                className={`min-h-[32px] inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[2px] border font-medium ${
+                className={`w-full sm:w-auto min-h-[34px] sm:min-h-[32px] inline-flex items-center justify-center gap-1.5 px-2.5 py-1 rounded-[2px] border font-medium text-center leading-tight ${
+                  idx === 4 ? 'col-span-2 sm:col-span-1' : ''
+                } ${
                   tab === t.id
                     ? 'border-[#00D9FF] bg-[#00D9FF]/15 text-[#00D9FF]'
                     : 'border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF]/60'
                 }`}
               >
-                <Icon className="w-3.5 h-3.5" aria-hidden="true" />
+                <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 <span>{t.label}</span>
               </button>
             );
@@ -285,21 +287,21 @@ export function CamshaftMetrologyGuideModal({
 
                   <div className="text-[11px]">
                     <span className="text-[#8A8A8A] uppercase text-[10px] block">Alat Dibutuhkan:</span>
-                    <span className="text-[#F5F5F5]">{phase.toolsRequired}</span>
+                    <span className="text-[#F5F5F5] block text-justify leading-relaxed">{phase.toolsRequired}</span>
                   </div>
 
                   <div>
                     <span className="text-[#8A8A8A] uppercase text-[10px] block mb-0.5">
                       Langkah Kerja di Bengkel:
                     </span>
-                    <ol className="list-decimal pl-4 space-y-0.5 text-[#D4D4D4]">
+                    <ol className="list-decimal pl-4 space-y-0.5 text-[#D4D4D4] text-justify leading-relaxed">
                       {phase.steps.map((st, idx) => (
                         <li key={idx}>{st}</li>
                       ))}
                     </ol>
                   </div>
 
-                  <div className="bg-[#1A1209] border border-[#F2B84B]/45 rounded-[2px] p-2 text-[11px] text-[#FDE68A]">
+                  <div className="bg-[#1A1209] border border-[#F2B84B]/45 rounded-[2px] p-2 text-[11px] text-[#FDE68A] text-justify leading-relaxed">
                     <span className="font-semibold uppercase text-[10px] block text-[#F2B84B]">
                       Pagar Keselamatan (Mandatory Gate):
                     </span>
@@ -386,7 +388,7 @@ export function CamshaftMetrologyGuideModal({
                 <Compass className="w-4 h-4" aria-hidden="true" />
                 <span>Kalkulator True TDC Biseksi Piston Stop (A. Graham Bell / COMP Cams)</span>
               </div>
-              <p className="text-[11px] text-[#8A8A8A]">
+              <p className="text-[11px] text-[#8A8A8A] text-justify leading-relaxed">
                 Jangan andalkan tanda spul/magnet standar pabrik saat dial cam. Gunakan baut piston stop di lubang busi, putar kruk as searah jarum jam hingga mentok (Deg_1), lalu putar balik berlawanan arah hingga mentok (Deg_2).
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 items-end font-mono-num">
@@ -473,7 +475,7 @@ export function CamshaftMetrologyGuideModal({
                   </div>
                 </div>
 
-                <div className="bg-[#111418] border border-[#292929] p-2 rounded-[2px] space-y-1">
+                <div className="bg-[#111418] border border-[#292929] p-2 rounded-[2px] space-y-1 text-justify leading-relaxed">
                   <span className="text-[10px] uppercase text-[#8A8A8A] block">Langkah Kerja Praktis:</span>
                   {sc.workflowSteps.map((w, idx) => (
                     <div key={idx} className="text-[#D4D4D4]">
@@ -555,19 +557,19 @@ export function CustomWorkshopMeasurementPanel({
 
   return (
     <div className="space-y-2.5 text-xs">
-      <div className="flex flex-wrap items-center justify-between gap-1.5">
+      <div className="grid grid-cols-2 gap-1.5 w-full">
         <button
           type="button"
           onClick={onOpenMetrologyGuide}
-          className="inline-flex items-center gap-1 px-2 py-1 text-[10px] font-medium rounded-[2px] border border-[#00D9FF]/60 bg-[#00D9FF]/12 text-[#00D9FF] hover:bg-[#00D9FF]/20"
+          className="w-full min-h-[32px] inline-flex items-center justify-center gap-1 px-2 py-1 text-[10px] font-medium rounded-[2px] border border-[#00D9FF]/60 bg-[#00D9FF]/12 text-[#00D9FF] hover:bg-[#00D9FF]/20 text-center"
         >
-          <HelpCircle className="w-3.5 h-3.5" aria-hidden="true" />
+          <HelpCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
           <span>Panduan Alat &amp; Bengkel 1 Alat</span>
         </button>
         <button
           type="button"
           onClick={resetFromActive}
-          className="px-2 py-1 text-[10px] rounded-[2px] border border-[#292929] bg-[#141414] text-[#CBD5E1] hover:border-[#00D9FF]"
+          className="w-full min-h-[32px] inline-flex items-center justify-center px-2 py-1 text-[10px] rounded-[2px] border border-[#292929] bg-[#141414] text-[#CBD5E1] hover:border-[#00D9FF] text-center"
         >
           Salin Angka Mesin Aktif
         </button>
