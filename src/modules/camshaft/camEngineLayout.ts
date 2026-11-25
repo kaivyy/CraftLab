@@ -495,9 +495,9 @@ export function buildCamshaftAssemblySpec(params: CamshaftDesignParams): Camshaf
     (clusterHalfMm * 2 + params.journalWidthMm + 5.0) / (desc.isVOrBoxer ? 1.05 : 1.0);
   const pitchMm = Math.max(params.boreMm * 1.16, params.lobeSpacingMm * 3.15, minPitchForJournals);
   const eclDegCA = params.lobeSeparationAngleDegCam * 2 - params.intakeCenterlineDegCA;
-  // Align Cylinder #1 lobes with 4-stroke cycleSeries720 (0 degCA = Combustion TDC, 360 degCA = Overlap TDC)
-  const inShiftDegCam = 180 + params.intakeCenterlineDegCA * 0.5 + params.lobeAngularTrimDegCam;
-  const exShiftDegCam = 180 - eclDegCA * 0.5 + params.lobeAngularTrimDegCam;
+  // Align Cylinder #1 lobes with unified 4-stroke cycleSeries720 (0/720 degCA = Overlap TDC, 360 degCA = Combustion TDC)
+  const inShiftDegCam = params.intakeCenterlineDegCA * 0.5 + params.lobeAngularTrimDegCam;
+  const exShiftDegCam = 360 - eclDegCA * 0.5 + params.lobeAngularTrimDegCam;
 
   interface CylEntry {
     cylIdx: number;
@@ -1106,6 +1106,7 @@ export function applyPistonPresetToCamParams(
       designRpm: profile.designRpm,
       shaftCoreBoreMm: clampedCoreBore,
       lobeSpacingMm: clampedLobeSpacing,
+      exhaustValveLashMm: profile.exhaustValveLashMm ?? current.exhaustValveLashMm,
       fuelType:
         profile.fuelType ??
         (current.fuelType === 'diesel_cetane51' ? 'pump_98' : current.fuelType),
@@ -1185,6 +1186,7 @@ export function applyPistonPresetToCamParams(
     exhaustDurationAtCheckDegCA: profile.staticCompressionRatio >= 11.5 ? 246 : 232,
     checkingLiftMm: 1.0,
     valveLashMm: profile.valvetrainArch === 'ohv' ? 0.3 : 0.15,
+    exhaustValveLashMm: profile.exhaustValveLashMm,
     rockerArmRatio: rockerRatio,
     motionLaw: 'polynomial_4567',
     followerType,

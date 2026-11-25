@@ -338,12 +338,12 @@ describe('CRAFTLAB Camshaft Designer & Valvetrain Engineering Module', () => {
     expect(dangerRes.dangers.hasValveFloat).toBe(true);
     expect(dangerRes.dangers.hasCoilBind).toBe(true);
 
-    // 4-stroke cycle phases
-    expect(getFourStrokePhaseAtCrankDeg(90, solid).phaseName).toBe('POWER');
-    expect(getFourStrokePhaseAtCrankDeg(270, solid).phaseName).toBe('EXHAUST');
-    expect(getFourStrokePhaseAtCrankDeg(450, solid).phaseName).toBe('INTAKE');
-    expect(getFourStrokePhaseAtCrankDeg(630, solid).phaseName).toBe('COMPRESSION');
-    expect(getFourStrokePhaseAtCrankDeg(360, solid).isOverlap).toBe(true);
+    // 4-stroke cycle phases (unified 0/720 = TDC Overlap, 180 = BDC Intake, 360 = TDC Combustion, 540 = BDC Power)
+    expect(getFourStrokePhaseAtCrankDeg(90, solid).phaseName).toBe('INTAKE');
+    expect(getFourStrokePhaseAtCrankDeg(270, solid).phaseName).toBe('COMPRESSION');
+    expect(getFourStrokePhaseAtCrankDeg(450, solid).phaseName).toBe('POWER');
+    expect(getFourStrokePhaseAtCrankDeg(630, solid).phaseName).toBe('EXHAUST');
+    expect(getFourStrokePhaseAtCrankDeg(0, solid).isOverlap).toBe(true);
 
     // OEM regrind comparison (papas base drop vs higher lift requiring weld-up)
     const cbrPreset = CAMSHAFT_PRESETS.find((p) => p.id === 'honda_cbr250rr_mc51')!;
@@ -372,11 +372,11 @@ describe('CRAFTLAB Camshaft Designer & Valvetrain Engineering Module', () => {
     const inLobe = asm.shafts[0].lobes.find((l) => l.kind === 'intake')!;
     const exLobe = asm.shafts[0].lobes.find((l) => l.kind === 'exhaust')!;
 
-    // At 0 degCA (Combustion TDC) Cylinder #1 lobes must point away (0 cam lift)
-    expect(sampleCamProfileAtDegCam(res.intakeProfile, 0 - inLobe.camPhaseDeg).camLiftMm).toBeCloseTo(0, 4);
-    expect(sampleCamProfileAtDegCam(res.exhaustProfile, 0 - exLobe.camPhaseDeg).camLiftMm).toBeCloseTo(0, 4);
-    expect(res.cycleSeries720[0].intakeCamLiftMm).toBeCloseTo(0, 4);
-    expect(res.cycleSeries720[0].exhaustCamLiftMm).toBeCloseTo(0, 4);
+    // At 360 degCA (Combustion TDC, degCam = 180) Cylinder #1 lobes must point away (0 cam lift)
+    expect(sampleCamProfileAtDegCam(res.intakeProfile, 180 - inLobe.camPhaseDeg).camLiftMm).toBeCloseTo(0, 4);
+    expect(sampleCamProfileAtDegCam(res.exhaustProfile, 180 - exLobe.camPhaseDeg).camLiftMm).toBeCloseTo(0, 4);
+    expect(res.cycleSeries720[180].intakeCamLiftMm).toBeCloseTo(0, 4);
+    expect(res.cycleSeries720[180].exhaustCamLiftMm).toBeCloseTo(0, 4);
 
     // Peak Intake cam lift must occur at degCam === inLobe.camPhaseDeg AND match cycleSeries720!
     const peakInDegCA = 2 * inLobe.camPhaseDeg;
@@ -700,7 +700,7 @@ describe('CRAFTLAB Camshaft Designer & Valvetrain Engineering Module', () => {
 
       // Strict 3D valve-to-valve non-collision check across closed, overlap TDC, and peak lift states
       const closed = computeCylinder1ValveClearanceMm(preset.params, res, asm, 0, 0);
-      const ov = res.cycleSeries720[180];
+      const ov = res.cycleSeries720[0];
       const overlap = computeCylinder1ValveClearanceMm(
         preset.params,
         res,
@@ -746,7 +746,7 @@ describe('CRAFTLAB Camshaft Designer & Valvetrain Engineering Module', () => {
       const asm = buildCamshaftAssemblySpec(mapped);
       const res = computeCamshaftAnalysis(mapped);
       const closed = computeCylinder1ValveClearanceMm(mapped, res, asm, 0, 0);
-      const ov = res.cycleSeries720[180];
+      const ov = res.cycleSeries720[0];
       const overlap = computeCylinder1ValveClearanceMm(
         mapped,
         res,
@@ -845,7 +845,7 @@ describe('CRAFTLAB Camshaft Designer & Valvetrain Engineering Module', () => {
       const asm = buildCamshaftAssemblySpec(sc);
       const res = computeCamshaftAnalysis(sc);
       const clr0 = computeCylinder1ValveClearanceMm(sc, res, asm, 0, 0);
-      const ov = res.cycleSeries720[180];
+      const ov = res.cycleSeries720[0];
       const clrOv = computeCylinder1ValveClearanceMm(
         sc,
         res,
@@ -927,9 +927,16 @@ describe('CRAFTLAB Camshaft Designer & Valvetrain Engineering Module', () => {
     // 2. Checking-lift duration accuracy with mechanical valve lash (drag_pro_v8_ohv, lash = 0.40 mm)
     const ohvPreset = CAMSHAFT_PRESETS.find((x) => x.id === 'drag_pro_v8_ohv')!.params;
     const ohvRes = computeCamshaftAnalysis(ohvPreset);
+    // Exclude duplicate periodic endpoint ca === 720 (same crank angle as ca === 0 = TDC Overlap)
     const measuredCheckDurCA =
-      ohvRes.cycleSeries720.filter((pt) => pt.intakeValveLiftMm >= ohvPreset.checkingLiftMm).length * 2;
+      ohvRes.cycleSeries720
+        .slice(0, -1)
+        .filter((pt) => pt.intakeValveLiftMm >= ohvPreset.checkingLiftMm).length * 2;
     expect(Math.abs(measuredCheckDurCA - ohvPreset.intakeDurationAtCheckDegCA)).toBeLessThanOrEqual(2.5);
+    expect(ohvRes.valveTiming.snapshot.intakeDurationDegCA ?? 0).toBeCloseTo(
+      ohvPreset.intakeDurationAtCheckDegCA,
+      0
+    );
 
     // 3. Follower mathematical differentiation (flat vs mushroom on valid non-undercut cam, roller vs finger vs rocker)
     const cbrFlat = CAMSHAFT_PRESETS.find((x) => x.id === 'honda_cbr250rr_mc51')!.params;
@@ -977,5 +984,48 @@ describe('CRAFTLAB Camshaft Designer & Valvetrain Engineering Module', () => {
       }
     });
     expect(exportedLobeMeshes).toBe(48);
+
+    // 7. Separate OEM cold exhaust valve lash (Honda BeAT 110 / Vario 125 / Vario 160: 0.24 mm ex)
+    const beatPreset = CAMSHAFT_PRESETS.find((x) => x.id === 'honda_beat_110_esp')!.params;
+    const vario125Preset = CAMSHAFT_PRESETS.find((x) => x.id === 'honda_vario_125_esp')!.params;
+    const vario160Preset = CAMSHAFT_PRESETS.find((x) => x.id === 'honda_vario_160_esp_plus')!.params;
+    expect(beatPreset.exhaustValveLashMm).toBe(0.24);
+    expect(vario125Preset.exhaustValveLashMm).toBe(0.24);
+    expect(vario160Preset.exhaustValveLashMm).toBe(0.24);
+    const beatAnalysis = computeCamshaftAnalysis(beatPreset);
+    const grossExLift = beatPreset.exhaustCamLiftMm * beatPreset.rockerArmRatio;
+    expect(beatAnalysis.timingCard.exhaustPeakValveLiftMm).toBeLessThan(grossExLift);
+    expect(beatAnalysis.timingCard.exhaustPeakValveLiftMm).toBeCloseTo(grossExLift - 0.24, 4);
+
+    // 8. Curve-driven DCR responds physically to cam advance (-4 degCam) and retard (+4 degCam)
+    const dcrBase = computeCamshaftAnalysis({ ...DEFAULT_CAMSHAFT_PARAMS, lobeAngularTrimDegCam: 0 });
+    const dcrAdv = computeCamshaftAnalysis({ ...DEFAULT_CAMSHAFT_PARAMS, lobeAngularTrimDegCam: -4 });
+    const dcrRet = computeCamshaftAnalysis({ ...DEFAULT_CAMSHAFT_PARAMS, lobeAngularTrimDegCam: 4 });
+    expect(dcrAdv.timingCard.dynamicCompressionRatio).toBeGreaterThan(
+      dcrBase.timingCard.dynamicCompressionRatio
+    );
+    expect(dcrRet.timingCard.dynamicCompressionRatio).toBeLessThan(
+      dcrBase.timingCard.dynamicCompressionRatio
+    );
+
+    // 9. Asymmetric closingDurationRatio = 1.12 flags asymmetry while conserving total seat duration
+    const symAnalysis = computeCamshaftAnalysis(
+      { ...DEFAULT_CAMSHAFT_PARAMS, closingDurationRatio: 1.0 },
+      { detectionMode: 'seat' }
+    );
+    const asymAnalysis = computeCamshaftAnalysis(
+      { ...DEFAULT_CAMSHAFT_PARAMS, closingDurationRatio: 1.12 },
+      { detectionMode: 'seat' }
+    );
+    expect(symAnalysis.valveTiming.snapshot.centerlines.isIntakeAsymmetric).toBe(false);
+    expect(asymAnalysis.valveTiming.snapshot.centerlines.isIntakeAsymmetric).toBe(true);
+    expect(asymAnalysis.timingCard.intakeSeatDurationDegCA).toBeCloseTo(
+      symAnalysis.timingCard.intakeSeatDurationDegCA,
+      4
+    );
+    expect(asymAnalysis.valveTiming.snapshot.intakeDurationDegCA ?? 0).toBeCloseTo(
+      symAnalysis.valveTiming.snapshot.intakeDurationDegCA ?? 0,
+      0
+    );
   });
 });

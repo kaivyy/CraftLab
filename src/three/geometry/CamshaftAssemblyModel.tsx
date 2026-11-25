@@ -820,8 +820,8 @@ export function CamshaftAssemblyModel({
         refs.exSpring.scale.y = Math.max(0.3, (springRestH - exLeverValY) / springRestH);
       }
     } else {
-      const directInLift = inCamY * params.rockerArmRatio;
-      const directExLift = exCamY * params.rockerArmRatio;
+      const directInLift = (inSample?.valveLiftMm ?? 0) * MM_TO_SCENE + floatInLoft;
+      const directExLift = (exSample?.valveLiftMm ?? 0) * MM_TO_SCENE + floatExLoft;
       if (refs.inFollower) refs.inFollower.position.y = -(rBase + inCamY) - explodeProgress * 0.09;
       if (refs.exFollower) refs.exFollower.position.y = -(rBase + exCamY) - explodeProgress * 0.09;
       if (refs.inRoller) refs.inRoller.rotation.x = -rollerRollRad;

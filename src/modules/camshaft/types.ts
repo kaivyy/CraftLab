@@ -399,7 +399,7 @@ export interface CamshaftAnalysisResult {
   cycleSeries720: CamCyclePoint720[];
   dynamics: CamDynamicsSummary;
   dangers: CamDangerReport;
-  valveTiming?: ValveTimingAnalysis;
+  valveTiming: ValveTimingAnalysis;
 }
 
 export interface CamLobePlacement {

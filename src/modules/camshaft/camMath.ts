@@ -15,7 +15,9 @@ import type {
   CamshaftDesignParams,
   CamTimingCard,
   CustomSplineControlPoint,
+  ValveTimingOptions,
 } from './types';
+import { computeValveTimingAnalysis, evaluateValveLiftAtCrankAngle } from './valveTiming';
 
 const DEG2RAD = Math.PI / 180;
 const RAD2DEG = 180 / Math.PI;
@@ -380,22 +382,28 @@ export function solveSeatDurationFromCheckDuration(
   };
 }
 
-/** Evaluate symmetric lobe displacement & angular derivatives at lobe-local angle alphaDeg [-180..+180 degCam]. */
+/** Evaluate lobe displacement & angular derivatives at lobe-local angle alphaDeg [-180..+180 degCam], supporting optional asymmetric closingDurationRatio. */
 function evalLobeAtLocalDeg(
   alphaDeg: number,
   halfEventDegCam: number,
   camLiftMm: number,
   law: CamMotionLawId,
-  customSplinePoints: CustomSplineControlPoint[]
+  customSplinePoints: CustomSplineControlPoint[],
+  closingDurationRatio = 1.0
 ): { s: number; vTh: number; aTh: number; jTh: number } {
-  if (Math.abs(alphaDeg) >= halfEventDegCam) {
+  const r = sanitizeFinite(closingDurationRatio, 1.0, 0.85, 1.2);
+  const seatDurCam = 2 * halfEventDegCam;
+  const openHalfDegCam = seatDurCam / (1 + r);
+  const closeHalfDegCam = (seatDurCam * r) / (1 + r);
+  if (alphaDeg <= -openHalfDegCam || alphaDeg >= closeHalfDegCam) {
     return { s: 0, vTh: 0, aTh: 0, jTh: 0 };
   }
-  const betaRad = Math.max(0.05, halfEventDegCam * DEG2RAD);
   const isRising = alphaDeg <= 0;
+  const activeHalfDegCam = isRising ? openHalfDegCam : closeHalfDegCam;
+  const betaRad = Math.max(0.05, activeHalfDegCam * DEG2RAD);
   const u = isRising
-    ? (alphaDeg + halfEventDegCam) / halfEventDegCam
-    : (halfEventDegCam - alphaDeg) / halfEventDegCam;
+    ? (alphaDeg + openHalfDegCam) / openHalfDegCam
+    : (closeHalfDegCam - alphaDeg) / closeHalfDegCam;
   const sign = isRising ? 1 : -1;
   const m = evaluateNormalizedMotion(law, u, customSplinePoints);
   return {
@@ -414,7 +422,11 @@ export function synthesizeLobeProfile(
 ): CamProfileSample[] {
   const rawCamLift = kind === 'intake' ? params.intakeCamLiftMm : params.exhaustCamLiftMm;
   const camLiftMm = sanitizeFinite(rawCamLift, 0, 0, 30);
-  const valveLashMm = sanitizeFinite(params.valveLashMm, 0, 0, 2.5);
+  const valveLashMm =
+    kind === 'exhaust'
+      ? sanitizeFinite(params.exhaustValveLashMm ?? params.valveLashMm, 0, 0, 2.5)
+      : sanitizeFinite(params.valveLashMm, 0, 0, 2.5);
+  const closingDurationRatio = sanitizeFinite(params.closingDurationRatio, 1.0, 0.85, 1.2);
   const rawRatio = sanitizeFinite(params.rockerArmRatio, 1.0, 0.8, 2.5);
   const ratio =
     params.followerType === 'flat_tappet' || params.followerType === 'mushroom_tappet'
@@ -481,7 +493,8 @@ export function synthesizeLobeProfile(
             halfEventDegCam,
             camLiftMm,
             params.motionLaw,
-            params.customSplinePoints
+            params.customSplinePoints,
+            closingDurationRatio
           );
 
     const camVelMmPerDeg = vTh * DEG2RAD;
@@ -645,9 +658,18 @@ export function sampleCamProfileAtDegCam(
 }
 
 /** Build full camshaft thermodynamic timing card (explicit degCam vs degCA), 720-degCA traces, and workshop dynamics. */
-export function computeCamshaftAnalysis(params: CamshaftDesignParams): CamshaftAnalysisResult {
+export function computeCamshaftAnalysis(
+  params: CamshaftDesignParams,
+  timingOptions?: ValveTimingOptions
+): CamshaftAnalysisResult {
   const intakeProfile = synthesizeLobeProfile(params, 'intake', 360);
   const exhaustProfile = synthesizeLobeProfile(params, 'exhaust', 360);
+  const valveTiming = computeValveTimingAnalysis(
+    params,
+    intakeProfile,
+    exhaustProfile,
+    timingOptions
+  );
 
   const lsaDegCam = sanitizeFinite(params.lobeSeparationAngleDegCam, 110, 85, 130);
   const lobeCenterAngleDegCA = lsaDegCam * 2;
@@ -666,11 +688,12 @@ export function computeCamshaftAnalysis(params: CamshaftDesignParams): CamshaftA
         : rawRatio;
   const safeInCamLift = sanitizeFinite(params.intakeCamLiftMm, 0, 0, 30);
   const safeExCamLift = sanitizeFinite(params.exhaustCamLiftMm, 0, 0, 30);
-  const safeLash = sanitizeFinite(params.valveLashMm, 0, 0, 2.5);
+  const safeInLash = sanitizeFinite(params.valveLashMm, 0, 0, 2.5);
+  const safeExLash = sanitizeFinite(params.exhaustValveLashMm ?? params.valveLashMm, 0, 0, 2.5);
   const grossInValveLift = safeInCamLift * ratio;
   const grossExValveLift = safeExCamLift * ratio;
-  const intakePeakValveLiftMm = safeInCamLift <= 1e-6 ? 0 : Math.max(0, grossInValveLift - safeLash);
-  const exhaustPeakValveLiftMm = safeExCamLift <= 1e-6 ? 0 : Math.max(0, grossExValveLift - safeLash);
+  const intakePeakValveLiftMm = safeInCamLift <= 1e-6 ? 0 : Math.max(0, grossInValveLift - safeInLash);
+  const exhaustPeakValveLiftMm = safeExCamLift <= 1e-6 ? 0 : Math.max(0, grossExValveLift - safeExLash);
 
   const inSeat = solveSeatDurationFromCheckDuration(
     params.motionLaw,
@@ -678,7 +701,7 @@ export function computeCamshaftAnalysis(params: CamshaftDesignParams): CamshaftA
     grossInValveLift,
     params.checkingLiftMm,
     params.customSplinePoints,
-    safeLash
+    safeInLash
   );
   const exSeat = solveSeatDurationFromCheckDuration(
     params.motionLaw,
@@ -686,7 +709,7 @@ export function computeCamshaftAnalysis(params: CamshaftDesignParams): CamshaftA
     grossExValveLift,
     params.checkingLiftMm,
     params.customSplinePoints,
-    safeLash
+    safeExLash
   );
 
   // Standard 4-stroke timing card events in degCA
@@ -701,7 +724,7 @@ export function computeCamshaftAnalysis(params: CamshaftDesignParams): CamshaftA
   const evcSeatATDC = exSeat.seatDurationDegCA * 0.5 - eclDegCA;
   const overlapSeatDegCA = ivoSeatBTDC + evcSeatATDC;
 
-  // Dynamic Compression Ratio (Heywood/Wallace trapped slider-crank volume ratio from Intake Valve Seat Closure)
+  // Dynamic Compression Ratio driven by curve-derived seat IVC (Heywood/Wallace fallback only if non-finite)
   const ivcSeatABDC = inSeat.seatDurationDegCA * 0.5 + iclDegCA - 180;
   const ivcAfterTdcRad = (180 + Math.max(25, Math.min(125, ivcSeatABDC))) * DEG2RAD;
   const rCrank = params.strokeMm * 0.5;
@@ -710,8 +733,11 @@ export function computeCamshaftAnalysis(params: CamshaftDesignParams): CamshaftA
     rCrank * (1 - Math.cos(ivcAfterTdcRad)) +
     (lRod - Math.sqrt(Math.max(1, lRod * lRod - Math.pow(rCrank * Math.sin(ivcAfterTdcRad), 2))));
   const sweptFracRemaining = Math.max(0.25, Math.min(1, sFromTdc / Math.max(20, params.strokeMm)));
-  const dynamicCompressionRatio =
+  const fallbackDynamicCompressionRatio =
     1 + (Math.max(5, params.staticCompressionRatio) - 1) * sweptFracRemaining;
+  const dynamicCompressionRatio = Number.isFinite(valveTiming.phaseComparison.adjustedDcr)
+    ? valveTiming.phaseComparison.adjustedDcr
+    : fallbackDynamicCompressionRatio;
 
   const timingCard: CamTimingCard = {
     lsaDegCam,
@@ -735,17 +761,14 @@ export function computeCamshaftAnalysis(params: CamshaftDesignParams): CamshaftA
     lobeCenterAngleDegCam: lsaDegCam,
   } as CamTimingCard;
 
-  // Sample 0..720 degCA every 2 degCA by interpolating lobe-local phased events:
-  // Intake centerline at 360 + iclDegCA (Wait: 0=Combustion TDC -> Power -> Exhaust -> 360=Overlap TDC -> Intake -> 720=Combustion TDC!)
-  // Wait: let's follow standard 4-stroke combustion-at-0 convention OR overlap-at-360:
-  // In standard 4-stroke cycle diagram (0 = TDC Combustion, 180 = BDC Power, 360 = TDC Overlap, 540 = BDC Intake, 720 = TDC Combustion):
-  //   Exhaust centerline = 360 - eclDegCA
-  //   Intake centerline  = 360 + iclDegCA
+  // Unified 4-stroke cycle convention (0/720 = TDC Overlap, 180 = BDC Intake, 360 = TDC Combustion, 540 = BDC Power):
+  //   Intake centerline  = iclDegCA + trimCA
+  //   Exhaust centerline = 720 - eclDegCA + trimCA
   const trimCA = (params.lobeAngularTrimDegCam ?? 0) * 2;
   const cycleSeries720: CamCyclePoint720[] = [];
   for (let ca = 0; ca <= 720; ca += 2) {
-    const inLocalCamDeg = (ca - (360 + iclDegCA + trimCA)) * 0.5;
-    const exLocalCamDeg = (ca - (360 - eclDegCA + trimCA)) * 0.5;
+    const inLocalCamDeg = (ca - (iclDegCA + trimCA)) * 0.5;
+    const exLocalCamDeg = (ca - (720 - eclDegCA + trimCA)) * 0.5;
     const inS = sampleCamProfileAtDegCam(intakeProfile, inLocalCamDeg);
     const exS = sampleCamProfileAtDegCam(exhaustProfile, exLocalCamDeg);
     cycleSeries720.push({
@@ -1008,6 +1031,7 @@ export function computeCamshaftAnalysis(params: CamshaftDesignParams): CamshaftA
     cycleSeries720,
     dynamics,
     dangers,
+    valveTiming,
   };
 }
 
@@ -1263,11 +1287,12 @@ export function computeOemRegrindReport(
 
 /**
  * Evaluate exact 4-stroke piston phase & live intake/exhaust lift at a given crankshaft degree (0..720 degCA).
+ * Delegates directly to evaluateValveLiftAtCrankAngle under unified convention (0/720 = TDC Overlap).
  */
 export function getFourStrokePhaseAtCrankDeg(
   crankDeg: number,
   analysis: CamshaftAnalysisResult,
-  lobeAngularTrimDegCam = 0
+  lobeAngularTrimDegCam?: number
 ): {
   crankDegNormalized: number;
   camDegNormalized: number;
@@ -1280,36 +1305,51 @@ export function getFourStrokePhaseAtCrankDeg(
   activeContactForceN: number;
   isValveFloatingNow: boolean;
 } {
-  const ca = ((crankDeg % 720) + 720) % 720;
-  const idx = Math.min(
-    analysis.cycleSeries720.length - 1,
-    Math.max(0, Math.round(ca / 2))
+  const safeTrimCam = sanitizeFinite(
+    lobeAngularTrimDegCam ?? analysis.valveTiming?.phaseComparison.phaseShiftDegCam,
+    0,
+    -24,
+    24
   );
-  const pt = analysis.cycleSeries720[idx] ?? analysis.cycleSeries720[0];
-  let phaseName: 'POWER' | 'EXHAUST' | 'INTAKE' | 'COMPRESSION' = 'POWER';
-  if (ca >= 540) phaseName = 'COMPRESSION';
-  else if (ca >= 360) phaseName = 'INTAKE';
-  else if (ca >= 180) phaseName = 'EXHAUST';
+  const activeThresholdMm = analysis.valveTiming?.thresholdMm;
+  const inspection = evaluateValveLiftAtCrankAngle(
+    crankDeg,
+    analysis.intakeProfile,
+    analysis.exhaustProfile,
+    analysis.timingCard.iclDegCA,
+    analysis.timingCard.eclDegCA,
+    safeTrimCam,
+    activeThresholdMm
+  );
 
-  const isOverlap = pt.intakeValveLiftMm > 0.15 && pt.exhaustValveLiftMm > 0.15;
-  const trimCA = sanitizeFinite(lobeAngularTrimDegCam, 0, -24, 24) * 2;
-  const localInCamDeg = ca - (360 + analysis.timingCard.iclDegCA + trimCA);
-  const wrappedIn = ((((localInCamDeg * 0.5 + 180) % 360) + 360) % 360);
-  const sIdx = Math.min(analysis.intakeProfile.length - 1, Math.max(0, Math.round(wrappedIn)));
-  const sample = analysis.intakeProfile[sIdx];
+  const ca = Number.isFinite(inspection.crankAngleDeg) ? inspection.crankAngleDeg : 0;
+  const camDeg = Number.isFinite(inspection.camAngleDeg) ? inspection.camAngleDeg : 0;
+  const phaseName = inspection.stroke.toUpperCase() as
+    | 'INTAKE'
+    | 'COMPRESSION'
+    | 'POWER'
+    | 'EXHAUST';
+
+  const trimCA = safeTrimCam * 2;
+  const localInCamDeg = (ca - (analysis.timingCard.iclDegCA + trimCA)) * 0.5;
+  const sample =
+    analysis.intakeProfile.length > 0
+      ? sampleCamProfileAtDegCam(analysis.intakeProfile, localInCamDeg)
+      : null;
   const activeContactForceN = Math.round(sample?.contactForceN ?? 0);
   const isValveFloatingNow =
-    analysis.dangers.hasValveFloat && pt.intakeValveLiftMm > analysis.timingCard.intakePeakValveLiftMm * 0.45;
+    analysis.dangers.hasValveFloat &&
+    inspection.intakeValveLiftMm > analysis.timingCard.intakePeakValveLiftMm * 0.45;
 
   return {
     crankDegNormalized: Number(ca.toFixed(1)),
-    camDegNormalized: Number((ca * 0.5).toFixed(1)),
+    camDegNormalized: Number(camDeg.toFixed(1)),
     phaseName,
-    isOverlap,
-    intakeValveLiftMm: pt.intakeValveLiftMm,
-    exhaustValveLiftMm: pt.exhaustValveLiftMm,
-    intakeCamLiftMm: pt.intakeCamLiftMm,
-    exhaustCamLiftMm: pt.exhaustCamLiftMm,
+    isOverlap: inspection.isOverlapNow,
+    intakeValveLiftMm: inspection.intakeValveLiftMm,
+    exhaustValveLiftMm: inspection.exhaustValveLiftMm,
+    intakeCamLiftMm: inspection.intakeCamLiftMm,
+    exhaustCamLiftMm: inspection.exhaustCamLiftMm,
     activeContactForceN,
     isValveFloatingNow,
   };
