@@ -263,7 +263,9 @@ export function PolarTimingWheelSvg({
             <path
               d={sectorPathSweep(
                 snap.overlap.startCrankAngleDeg!,
-                snap.overlap.overlapDegCA,
+                normalizeCrankAngleDeg(
+                  snap.overlap.endCrankAngleDeg! - snap.overlap.startCrankAngleDeg!
+                ) || snap.overlap.overlapDegCA,
                 74,
                 118
               )}
@@ -688,7 +690,8 @@ export function CamshaftChartsPanel({
   };
 
   const handleChangeCrankDeg = (degCA: number) => {
-    const norm = normalizeCrankAngleDeg(degCA);
+    if (!Number.isFinite(degCA)) return;
+    const norm = Math.abs(degCA - 720) < 1e-6 ? 720 : normalizeCrankAngleDeg(degCA);
     if (!Number.isFinite(norm)) return;
     if (onChangeCrankDeg) onChangeCrankDeg(norm);
     else setLocalCrankOverride(norm);
@@ -705,7 +708,10 @@ export function CamshaftChartsPanel({
   const effectiveCrankDeg = onChangeCrankDeg
     ? activeCrankDeg
     : localCrankOverride ?? activeCrankDeg;
-  const rawNormCrank = normalizeCrankAngleDeg(effectiveCrankDeg);
+  const rawNormCrank =
+    Number.isFinite(effectiveCrankDeg) && Math.abs(effectiveCrankDeg - 720) < 1e-6
+      ? 720
+      : normalizeCrankAngleDeg(effectiveCrankDeg);
   const normalizedCrankDeg = Number.isFinite(rawNormCrank) ? rawNormCrank : 0;
 
   const effectiveValveTiming = useMemo(() => {

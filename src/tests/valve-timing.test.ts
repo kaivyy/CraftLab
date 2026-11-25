@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import React from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import {
   VALVE_TIMING_STANDARD_THRESHOLDS_MM,
   camToCrankAngleDeg,
@@ -11,9 +13,24 @@ import {
   normalizeCrankAngleDeg,
   wrapSignedCrankDeg,
 } from '@/modules/camshaft/valveTiming';
-import { evaluateNormalizedMotion, synthesizeLobeProfile } from '@/modules/camshaft/camMath';
+import {
+  computeCamshaftAnalysis,
+  evaluateNormalizedMotion,
+  sampleCamProfileAtDegCam,
+  synthesizeLobeProfile,
+} from '@/modules/camshaft/camMath';
+import { buildCamshaftAssemblySpec } from '@/modules/camshaft/camEngineLayout';
+import {
+  generateValveTimingReportJson,
+  generateValveTimingReportMarkdown,
+} from '@/modules/camshaft/camExport';
 import { CAMSHAFT_PRESETS, DEFAULT_CAMSHAFT_PARAMS } from '@/modules/camshaft/presets';
 import { INDONESIA_CAMSHAFT_PRESETS } from '@/modules/camshaft/indonesiaEngineCatalog';
+import {
+  ValveTimingPanel,
+  splitWrappedCrankInterval,
+} from '@/components/camshaft/ValveTimingPanel';
+import { PolarTimingWheelSvg } from '@/components/charts/CamshaftChartsPanel';
 import type { CamMotionLawId, CamProfileSample, CamshaftDesignParams } from '@/modules/camshaft/types';
 
 function makeSyntheticLobeProfile(options: {
@@ -822,5 +839,516 @@ describe('Authoritative Valve Timing Kernel (valveTiming.ts)', () => {
       customThresholdMm: 5.0,
     });
     expect(repeatVt).toBe(bdcVt);
+  });
+});
+
+describe('Phase 1 Integration & Real-OEM Valve Timing Benchmarks', () => {
+  afterEach(() => {
+    cleanup();
+  });
+
+  it('evaluates all 57+ CAMSHAFT_PRESETS cleanly with consistent 0..720 overlap and cycleSeries720 lift parity', () => {
+    expect(CAMSHAFT_PRESETS.length).toBeGreaterThanOrEqual(51);
+
+    const testAngles = [0, 60, 110, 180, 240, 360, 480, 540, 620, 700, 720];
+
+    for (const preset of CAMSHAFT_PRESETS) {
+      const analysis = computeCamshaftAnalysis(preset.params);
+      const vt = analysis.valveTiming;
+      const snap = vt.snapshot;
+
+      expect(vt.validationStatus, `${preset.id} status`).not.toBe('Invalid Input');
+      expect(vt.validationStatus, `${preset.id} valid`).toBe('Valid');
+
+      for (const ev of [snap.events.ivo, snap.events.ivc, snap.events.evo, snap.events.evc]) {
+        expect(ev.available, `${preset.id} ${ev.id} available`).toBe(true);
+        expect(Number.isFinite(ev.crankAngleDeg), `${preset.id} ${ev.id} crank`).toBe(true);
+        expect(Number.isFinite(ev.camAngleDeg), `${preset.id} ${ev.id} cam`).toBe(true);
+        expect(Number.isFinite(ev.relativeDegCA), `${preset.id} ${ev.id} rel`).toBe(true);
+      }
+
+      expect(snap.intakeDurationDegCA, `${preset.id} in dur`).not.toBeNull();
+      expect(snap.intakeDurationDegCam, `${preset.id} in dur cam`).not.toBeNull();
+      expect(snap.exhaustDurationDegCA, `${preset.id} ex dur`).not.toBeNull();
+      expect(snap.exhaustDurationDegCam, `${preset.id} ex dur cam`).not.toBeNull();
+      expect(snap.intakeDurationDegCA!).toBeCloseTo(snap.intakeDurationDegCam! * 2, 6);
+      expect(snap.exhaustDurationDegCA!).toBeCloseTo(snap.exhaustDurationDegCam! * 2, 6);
+      expect(Number.isFinite(vt.phaseComparison.adjustedDcr), `${preset.id} dcr`).toBe(true);
+
+      const baseIcl = preset.params.intakeCenterlineDegCA;
+      const baseEcl = preset.params.lobeSeparationAngleDegCam * 2 - baseIcl;
+      const trimCam = preset.params.lobeAngularTrimDegCam ?? 0;
+
+      // Verify overlap result against direct 0..720 degCA curve evaluation (0.5 degCA sweep)
+      let overlapSamples = 0;
+      for (let ca = 0; ca < 720; ca += 0.5) {
+        const pt = evaluateValveLiftAtCrankAngle(
+          ca,
+          analysis.intakeProfile,
+          analysis.exhaustProfile,
+          baseIcl,
+          baseEcl,
+          trimCam,
+          vt.thresholdMm
+        );
+        if (pt.isOverlapNow) overlapSamples += 1;
+      }
+
+      if (snap.overlap.hasOverlap) {
+        expect(overlapSamples, `${preset.id} overlap samples`).toBeGreaterThan(0);
+        expect(
+          Math.abs(overlapSamples * 0.5 - snap.overlap.overlapDegCA),
+          `${preset.id} overlap span`
+        ).toBeLessThanOrEqual(1.0);
+        const startCA = snap.overlap.startCrankAngleDeg!;
+        const endCA = snap.overlap.endCrankAngleDeg!;
+        const primarySpan = normalizeCrankAngleDeg(endCA - startCA);
+        const midCA = normalizeCrankAngleDeg(startCA + primarySpan * 0.5);
+        expect(
+          evaluateValveLiftAtCrankAngle(
+            midCA,
+            analysis.intakeProfile,
+            analysis.exhaustProfile,
+            baseIcl,
+            baseEcl,
+            trimCam,
+            vt.thresholdMm
+          ).isOverlapNow,
+          `${preset.id} overlap midpoint active`
+        ).toBe(true);
+      } else {
+        expect(overlapSamples, `${preset.id} zero overlap samples`).toBe(0);
+        expect(snap.overlap.overlapDegCA).toBe(0);
+      }
+
+      // Verify cycleSeries720 matches evaluateValveLiftAtCrankAngle within < 0.01 mm at multiple angles
+      expect(analysis.cycleSeries720).toHaveLength(361);
+      for (const degCA of testAngles) {
+        const seriesPt = analysis.cycleSeries720[Math.round(degCA / 2)];
+        const evalPt = evaluateValveLiftAtCrankAngle(
+          degCA,
+          analysis.intakeProfile,
+          analysis.exhaustProfile,
+          baseIcl,
+          baseEcl,
+          trimCam,
+          vt.thresholdMm
+        );
+        expect(
+          Math.abs(seriesPt.intakeValveLiftMm - evalPt.intakeValveLiftMm),
+          `${preset.id} in @ ${degCA}`
+        ).toBeLessThan(0.01);
+        expect(
+          Math.abs(seriesPt.exhaustValveLiftMm - evalPt.exhaustValveLiftMm),
+          `${preset.id} ex @ ${degCA}`
+        ).toBeLessThan(0.01);
+      }
+    }
+  });
+
+  it('verifies real OEM edge benchmarks (1NZ-FE ATDC IVO, Skyactiv Miller DCR, 2GD/4N15 Diesels, BeAT/K15B lash, ZX-25R, V8 0.050 in)', () => {
+    const byId = (id: string) => {
+      const p = CAMSHAFT_PRESETS.find((item) => item.id === id);
+      expect(p, `preset ${id} exists`).toBeDefined();
+      return p!;
+    };
+
+    // 1. Toyota 1NZ-FE (VVT-i retarded): ATDC IVO at checking height (1.00 mm) vs earlier/BTDC at seat (0.01 mm)
+    const nzBase = byId('toyota_1nzfe_yaris_vios').params;
+    const nzRetarded: CamshaftDesignParams = {
+      ...nzBase,
+      intakeCenterlineDegCA: 119.5,
+      lobeSeparationAngleDegCam: 114.75,
+    };
+    const nzCheck = computeCamshaftAnalysis(nzRetarded, { detectionMode: 'checking_height' });
+    const nzSeat = computeCamshaftAnalysis(nzRetarded, { detectionMode: 'seat' });
+    expect(nzCheck.valveTiming.snapshot.events.ivo.crankAngleDeg!).toBeGreaterThan(0);
+    expect(nzCheck.valveTiming.snapshot.events.ivo.crankAngleDeg!).toBeLessThan(30);
+    expect(nzCheck.valveTiming.snapshot.events.ivo.relativeDegCA!).toBeLessThan(0);
+    expect(nzCheck.valveTiming.snapshot.events.ivo.relativeLabel).toMatch(/ATDC$/);
+    expect(
+      wrapSignedCrankDeg(
+        nzCheck.valveTiming.snapshot.events.ivo.crankAngleDeg! -
+          nzSeat.valveTiming.snapshot.events.ivo.crankAngleDeg!
+      )
+    ).toBeGreaterThan(10);
+
+    // 2. Mazda Skyactiv-G PE-VPS: late-IVC Miller cycle produces noticeably lower DCR than static 13.0:1
+    const mazda = byId('mazda_pevps_skyactiv_g').params;
+    expect(mazda.staticCompressionRatio).toBe(13.0);
+    const mazdaAnalysis = computeCamshaftAnalysis(mazda, { detectionMode: 'checking_height' });
+    expect(mazdaAnalysis.valveTiming.snapshot.events.ivc.crankAngleDeg!).toBeGreaterThan(235);
+    expect(mazdaAnalysis.valveTiming.phaseComparison.adjustedDcr).toBeLessThan(11.0);
+    expect(mazdaAnalysis.valveTiming.phaseComparison.adjustedDcr).toBeGreaterThan(4.0);
+    expect(mazdaAnalysis.timingCard.dynamicCompressionRatio).toBeCloseTo(
+      mazdaAnalysis.valveTiming.phaseComparison.adjustedDcr,
+      6
+    );
+
+    // 3. Toyota 2GD-FTV & Mitsubishi 4N15 Diesels: 0 deg included angle, ATDC IVO, BTDC EVC, zero overlap
+    for (const dieselId of ['toyota_2gdftv_innova_fortuner', 'mitsubishi_4n15_pajero_triton']) {
+      const dp = byId(dieselId).params;
+      expect(dp.valveIncludedAngleDeg).toBe(0);
+      expect(dp.fuelType).toBe('diesel_cetane51');
+      const dRes = computeCamshaftAnalysis(dp, { detectionMode: 'checking_height' });
+      const dSnap = dRes.valveTiming.snapshot;
+      expect(dSnap.events.ivo.crankAngleDeg!).toBeGreaterThan(0);
+      expect(dSnap.events.ivo.crankAngleDeg!).toBeLessThan(20);
+      expect(dSnap.events.ivo.relativeLabel).toMatch(/ATDC$/);
+      expect(dSnap.events.evc.crankAngleDeg!).toBeGreaterThan(700);
+      expect(dSnap.events.evc.crankAngleDeg!).toBeLessThan(720);
+      expect(dSnap.events.evc.relativeLabel).toMatch(/BTDC$/);
+      expect(dSnap.overlap.hasOverlap).toBe(false);
+      expect(dSnap.overlap.overlapDegCA).toBe(0);
+      expect(dSnap.overlap.separationGapDegCA).toBeGreaterThan(0);
+    }
+
+    // 4. Honda BeAT (0.08/0.24 lash) & Suzuki K15B (0.18/0.35 lash): exhaust peak lift reflects exhaustValveLashMm
+    const beat = byId('honda_beat_110_esp').params;
+    expect(beat.valveLashMm).toBe(0.08);
+    expect(beat.exhaustValveLashMm).toBe(0.24);
+    const beatRes = computeCamshaftAnalysis(beat);
+    expect(beatRes.valveTiming.snapshot.intakePeakLiftMm).toBeCloseTo(
+      beat.intakeCamLiftMm * beat.rockerArmRatio - 0.08,
+      2
+    );
+    expect(beatRes.valveTiming.snapshot.exhaustPeakLiftMm).toBeCloseTo(
+      beat.exhaustCamLiftMm * beat.rockerArmRatio - 0.24,
+      2
+    );
+    expect(beatRes.valveTiming.snapshot.exhaustPeakLiftMm).toBeLessThan(
+      beat.exhaustCamLiftMm * beat.rockerArmRatio - beat.valveLashMm - 0.1
+    );
+
+    const k15b = byId('suzuki_k15b_ertiga_jimny').params;
+    expect(k15b.valveLashMm).toBe(0.18);
+    expect(k15b.exhaustValveLashMm).toBe(0.35);
+    const k15bRes = computeCamshaftAnalysis(k15b);
+    expect(k15bRes.valveTiming.snapshot.intakePeakLiftMm).toBeCloseTo(k15b.intakeCamLiftMm - 0.18, 2);
+    expect(k15bRes.valveTiming.snapshot.exhaustPeakLiftMm).toBeCloseTo(k15b.exhaustCamLiftMm - 0.35, 2);
+
+    // 5. Kawasaki Ninja ZX-25R (16,500 RPM finger follower, asymmetric lash 0.18/0.25 mm)
+    const zx25r = byId('kawasaki_ninja_zx25r_i4').params;
+    const zxRes = computeCamshaftAnalysis(zx25r);
+    expect(zxRes.valveTiming.validationStatus).toBe('Valid');
+    expect(zxRes.valveTiming.snapshot.intakePeakLiftMm).toBeCloseTo(
+      zx25r.intakeCamLiftMm * zx25r.rockerArmRatio - 0.18,
+      2
+    );
+    expect(zxRes.valveTiming.snapshot.exhaustPeakLiftMm).toBeCloseTo(
+      zx25r.exhaustCamLiftMm * zx25r.rockerArmRatio - 0.25,
+      2
+    );
+
+    // 6. Pro V8 OHV at 0.050 in (1.27 mm) checking lift matches target durations closely
+    const v8Ohv = byId('drag_pro_v8_ohv').params;
+    expect(v8Ohv.checkingLiftMm).toBe(1.27);
+    const v8Res = computeCamshaftAnalysis(v8Ohv, { detectionMode: 'checking_height' });
+    expect(v8Res.valveTiming.thresholdMm).toBe(1.27);
+    expect(v8Res.valveTiming.snapshot.intakeDurationDegCA!).toBeCloseTo(
+      v8Ohv.intakeDurationAtCheckDegCA,
+      0
+    );
+    expect(v8Res.valveTiming.snapshot.exhaustDurationDegCA!).toBeCloseTo(
+      v8Ohv.exhaustDurationAtCheckDegCA,
+      0
+    );
+  });
+
+  it('monotonically narrows durations and shifts IVO/IVC/EVO/EVC inward from seat (0.01) -> 0.50 -> 1.27 mm', () => {
+    const preset = CAMSHAFT_PRESETS.find((p) => p.id === 'street_strip_v8_dohc')!;
+    const seatRes = computeCamshaftAnalysis(preset.params, { detectionMode: 'seat' });
+    const midRes = computeCamshaftAnalysis(preset.params, {
+      detectionMode: 'custom_threshold',
+      customThresholdMm: 0.5,
+    });
+    const highRes = computeCamshaftAnalysis(preset.params, {
+      detectionMode: 'checking_height', // 1.27 mm on street_strip_v8_dohc
+    });
+
+    const sSeat = seatRes.valveTiming.snapshot;
+    const sMid = midRes.valveTiming.snapshot;
+    const sHigh = highRes.valveTiming.snapshot;
+
+    expect(seatRes.valveTiming.thresholdMm).toBe(0.01);
+    expect(midRes.valveTiming.thresholdMm).toBe(0.5);
+    expect(highRes.valveTiming.thresholdMm).toBe(1.27);
+
+    expect(sSeat.intakeDurationDegCA!).toBeGreaterThan(sMid.intakeDurationDegCA!);
+    expect(sMid.intakeDurationDegCA!).toBeGreaterThan(sHigh.intakeDurationDegCA!);
+    expect(sSeat.exhaustDurationDegCA!).toBeGreaterThan(sMid.exhaustDurationDegCA!);
+    expect(sMid.exhaustDurationDegCA!).toBeGreaterThan(sHigh.exhaustDurationDegCA!);
+
+    // Higher lift thresholds open later (forward) and close earlier (backward)
+    expect(
+      wrapSignedCrankDeg(sMid.events.ivo.crankAngleDeg! - sSeat.events.ivo.crankAngleDeg!)
+    ).toBeGreaterThan(0);
+    expect(
+      wrapSignedCrankDeg(sHigh.events.ivo.crankAngleDeg! - sMid.events.ivo.crankAngleDeg!)
+    ).toBeGreaterThan(0);
+    expect(
+      wrapSignedCrankDeg(sMid.events.ivc.crankAngleDeg! - sSeat.events.ivc.crankAngleDeg!)
+    ).toBeLessThan(0);
+    expect(
+      wrapSignedCrankDeg(sHigh.events.ivc.crankAngleDeg! - sMid.events.ivc.crankAngleDeg!)
+    ).toBeLessThan(0);
+
+    expect(
+      wrapSignedCrankDeg(sMid.events.evo.crankAngleDeg! - sSeat.events.evo.crankAngleDeg!)
+    ).toBeGreaterThan(0);
+    expect(
+      wrapSignedCrankDeg(sHigh.events.evo.crankAngleDeg! - sMid.events.evo.crankAngleDeg!)
+    ).toBeGreaterThan(0);
+    expect(
+      wrapSignedCrankDeg(sMid.events.evc.crankAngleDeg! - sSeat.events.evc.crankAngleDeg!)
+    ).toBeLessThan(0);
+    expect(
+      wrapSignedCrankDeg(sHigh.events.evc.crankAngleDeg! - sMid.events.evc.crankAngleDeg!)
+    ).toBeLessThan(0);
+  });
+
+  it('keeps physical lobe profiles & baseline byte-identical while shifting events +-8 degCA and coupling DCR at trim +-4 degCam', () => {
+    const baseParams: CamshaftDesignParams = {
+      ...CAMSHAFT_PRESETS.find((p) => p.id === 'street_strip_v8_dohc')!.params,
+      lobeAngularTrimDegCam: 0,
+    };
+    const baseRes = computeCamshaftAnalysis(baseParams);
+    const inCopy = structuredClone(baseRes.intakeProfile);
+    const exCopy = structuredClone(baseRes.exhaustProfile);
+
+    const advRes = computeCamshaftAnalysis({ ...baseParams, lobeAngularTrimDegCam: -4 });
+    const retRes = computeCamshaftAnalysis({ ...baseParams, lobeAngularTrimDegCam: 4 });
+
+    expect(advRes.intakeProfile).toEqual(inCopy);
+    expect(advRes.exhaustProfile).toEqual(exCopy);
+    expect(retRes.intakeProfile).toEqual(inCopy);
+    expect(retRes.exhaustProfile).toEqual(exCopy);
+
+    expect(advRes.valveTiming.phaseComparison.baseline).toEqual(baseRes.valveTiming.snapshot);
+    expect(retRes.valveTiming.phaseComparison.baseline).toEqual(baseRes.valveTiming.snapshot);
+
+    for (const key of ['ivo', 'ivc', 'evo', 'evc'] as const) {
+      const baseAngle = baseRes.valveTiming.snapshot.events[key].crankAngleDeg!;
+      const advAngle = advRes.valveTiming.phaseComparison.adjusted.events[key].crankAngleDeg!;
+      const retAngle = retRes.valveTiming.phaseComparison.adjusted.events[key].crankAngleDeg!;
+      expect(wrapSignedCrankDeg(advAngle - baseAngle)).toBeCloseTo(-8.0, 4);
+      expect(wrapSignedCrankDeg(retAngle - baseAngle)).toBeCloseTo(8.0, 4);
+    }
+
+    expect(advRes.valveTiming.phaseComparison.adjustedDcr).toBeGreaterThan(
+      baseRes.valveTiming.phaseComparison.adjustedDcr
+    );
+    expect(retRes.valveTiming.phaseComparison.adjustedDcr).toBeLessThan(
+      baseRes.valveTiming.phaseComparison.adjustedDcr
+    );
+    expect(advRes.timingCard.dynamicCompressionRatio).toBeCloseTo(
+      advRes.valveTiming.phaseComparison.adjustedDcr,
+      6
+    );
+    expect(retRes.timingCard.dynamicCompressionRatio).toBeCloseTo(
+      retRes.valveTiming.phaseComparison.adjustedDcr,
+      6
+    );
+  });
+
+  it('aligns 3D lobe camPhaseDeg and sampleCamProfileAtDegCam lift with evaluateValveLiftAtCrankAngle across 0..720 degCA', () => {
+    const candidates: CamshaftDesignParams[] = [
+      { ...CAMSHAFT_PRESETS.find((p) => p.id === 'drag_pro_v8_ohv')!.params, lobeAngularTrimDegCam: -3 },
+      { ...CAMSHAFT_PRESETS.find((p) => p.id === 'honda_beat_110_esp')!.params, lobeAngularTrimDegCam: 4 },
+      { ...CAMSHAFT_PRESETS.find((p) => p.id === 'kawasaki_ninja_zx25r_i4')!.params, lobeAngularTrimDegCam: 0 },
+    ];
+
+    for (const params of candidates) {
+      const analysis = computeCamshaftAnalysis(params);
+      const asm = buildCamshaftAssemblySpec(params);
+      const allLobes = asm.shafts.flatMap((s) => s.lobes);
+      const inLobe = allLobes.find((l) => l.cylinderIndex === 0 && l.kind === 'intake')!;
+      const exLobe = allLobes.find((l) => l.cylinderIndex === 0 && l.kind === 'exhaust')!;
+
+      const inPeak3DCA = normalizeCrankAngleDeg(2 * inLobe.camPhaseDeg);
+      const exPeak3DCA = normalizeCrankAngleDeg(2 * exLobe.camPhaseDeg);
+      expect(
+        Math.abs(wrapSignedCrankDeg(inPeak3DCA - analysis.valveTiming.snapshot.intakePeakCrankAngleDeg!)),
+        `${params.presetId} in peak 3D phase`
+      ).toBeLessThanOrEqual(0.5);
+      expect(
+        Math.abs(wrapSignedCrankDeg(exPeak3DCA - analysis.valveTiming.snapshot.exhaustPeakCrankAngleDeg!)),
+        `${params.presetId} ex peak 3D phase`
+      ).toBeLessThanOrEqual(0.5);
+
+      const ecl = params.lobeSeparationAngleDegCam * 2 - params.intakeCenterlineDegCA;
+      const checkAngles = Array.from({ length: 181 }, (_, i) => i * 4);
+      checkAngles.push(13.5, 107.25, 360, 611.75);
+
+      for (const degCA of checkAngles) {
+        const in3d = sampleCamProfileAtDegCam(
+          analysis.intakeProfile,
+          degCA * 0.5 - inLobe.camPhaseDeg
+        );
+        const ex3d = sampleCamProfileAtDegCam(
+          analysis.exhaustProfile,
+          degCA * 0.5 - exLobe.camPhaseDeg
+        );
+        const evalPt = evaluateValveLiftAtCrankAngle(
+          degCA,
+          analysis.intakeProfile,
+          analysis.exhaustProfile,
+          params.intakeCenterlineDegCA,
+          ecl,
+          params.lobeAngularTrimDegCam,
+          analysis.valveTiming.thresholdMm
+        );
+        expect(Math.abs(in3d.valveLiftMm - evalPt.intakeValveLiftMm)).toBeLessThan(0.01);
+        expect(Math.abs(ex3d.valveLiftMm - evalPt.exhaustValveLiftMm)).toBeLessThan(0.01);
+      }
+    }
+  });
+
+  it('exports metric and imperial JSON and Markdown valve timing reports matching analysis.valveTiming with zero em-dash or emoji', () => {
+    const params: CamshaftDesignParams = {
+      ...CAMSHAFT_PRESETS.find((p) => p.id === 'honda_beat_110_esp')!.params,
+      lobeAngularTrimDegCam: -3,
+    };
+    const analysis = computeCamshaftAnalysis(params, { detectionMode: 'checking_height' });
+    const vt = analysis.valveTiming;
+    const snap = vt.snapshot;
+    const cmp = vt.phaseComparison;
+
+    const emDashRe = /\u2014/;
+    const emojiRe = /\p{Extended_Pictographic}/u;
+
+    for (const unitSystem of ['metric', 'imperial'] as const) {
+      const jsonStr = generateValveTimingReportJson(params, analysis, unitSystem);
+      const mdStr = generateValveTimingReportMarkdown(params, analysis, unitSystem);
+
+      expect(emDashRe.test(jsonStr)).toBe(false);
+      expect(emojiRe.test(jsonStr)).toBe(false);
+      expect(emDashRe.test(mdStr)).toBe(false);
+      expect(emojiRe.test(mdStr)).toBe(false);
+
+      const parsed = JSON.parse(jsonStr);
+      expect(parsed.schema).toBe('craftlab.valve_timing_report.v1');
+      expect(parsed.unitSystem).toBe(unitSystem);
+      expect(parsed.thresholdMm).toBe(vt.thresholdMm);
+      expect(parsed.intakeLashMm).toBe(params.valveLashMm);
+      expect(parsed.exhaustLashMm).toBe(params.exhaustValveLashMm);
+      expect(parsed.snapshot).toEqual(snap);
+      expect(parsed.phaseComparison).toEqual(cmp);
+
+      if (unitSystem === 'imperial') {
+        expect(parsed.thresholdIn).toBeCloseTo(vt.thresholdMm / 25.4, 4);
+        expect(parsed.intakePeakLiftIn).toBeCloseTo(snap.intakePeakLiftMm / 25.4, 4);
+        expect(parsed.exhaustPeakLiftIn).toBeCloseTo(snap.exhaustPeakLiftMm / 25.4, 4);
+        expect(mdStr).toContain('in (');
+      } else {
+        expect(parsed.thresholdIn).toBeUndefined();
+        expect(mdStr).toContain(`${snap.intakePeakLiftMm.toFixed(3)} mm`);
+      }
+
+      // Markdown exact numeric parity for IVO, IVC, EVO, EVC, durations, overlap, LSA, ICL, ECL, DCR
+      for (const ev of [snap.events.ivo, snap.events.ivc, snap.events.evo, snap.events.evc]) {
+        expect(mdStr).toContain(ev.relativeLabel);
+        expect(mdStr).toContain(ev.crankAngleDeg!.toFixed(2));
+      }
+      expect(mdStr).toContain(`${snap.intakeDurationDegCA!.toFixed(2)} degCA`);
+      expect(mdStr).toContain(`${snap.exhaustDurationDegCA!.toFixed(2)} degCA`);
+      expect(mdStr).toContain(`${snap.overlap.overlapDegCA.toFixed(2)} degCA`);
+      expect(mdStr).toContain(`LSA**: ${snap.centerlines.lsaDegCam!.toFixed(2)} degCam`);
+      expect(mdStr).toContain(`ICL**: ${snap.centerlines.iclDegCA!.toFixed(2)} degCA`);
+      expect(mdStr).toContain(`ECL**: ${snap.centerlines.eclDegCA!.toFixed(2)} degCA`);
+      expect(mdStr).toContain(`${cmp.adjustedDcr.toFixed(2)}:1`);
+    }
+  });
+
+  it('renders identical events/overlap across ValveTimingPanel and PolarTimingWheelSvg and supports Home/End slider keys', () => {
+    const params = CAMSHAFT_PRESETS.find((p) => p.id === 'street_strip_v8_dohc')!.params;
+    const analysis = computeCamshaftAnalysis(params, { detectionMode: 'checking_height' });
+    const snap = analysis.valveTiming.snapshot;
+    const onChangeCrank = vi.fn();
+
+    render(
+      React.createElement(
+        'div',
+        null,
+        React.createElement(ValveTimingPanel, {
+          params,
+          analysis,
+          valveTiming: analysis.valveTiming,
+          unitSystem: 'metric',
+          activeCrankDeg: 360,
+          customThresholdMm: 1.27,
+          onChangeTimingMode: vi.fn(),
+          onChangeCustomThresholdMm: vi.fn(),
+          onChangeCrankDeg: onChangeCrank,
+          onChangePhaseTrimDegCam: vi.fn(),
+        }),
+        React.createElement(PolarTimingWheelSvg, {
+          params,
+          valveTiming: analysis.valveTiming,
+          unitSystem: 'metric',
+          activeCrankDeg: 360,
+          onChangeCrankDeg: onChangeCrank,
+        })
+      )
+    );
+
+    // Both panels render identical relative labels & LSA/DCR values from analysis.valveTiming
+    expect(screen.getAllByText(snap.events.ivo.relativeLabel).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText(snap.events.ivc.relativeLabel).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText(snap.events.evo.relativeLabel).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText(snap.events.evc.relativeLabel).length).toBeGreaterThanOrEqual(2);
+    expect(
+      screen.getAllByText(new RegExp(`LSA ${snap.centerlines.lsaDegCam!.toFixed(1)} Cam`)).length
+    ).toBeGreaterThanOrEqual(2);
+
+    // Home -> 0 and End -> 720 matching aria-valuemin=0 / aria-valuemax=720
+    const slider = screen.getByRole('slider', {
+      name: '720 degCA Linear Valve Timing Diagram Cursor',
+    });
+    expect(slider).toHaveAttribute('aria-valuemin', '0');
+    expect(slider).toHaveAttribute('aria-valuemax', '720');
+    fireEvent.keyDown(slider, { key: 'Home' });
+    expect(onChangeCrank).toHaveBeenLastCalledWith(0);
+    fireEvent.keyDown(slider, { key: 'End' });
+    expect(onChangeCrank).toHaveBeenLastCalledWith(720);
+
+    // Also confirm double-overlap PolarTimingWheelSvg arc matches LinearTimingDiagram720Svg primary segment
+    const inProf = makeSyntheticLobeProfile({ seatDurationDegCA: 600, camLiftMm: 10, motionLaw: 'shm' });
+    const exProf = makeSyntheticLobeProfile({ seatDurationDegCA: 600, camLiftMm: 10, motionLaw: 'shm' });
+    const dualOvlParams: CamshaftDesignParams = {
+      ...DEFAULT_CAMSHAFT_PARAMS,
+      lobeSeparationAngleDegCam: 180,
+      intakeCenterlineDegCA: 100,
+      lobeAngularTrimDegCam: 0,
+    };
+    const dualVt = computeValveTimingAnalysis(dualOvlParams, inProf, exProf, {
+      detectionMode: 'custom_threshold',
+      customThresholdMm: 0.5,
+    });
+    expect(dualVt.snapshot.overlap.hasOverlap).toBe(true);
+    const linearSegs = splitWrappedCrankInterval(
+      dualVt.snapshot.overlap.startCrankAngleDeg,
+      dualVt.snapshot.overlap.endCrankAngleDeg,
+      dualVt.snapshot.overlap.overlapDegCA
+    );
+    expect(linearSegs.length).toBeGreaterThanOrEqual(1);
+    const primarySweep = normalizeCrankAngleDeg(
+      dualVt.snapshot.overlap.endCrankAngleDeg! - dualVt.snapshot.overlap.startCrankAngleDeg!
+    );
+    expect(dualVt.snapshot.overlap.overlapDegCA).toBeGreaterThan(primarySweep);
+    const { container } = render(
+      React.createElement(PolarTimingWheelSvg, {
+        params: dualOvlParams,
+        valveTiming: dualVt,
+        unitSystem: 'metric',
+        activeCrankDeg: 0,
+      })
+    );
+    const overlapPath = container.querySelector('path[stroke="#F2B84B"]');
+    expect(overlapPath).not.toBeNull();
+    const endRad = (((dualVt.snapshot.overlap.endCrankAngleDeg! - 90) * Math.PI) / 180);
+    const expectedExo = (160 + 118 * Math.cos(endRad)).toFixed(1);
+    const expectedEyo = (160 + 118 * Math.sin(endRad)).toFixed(1);
+    expect(overlapPath!.getAttribute('d')).toContain(`${expectedExo} ${expectedEyo}`);
   });
 });

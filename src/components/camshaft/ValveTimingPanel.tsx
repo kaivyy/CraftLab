@@ -208,7 +208,12 @@ export function LinearTimingDiagram720Svg({
   const draggingRef = useRef(false);
 
   const rawNorm = normalizeCrankAngleDeg(activeCrankDeg);
-  const cursorDeg = Number.isFinite(rawNorm) ? rawNorm : 0;
+  const cursorDeg =
+    Number.isFinite(activeCrankDeg) && Math.abs(activeCrankDeg - 720) < 1e-6
+      ? 720
+      : Number.isFinite(rawNorm)
+        ? rawNorm
+        : 0;
   const activeStroke = getFourStrokeAtCrankAngle(cursorDeg);
 
   const isImp = unitSystem === 'imperial';
@@ -233,7 +238,7 @@ export function LinearTimingDiagram720Svg({
     const pxWidth = Math.max(1, (plotW / svgWidth) * rect.width);
     const ratio = Math.min(1, Math.max(0, (clientX - pxLeft) / pxWidth));
     const deg = Math.round(ratio * 720);
-    onChangeCrankDeg(deg >= 720 ? 0 : deg);
+    onChangeCrankDeg(Math.min(720, Math.max(0, deg)));
   };
 
   const snap = valveTiming.snapshot;
@@ -366,7 +371,7 @@ export function LinearTimingDiagram720Svg({
             onChangeCrankDeg(0);
           } else if (e.key === 'End') {
             e.preventDefault();
-            onChangeCrankDeg(540);
+            onChangeCrankDeg(720);
           }
         }}
       >
