@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Area,
   AreaChart,
@@ -13,9 +13,18 @@ import {
   YAxis,
 } from 'recharts';
 import { RotateCcw } from 'lucide-react';
-import { computeOemRegrindReport } from '@/modules/camshaft/camMath';
+import { useAppStore } from '@/stores/useAppStore';
+import { computeOemRegrindReport, sampleCamProfileAtDegCam } from '@/modules/camshaft/camMath';
+import {
+  computeValveTimingAnalysis,
+  crankToCamAngleDeg,
+  evaluateValveLiftAtCrankAngle,
+  getFourStrokeAtCrankAngle,
+  normalizeCrankAngleDeg,
+} from '@/modules/camshaft/valveTiming';
 import { SafeRangeSlider } from '@/components/ui/CadPrimitives';
 import { MetrologyTooltipButton } from '@/components/camshaft/CamshaftMeasurementTools';
+import { ValveTimingPanel } from '@/components/camshaft/ValveTimingPanel';
 import { DEFAULT_CUSTOM_SPLINE_POINTS } from '@/modules/camshaft/presets';
 import type {
   CamMotionLawId,
@@ -24,41 +33,109 @@ import type {
   CamshaftDesignParams,
   CamUnitSystem,
   CustomSplineControlPoint,
+  FourStrokeName,
+  ValveMechanicalState,
+  ValveTimingAnalysis,
+  ValveTimingDetectionMode,
 } from '@/modules/camshaft/types';
 
-type ChartTabId =
+export type ChartTabId =
   | 'valve_lift'
+  | 'valve_timing'
   | 'cam_lift'
   | 'kinematics'
   | 'timing_wheel'
   | 'mechanic_blueprint'
   | 'custom_spline';
 
-function PolarTimingWheelSvg({
-  params,
-  analysis,
-  activeCrankDeg,
-}: {
+export interface CamshaftChartsPanelProps {
   params: CamshaftDesignParams;
   analysis: CamshaftAnalysisResult;
+  baselineAnalysis: CamshaftAnalysisResult;
+  assembly: CamshaftAssemblySpec;
+  unitSystem: CamUnitSystem;
   activeCrankDeg: number;
-}) {
-  const tc = analysis.timingCard;
-  const cx = 140;
-  const cy = 140;
+  selectedShaftId: string;
+  onSelectShaftId: (shaftId: string) => void;
+  onChangeMotionLaw: (law: CamMotionLawId) => void;
+  onChangeSplinePoints: (pts: CustomSplineControlPoint[]) => void;
+  timingMode?: ValveTimingDetectionMode;
+  customThresholdMm?: number;
+  onChangeTimingMode?: (mode: ValveTimingDetectionMode) => void;
+  onChangeCustomThresholdMm?: (mm: number) => void;
+  onChangeCrankDeg?: (degCA: number) => void;
+  onChangePhaseTrimDegCam?: (trimDegCam: number) => void;
+  onExportTimingReport?: (fmt: 'timing_md' | 'timing_json') => void;
+}
 
-  // Polar angle in SVG: 0 degCA (TDC) at top (-PI/2), clockwise progression (crankshaft degrees)
-  const ptAtDeg = (degCA: number, r: number): [number, number] => {
-    const a = ((degCA - 90) * Math.PI) / 180;
+function getStrokeQuadrantMeta(stroke: FourStrokeName): {
+  revolution: 1 | 2;
+  startDeg: number;
+  sweepDeg: number;
+  color: string;
+  label: string;
+} {
+  switch (stroke) {
+    case 'Intake':
+      return { revolution: 1, startDeg: 0, sweepDeg: 180, color: '#00D9FF', label: 'Rev 1: Intake (0-180 CA)' };
+    case 'Compression':
+      return { revolution: 1, startDeg: 180, sweepDeg: 180, color: '#94A3B8', label: 'Rev 1: Compression (180-360 CA)' };
+    case 'Power':
+      return { revolution: 2, startDeg: 0, sweepDeg: 180, color: '#FB923C', label: 'Rev 2: Power (360-540 CA)' };
+    case 'Exhaust':
+      return { revolution: 2, startDeg: 180, sweepDeg: 180, color: '#F2B84B', label: 'Rev 2: Exhaust (540-720 CA)' };
+  }
+}
+
+function getLiftStatePillClass(state: ValveMechanicalState): string {
+  if (state === 'Open') return 'border-[#28C78A]/60 bg-[#28C78A]/15 text-[#28C78A]';
+  if (state === 'Opening Ramp') return 'border-[#00D9FF]/60 bg-[#00D9FF]/15 text-[#00D9FF]';
+  if (state === 'Closing Ramp') return 'border-[#F2B84B]/60 bg-[#F2B84B]/15 text-[#F2B84B]';
+  return 'border-[#333333] bg-[#141414] text-[#D4D4D4]';
+}
+
+export function PolarTimingWheelSvg({
+  valveTiming,
+  unitSystem = 'metric',
+  activeCrankDeg,
+  onChangeCrankDeg,
+}: {
+  params?: CamshaftDesignParams;
+  valveTiming: ValveTimingAnalysis;
+  unitSystem?: CamUnitSystem;
+  activeCrankDeg: number;
+  onChangeCrankDeg?: (degCA: number) => void;
+}) {
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const cx = 160;
+  const cy = 160;
+
+  const snap = valveTiming.snapshot;
+  const cmp = valveTiming.phaseComparison;
+  const { ivo, ivc, evo, evc } = snap.events;
+
+  const rawCrank = normalizeCrankAngleDeg(activeCrankDeg);
+  const crankNorm = Number.isFinite(rawCrank) ? rawCrank : 0;
+  const camNorm = crankToCamAngleDeg(crankNorm, 0);
+  const activeStroke = getFourStrokeAtCrankAngle(crankNorm);
+  const strokeMeta = getStrokeQuadrantMeta(activeStroke);
+  const activeRevOffset = crankNorm >= 360 ? 360 : 0;
+
+  const isImp = unitSystem === 'imperial';
+  const lenScale = isImp ? 1 / 25.4 : 1;
+  const lenUnit = isImp ? 'in' : 'mm';
+
+  // 0 deg at 12 o'clock (-PI/2), advancing clockwise
+  const ptAtDeg = (deg: number, r: number): [number, number] => {
+    const a = ((deg - 90) * Math.PI) / 180;
     return [cx + r * Math.cos(a), cy + r * Math.sin(a)];
   };
 
-  const sectorPath = (startDeg: number, endDeg: number, rIn: number, rOut: number) => {
-    let s = startDeg;
-    let e = endDeg;
-    while (e <= s) e += 360;
-    const sweep = e - s;
-    const largeArc = sweep > 180 ? 1 : 0;
+  const sectorPathSweep = (startDeg: number, sweepDeg: number, rIn: number, rOut: number) => {
+    const clampedSweep = Math.min(359.6, Math.max(0.4, sweepDeg));
+    const s = ((startDeg % 360) + 360) % 360;
+    const e = s + clampedSweep;
+    const largeArc = clampedSweep > 180 ? 1 : 0;
     const [sxo, syo] = ptAtDeg(s, rOut);
     const [exo, eyo] = ptAtDeg(e, rOut);
     const [exi, eyi] = ptAtDeg(e, rIn);
@@ -66,150 +143,431 @@ function PolarTimingWheelSvg({
     return `M ${sxo.toFixed(1)} ${syo.toFixed(1)} A ${rOut} ${rOut} 0 ${largeArc} 1 ${exo.toFixed(1)} ${eyo.toFixed(1)} L ${exi.toFixed(1)} ${eyi.toFixed(1)} A ${rIn} ${rIn} 0 ${largeArc} 0 ${sxi.toFixed(1)} ${syi.toFixed(1)} Z`;
   };
 
-  // Exhaust opens BBDC -> 180 - EVO, closes ATDC -> +EVC
-  const exOpenWheelDeg = 180 - tc.evoAtCheckDegCA;
-  const exCloseWheelDeg = tc.evcAtCheckDegCA;
-  // Intake opens BTDC -> 360 - IVO, closes ABDC -> 180 + IVC
-  const inOpenWheelDeg = -tc.ivoAtCheckDegCA;
-  const inCloseWheelDeg = 180 + tc.ivcAtCheckDegCA;
+  const handleWheelClick = (e: React.MouseEvent<SVGSVGElement>) => {
+    if (!svgRef.current || !onChangeCrankDeg) return;
+    const rect = svgRef.current.getBoundingClientRect();
+    const scaleX = 320 / Math.max(1, rect.width);
+    const scaleY = 320 / Math.max(1, rect.height);
+    const x = (e.clientX - rect.left) * scaleX - cx;
+    const y = (e.clientY - rect.top) * scaleY - cy;
+    const degFromTop = (((Math.atan2(y, x) * 180) / Math.PI) + 90 + 360) % 360;
+    onChangeCrankDeg(normalizeCrankAngleDeg(activeRevOffset + Math.round(degFromTop)));
+  };
+
+  const [camTipX, camTipY] = ptAtDeg(camNorm, 64);
+  const [camLeftX, camLeftY] = ptAtDeg(camNorm - 7, 52);
+  const [camRightX, camRightY] = ptAtDeg(camNorm + 7, 52);
+  const [crankTipX, crankTipY] = ptAtDeg(crankNorm, 122);
+
+  const hasIntakeArc =
+    ivo.available &&
+    ivc.available &&
+    ivo.crankAngleDeg !== null &&
+    ivc.crankAngleDeg !== null &&
+    snap.intakeDurationDegCA !== null &&
+    snap.intakeDurationDegCA > 0;
+
+  const hasExhaustArc =
+    evo.available &&
+    evc.available &&
+    evo.crankAngleDeg !== null &&
+    evc.crankAngleDeg !== null &&
+    snap.exhaustDurationDegCA !== null &&
+    snap.exhaustDurationDegCA > 0;
+
+  const hasOverlapArc =
+    snap.overlap.hasOverlap &&
+    snap.overlap.overlapDegCA > 0 &&
+    snap.overlap.startCrankAngleDeg !== null &&
+    snap.overlap.endCrankAngleDeg !== null;
 
   return (
-    <div className="flex flex-col md:flex-row items-center gap-4">
-      <svg
-        viewBox="0 0 280 280"
-        className="w-60 h-60 shrink-0 bg-[#0A0A0A] border border-[#292929] rounded-[2px]"
-        role="img"
-        aria-label="4-Stroke Polar Cam Timing Diagram"
-      >
-        {/* Outer Degree Ring & Quadrants */}
-        <circle cx={cx} cy={cy} r={116} fill="none" stroke="#292929" strokeWidth={1.5} />
-        <circle cx={cx} cy={cy} r={76} fill="none" stroke="#1E1E1E" strokeWidth={1} />
-        <line x1={cx} y1={14} x2={cx} y2={266} stroke="#262626" strokeDasharray="3 3" />
-        <line x1={14} y1={cy} x2={266} y2={cy} stroke="#262626" strokeDasharray="3 3" />
+    <div className="flex flex-col lg:flex-row items-center lg:items-start gap-4">
+      <div className="w-full max-w-[308px] shrink-0 space-y-2 mx-auto lg:mx-0">
+        {/* Dual-Revolution 0-720 Cycle Selector & Active Stroke Strip */}
+        <div className="flex items-center justify-between gap-1.5 text-[10px] font-mono-num">
+          <div className="grid grid-cols-2 gap-1 flex-1" role="group" aria-label="4-Stroke Cycle Revolution">
+            <button
+              type="button"
+              aria-pressed={strokeMeta.revolution === 1}
+              onClick={() => onChangeCrankDeg?.(normalizeCrankAngleDeg(crankNorm % 360))}
+              className={`min-h-[34px] sm:min-h-[26px] px-2 rounded-[2px] border ${
+                strokeMeta.revolution === 1
+                  ? 'border-[#00D9FF] bg-[#00D9FF]/15 text-[#00D9FF] font-semibold'
+                  : 'border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF]/60'
+              }`}
+            >
+              Rev 1 (0-360 CA)
+            </button>
+            <button
+              type="button"
+              aria-pressed={strokeMeta.revolution === 2}
+              onClick={() => onChangeCrankDeg?.(normalizeCrankAngleDeg(360 + (crankNorm % 360)))}
+              className={`min-h-[34px] sm:min-h-[26px] px-2 rounded-[2px] border ${
+                strokeMeta.revolution === 2
+                  ? 'border-[#FB923C] bg-[#FB923C]/15 text-[#FB923C] font-semibold'
+                  : 'border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#FB923C]/60'
+              }`}
+            >
+              Rev 2 (360-720 CA)
+            </button>
+          </div>
+        </div>
 
-        {/* Exhaust Arc (Orange Outer Band r=86..106) */}
-        <path
-          d={sectorPath(exOpenWheelDeg, exCloseWheelDeg, 86, 106)}
-          fill="rgba(251, 146, 60, 0.25)"
-          stroke="#FB923C"
-          strokeWidth={1.5}
-        />
-
-        {/* Intake Arc (Cyan Inner Band r=64..84) */}
-        <path
-          d={sectorPath(inOpenWheelDeg, inCloseWheelDeg, 64, 84)}
-          fill="rgba(0, 217, 255, 0.24)"
-          stroke="#00D9FF"
-          strokeWidth={1.5}
-        />
-
-        {/* Overlap Highlight around TDC */}
-        {tc.overlapAtCheckDegCA > 0 && (
+        <svg
+          ref={svgRef}
+          viewBox="0 0 320 320"
+          role="img"
+          aria-label="4-Stroke Polar Cam Timing Diagram"
+          onClick={handleWheelClick}
+          className="w-full h-auto aspect-square bg-[#0A0A0A] border border-[#292929] rounded-[2px] cursor-crosshair select-none"
+        >
+          {/* Outer Dual-Revolution Cycle Context Ring (r=126..134) */}
+          <circle cx={cx} cy={cy} r={134} fill="none" stroke="#242424" strokeWidth={1} />
+          <circle cx={cx} cy={cy} r={126} fill="none" stroke="#292929" strokeWidth={1.2} />
           <path
-            d={sectorPath(-tc.ivoAtCheckDegCA, tc.evcAtCheckDegCA, 64, 106)}
-            fill="rgba(242, 184, 75, 0.22)"
-            stroke="#F2B84B"
+            d={sectorPathSweep(strokeMeta.startDeg, strokeMeta.sweepDeg, 126, 134)}
+            fill={strokeMeta.color}
+            fillOpacity={0.28}
+            stroke={strokeMeta.color}
             strokeWidth={1.2}
-            strokeDasharray="2 2"
           />
-        )}
 
-        {/* Centerline Rays (ICL & ECL) */}
-        {(() => {
-          const [ix, iy] = ptAtDeg(tc.iclDegCA, 114);
-          const [ex, ey] = ptAtDeg(-tc.eclDegCA, 114);
-          return (
-            <>
-              <line x1={cx} y1={cy} x2={ix} y2={iy} stroke="#00D9FF" strokeWidth={1.5} />
-              <line x1={cx} y1={cy} x2={ex} y2={ey} stroke="#FB923C" strokeWidth={1.5} />
-              <text x={ix} y={iy} fill="#00D9FF" fontSize="9" textAnchor="middle" dy="-3">
-                ICL {tc.iclDegCA.toFixed(0)}
-              </text>
-              <text x={ex} y={ey} fill="#FB923C" fontSize="9" textAnchor="middle" dy="-3">
-                ECL {tc.eclDegCA.toFixed(0)}
-              </text>
-            </>
-          );
-        })()}
+          {/* Inner Camshaft Ratio Ring & Crosshair Axes */}
+          <circle cx={cx} cy={cy} r={70} fill="none" stroke="#222222" strokeWidth={1} />
+          <line x1={cx} y1={24} x2={cx} y2={296} stroke="#262626" strokeDasharray="3 3" />
+          <line x1={24} y1={cy} x2={296} y2={cy} stroke="#262626" strokeDasharray="3 3" />
 
-        <text x={cx} y={13} fill="#F5F5F5" fontSize="10" textAnchor="middle" fontWeight="bold">
-          TDC (0 / 360 CA)
-        </text>
-        <text x={cx} y={274} fill="#8A8A8A" fontSize="10" textAnchor="middle">
-          BDC (180 CA)
-        </text>
-        <text x={cx} y={cy - 4} fill="#F2B84B" fontSize="10" textAnchor="middle" fontWeight="bold">
-          LSA {tc.lsaDegCam} Cam
-        </text>
-        <text x={cx} y={cy + 10} fill="#94A3B8" fontSize="9" textAnchor="middle">
-          LCA {tc.lobeCenterAngleDegCA} CA
-        </text>
+          {/* Exhaust Event Arc (r=98..118, strictly from valveTiming.snapshot) */}
+          {hasExhaustArc && (
+            <path
+              d={sectorPathSweep(evo.crankAngleDeg!, snap.exhaustDurationDegCA!, 98, 118)}
+              fill="rgba(251, 146, 60, 0.25)"
+              stroke="#FB923C"
+              strokeWidth={1.6}
+            />
+          )}
 
-        {/* Live Rotating Crank Indicator Needle */}
-        {(() => {
-          const [nx, ny] = ptAtDeg(activeCrankDeg, 114);
-          return (
-            <g>
-              <line x1={cx} y1={cy} x2={nx} y2={ny} stroke="#28C78A" strokeWidth={1.8} />
-              <circle cx={nx} cy={ny} r={3.5} fill="#28C78A" />
-            </g>
-          );
-        })()}
-      </svg>
+          {/* Intake Event Arc (r=74..94, strictly from valveTiming.snapshot) */}
+          {hasIntakeArc && (
+            <path
+              d={sectorPathSweep(ivo.crankAngleDeg!, snap.intakeDurationDegCA!, 74, 94)}
+              fill="rgba(0, 217, 255, 0.24)"
+              stroke="#00D9FF"
+              strokeWidth={1.6}
+            />
+          )}
 
-      <div className="flex-1 w-full grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] font-mono-num">
-        <div className="bg-[#141414] border border-[#292929] p-2 rounded-[2px]">
-          <span className="block text-[10px] text-[#8A8A8A] font-sans">IVO (@ {params.checkingLiftMm}mm)</span>
-          <span className="text-[#00D9FF] font-semibold">
-            {tc.ivoAtCheckDegCA.toFixed(1)} deg BTDC
-          </span>
-          <span className="block text-[10px] text-[#8A8A8A]">CA deg</span>
+          {/* Overlap Highlight Band (rendered ONLY when overlap.hasOverlap === true) */}
+          {hasOverlapArc && (
+            <path
+              d={sectorPathSweep(
+                snap.overlap.startCrankAngleDeg!,
+                snap.overlap.overlapDegCA,
+                74,
+                118
+              )}
+              fill="rgba(242, 184, 75, 0.24)"
+              stroke="#F2B84B"
+              strokeWidth={1.3}
+              strokeDasharray="3 2"
+            />
+          )}
+
+          {/* Event boundary dots for IVO/IVC/EVO/EVC */}
+          {[
+            { ev: ivo, r: 84, col: '#00D9FF', tag: 'IVO' },
+            { ev: ivc, r: 84, col: '#00D9FF', tag: 'IVC' },
+            { ev: evo, r: 108, col: '#FB923C', tag: 'EVO' },
+            { ev: evc, r: 108, col: '#FB923C', tag: 'EVC' },
+          ].map(({ ev, r, col, tag }) => {
+            if (!ev.available || ev.crankAngleDeg === null) return null;
+            const [px, py] = ptAtDeg(ev.crankAngleDeg, r);
+            const [tx, ty] = ptAtDeg(ev.crankAngleDeg, r === 84 ? 61 : 121);
+            return (
+              <g key={tag}>
+                <circle cx={px} cy={py} r={2.8} fill={col} stroke="#080808" strokeWidth={0.8} />
+                <text
+                  x={tx}
+                  y={ty}
+                  fill={col}
+                  fontSize="8"
+                  fontWeight="600"
+                  textAnchor="middle"
+                  dominantBaseline="central"
+                  fontFamily="monospace"
+                >
+                  {tag}
+                </text>
+              </g>
+            );
+          })}
+
+          {/* Centerline Rays (ICL & ECL strictly from valveTiming.snapshot.centerlines) */}
+          {snap.centerlines.available &&
+            snap.centerlines.iclCycleCrankDeg !== null &&
+            snap.centerlines.eclCycleCrankDeg !== null && (
+              <>
+                {(() => {
+                  const [ix, iy] = ptAtDeg(snap.centerlines.iclCycleCrankDeg, 120);
+                  const [ex, ey] = ptAtDeg(snap.centerlines.eclCycleCrankDeg, 120);
+                  const [ilx, ily] = ptAtDeg(snap.centerlines.iclCycleCrankDeg, 145);
+                  const [elx, ely] = ptAtDeg(snap.centerlines.eclCycleCrankDeg, 145);
+                  return (
+                    <>
+                      <line
+                        x1={cx}
+                        y1={cy}
+                        x2={ix}
+                        y2={iy}
+                        stroke="#00D9FF"
+                        strokeWidth={1.3}
+                        strokeDasharray="4 2"
+                      />
+                      <line
+                        x1={cx}
+                        y1={cy}
+                        x2={ex}
+                        y2={ey}
+                        stroke="#FB923C"
+                        strokeWidth={1.3}
+                        strokeDasharray="4 2"
+                      />
+                      <text
+                        x={ilx}
+                        y={ily}
+                        fill="#00D9FF"
+                        fontSize="8.5"
+                        fontWeight="600"
+                        textAnchor="middle"
+                        dominantBaseline="central"
+                        fontFamily="monospace"
+                      >
+                        ICL {snap.centerlines.iclDegCA?.toFixed(0)}
+                      </text>
+                      <text
+                        x={elx}
+                        y={ely}
+                        fill="#FB923C"
+                        fontSize="8.5"
+                        fontWeight="600"
+                        textAnchor="middle"
+                        dominantBaseline="central"
+                        fontFamily="monospace"
+                      >
+                        ECL {snap.centerlines.eclDegCA?.toFixed(0)}
+                      </text>
+                    </>
+                  );
+                })()}
+              </>
+            )}
+
+          {/* Cardinal 0-720 degCA TDC/BDC Labels */}
+          <text x={cx} y={14} fill="#F5F5F5" fontSize="9.5" textAnchor="middle" fontWeight="700" fontFamily="monospace">
+            TDC (0 / 360 / 720 CA)
+          </text>
+          <text x={cx} y={311} fill="#D4D4D4" fontSize="9.5" textAnchor="middle" fontWeight="600" fontFamily="monospace">
+            BDC (180 / 540 CA)
+          </text>
+          <text x={306} y={cy} fill="#94A3B8" fontSize="8.5" textAnchor="middle" transform={`rotate(90 306 ${cy})`} fontFamily="monospace">
+            90 / 450 CA
+          </text>
+          <text x={14} y={cy} fill="#94A3B8" fontSize="8.5" textAnchor="middle" transform={`rotate(-90 14 ${cy})`} fontFamily="monospace">
+            270 / 630 CA
+          </text>
+
+          {/* Crankshaft Needle (1x crank rotation, green) */}
+          <g>
+            <line x1={cx} y1={cy} x2={crankTipX} y2={crankTipY} stroke="#28C78A" strokeWidth={2} />
+            <circle cx={crankTipX} cy={crankTipY} r={4} fill="#28C78A" stroke="#080808" strokeWidth={1} />
+          </g>
+
+          {/* Camshaft Needle (0.5x cam rotation via crankToCamAngleDeg, amber) */}
+          <g>
+            <line x1={cx} y1={cy} x2={camTipX} y2={camTipY} stroke="#F2B84B" strokeWidth={2} />
+            <polygon
+              points={`${camTipX.toFixed(1)},${camTipY.toFixed(1)} ${camLeftX.toFixed(1)},${camLeftY.toFixed(1)} ${camRightX.toFixed(1)},${camRightY.toFixed(1)}`}
+              fill="#F2B84B"
+              stroke="#080808"
+              strokeWidth={0.8}
+            />
+          </g>
+
+          {/* Center Hub Readout */}
+          <circle cx={cx} cy={cy} r={34} fill="#0D0D0D" stroke="#292929" strokeWidth={1.2} />
+          <text x={cx} y={cy - 11} fill="#F2B84B" fontSize="9.5" textAnchor="middle" fontWeight="700" fontFamily="monospace">
+            {snap.centerlines.available && snap.centerlines.lsaDegCam !== null
+              ? `LSA ${snap.centerlines.lsaDegCam.toFixed(1)} Cam`
+              : 'LSA N/A'}
+          </text>
+          <text x={cx} y={cy + 2} fill="#28C78A" fontSize="9" textAnchor="middle" fontWeight="600" fontFamily="monospace">
+            CRK {crankNorm.toFixed(0)} CA
+          </text>
+          <text x={cx} y={cy + 14} fill="#F2B84B" fontSize="8.5" textAnchor="middle" fontFamily="monospace">
+            CAM {camNorm.toFixed(1)} Cam
+          </text>
+        </svg>
+
+        {/* Needle & Stroke Legend + Quick Snap Controls */}
+        <div className="bg-[#111111] border border-[#292929] rounded-[2px] px-2 py-1.5 space-y-1.5 text-[10px] font-mono-num">
+          <div className="flex flex-wrap items-center justify-between gap-1 text-[#D4D4D4]">
+            <span className="text-[#28C78A]">Green: Crank Needle ({crankNorm.toFixed(0)} CA)</span>
+            <span className="text-[#F2B84B]">Amber: Cam Needle ({camNorm.toFixed(1)} Cam)</span>
+          </div>
+          <div className="text-[#F5F5F5]">{strokeMeta.label}</div>
+          {onChangeCrankDeg && (
+            <div className="space-y-1">
+              <div className="grid grid-cols-2 gap-1">
+                <button
+                  type="button"
+                  onClick={() => onChangeCrankDeg(normalizeCrankAngleDeg(crankNorm - 10))}
+                  className="min-h-[32px] sm:min-h-[24px] px-1 rounded-[2px] border border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF] hover:text-[#00D9FF]"
+                >
+                  -10 degCA
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onChangeCrankDeg(normalizeCrankAngleDeg(crankNorm + 10))}
+                  className="min-h-[32px] sm:min-h-[24px] px-1 rounded-[2px] border border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF] hover:text-[#00D9FF]"
+                >
+                  +10 degCA
+                </button>
+              </div>
+              <div className="grid grid-cols-4 gap-1">
+                {[
+                  { label: '0 TDC', deg: 0 },
+                  { label: '180 BDC', deg: 180 },
+                  { label: '360 Fire', deg: 360 },
+                  { label: '540 BDC', deg: 540 },
+                ].map((s) => (
+                  <button
+                    key={s.label}
+                    type="button"
+                    onClick={() => onChangeCrankDeg(s.deg)}
+                    className="min-h-[32px] sm:min-h-[24px] px-1 rounded-[2px] border border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF] hover:text-[#00D9FF]"
+                  >
+                    {s.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
-        <div className="bg-[#141414] border border-[#292929] p-2 rounded-[2px]">
-          <span className="block text-[10px] text-[#8A8A8A] font-sans">IVC (@ {params.checkingLiftMm}mm)</span>
-          <span className="text-[#00D9FF] font-semibold">
-            {tc.ivcAtCheckDegCA.toFixed(1)} deg ABDC
+      </div>
+
+      {/* Authoritative Valve Timing Readout Grid (strictly from valveTiming) */}
+      <div className="flex-1 w-full min-w-0 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2 text-[11px] font-mono-num">
+        <div className="bg-[#141414] border border-[#292929] p-2.5 rounded-[2px] space-y-0.5">
+          <span className="block text-[10px] text-[#94A3B8] font-sans">
+            IVO (@ {valveTiming.thresholdMm.toFixed(2)} mm)
           </span>
-          <span className="block text-[10px] text-[#8A8A8A]">DCR {tc.dynamicCompressionRatio.toFixed(2)}:1</span>
-        </div>
-        <div className="bg-[#141414] border border-[#292929] p-2 rounded-[2px]">
-          <span className="block text-[10px] text-[#8A8A8A] font-sans">EVO (@ {params.checkingLiftMm}mm)</span>
-          <span className="text-[#FB923C] font-semibold">
-            {tc.evoAtCheckDegCA.toFixed(1)} deg BBDC
+          <span className="block text-[#00D9FF] font-semibold">
+            {ivo.available ? ivo.relativeLabel : 'Unavailable'}
           </span>
-          <span className="block text-[10px] text-[#8A8A8A]">CA deg</span>
-        </div>
-        <div className="bg-[#141414] border border-[#292929] p-2 rounded-[2px]">
-          <span className="block text-[10px] text-[#8A8A8A] font-sans">EVC / Overlap</span>
-          <span className="text-[#F2B84B] font-semibold">
-            {tc.evcAtCheckDegCA.toFixed(1)} ATDC | {tc.overlapAtCheckDegCA.toFixed(1)} OVL
-          </span>
-          <span className="block text-[10px] text-[#8A8A8A]">
-            {tc.camAdvanceDegCA >= 0 ? `+${tc.camAdvanceDegCA.toFixed(1)} Adv` : `${tc.camAdvanceDegCA.toFixed(1)} Ret`} CA
+          <span className="block text-[10px] text-[#D4D4D4]">
+            {ivo.available && ivo.crankAngleDeg !== null && ivo.camAngleDeg !== null
+              ? `${ivo.crankAngleDeg.toFixed(1)} CA | ${ivo.camAngleDeg.toFixed(1)} Cam`
+              : ivo.method}
           </span>
         </div>
-        <div className="bg-[#141414] border border-[#292929] p-2 rounded-[2px]">
-          <span className="block text-[10px] text-[#8A8A8A] font-sans">Seat Dur (Crank)</span>
-          <span className="text-[#F5F5F5]">
-            {tc.intakeSeatDurationDegCA.toFixed(0)} / {tc.exhaustSeatDurationDegCA.toFixed(0)} CA
+
+        <div className="bg-[#141414] border border-[#292929] p-2.5 rounded-[2px] space-y-0.5">
+          <span className="block text-[10px] text-[#94A3B8] font-sans">
+            IVC (@ {valveTiming.thresholdMm.toFixed(2)} mm)
+          </span>
+          <span className="block text-[#00D9FF] font-semibold">
+            {ivc.available ? ivc.relativeLabel : 'Unavailable'}
+          </span>
+          <span className="block text-[10px] text-[#D4D4D4]">
+            DCR {Number.isFinite(cmp.adjustedDcr) ? `${cmp.adjustedDcr.toFixed(2)}:1` : 'N/A'}
           </span>
         </div>
-        <div className="bg-[#141414] border border-[#292929] p-2 rounded-[2px]">
-          <span className="block text-[10px] text-[#8A8A8A] font-sans">Seat Dur (Camshaft)</span>
-          <span className="text-[#28C78A]">
-            {tc.intakeSeatDurationDegCam.toFixed(0)} / {tc.exhaustSeatDurationDegCam.toFixed(0)} Cam
+
+        <div className="bg-[#141414] border border-[#292929] p-2.5 rounded-[2px] space-y-0.5">
+          <span className="block text-[10px] text-[#94A3B8] font-sans">
+            EVO (@ {valveTiming.thresholdMm.toFixed(2)} mm)
+          </span>
+          <span className="block text-[#FB923C] font-semibold">
+            {evo.available ? evo.relativeLabel : 'Unavailable'}
+          </span>
+          <span className="block text-[10px] text-[#D4D4D4]">
+            {evo.available && evo.crankAngleDeg !== null && evo.camAngleDeg !== null
+              ? `${evo.crankAngleDeg.toFixed(1)} CA | ${evo.camAngleDeg.toFixed(1)} Cam`
+              : evo.method}
           </span>
         </div>
-        <div className="bg-[#141414] border border-[#292929] p-2 rounded-[2px]">
-          <span className="block text-[10px] text-[#8A8A8A] font-sans">LSA / Lobe Center</span>
-          <span className="text-[#F2B84B]">
-            {tc.lsaDegCam.toFixed(1)} Cam / {tc.lobeCenterAngleDegCA.toFixed(1)} CA
+
+        <div className="bg-[#141414] border border-[#292929] p-2.5 rounded-[2px] space-y-0.5">
+          <span className="block text-[10px] text-[#94A3B8] font-sans">
+            EVC (@ {valveTiming.thresholdMm.toFixed(2)} mm)
+          </span>
+          <span className="block text-[#FB923C] font-semibold">
+            {evc.available ? evc.relativeLabel : 'Unavailable'}
+          </span>
+          <span className="block text-[10px] text-[#D4D4D4]">
+            {evc.available && evc.crankAngleDeg !== null && evc.camAngleDeg !== null
+              ? `${evc.crankAngleDeg.toFixed(1)} CA | ${evc.camAngleDeg.toFixed(1)} Cam`
+              : evc.method}
           </span>
         </div>
-        <div className="bg-[#141414] border border-[#292929] p-2 rounded-[2px]">
-          <span className="block text-[10px] text-[#8A8A8A] font-sans">ICL / ECL</span>
-          <span className="text-[#F5F5F5]">
-            {tc.iclDegCA.toFixed(1)} / {tc.eclDegCA.toFixed(1)} CA
+
+        <div className="bg-[#141414] border border-[#292929] p-2.5 rounded-[2px] space-y-0.5">
+          <span className="block text-[10px] text-[#94A3B8] font-sans">Valve Overlap</span>
+          <span className="block text-[#F2B84B] font-semibold">
+            {!snap.overlap.available
+              ? 'Unavailable'
+              : snap.overlap.hasOverlap
+                ? `${snap.overlap.overlapDegCA.toFixed(1)} degCA`
+                : `0.0 CA (Gap ${snap.overlap.separationGapDegCA.toFixed(1)} CA)`}
+          </span>
+          <span className="block text-[10px] text-[#D4D4D4]">
+            {snap.overlap.hasOverlap &&
+            snap.overlap.startCrankAngleDeg !== null &&
+            snap.overlap.endCrankAngleDeg !== null
+              ? `${snap.overlap.startCrankAngleDeg.toFixed(1)} to ${snap.overlap.endCrankAngleDeg.toFixed(1)} CA`
+              : 'No simultaneous opening'}
+          </span>
+        </div>
+
+        <div className="bg-[#141414] border border-[#292929] p-2.5 rounded-[2px] space-y-0.5">
+          <span className="block text-[10px] text-[#94A3B8] font-sans">Duration (Crank / Cam)</span>
+          <span className="block text-[#F5F5F5]">
+            In:{' '}
+            {snap.intakeDurationDegCA !== null && snap.intakeDurationDegCam !== null
+              ? `${snap.intakeDurationDegCA.toFixed(1)} CA / ${snap.intakeDurationDegCam.toFixed(1)} Cam`
+              : 'Unavailable'}
+          </span>
+          <span className="block text-[10px] text-[#D4D4D4]">
+            Ex:{' '}
+            {snap.exhaustDurationDegCA !== null && snap.exhaustDurationDegCam !== null
+              ? `${snap.exhaustDurationDegCA.toFixed(1)} CA / ${snap.exhaustDurationDegCam.toFixed(1)} Cam`
+              : 'Unavailable'}
+          </span>
+        </div>
+
+        <div className="bg-[#141414] border border-[#292929] p-2.5 rounded-[2px] space-y-0.5">
+          <span className="block text-[10px] text-[#94A3B8] font-sans">LSA / ICL / ECL</span>
+          <span className="block text-[#F2B84B]">
+            {snap.centerlines.available && snap.centerlines.lsaDegCam !== null
+              ? `LSA ${snap.centerlines.lsaDegCam.toFixed(1)} Cam (${(snap.centerlines.lsaDegCam * 2).toFixed(1)} CA)`
+              : 'Unavailable'}
+          </span>
+          <span className="block text-[10px] text-[#D4D4D4]">
+            {snap.centerlines.available
+              ? `ICL ${snap.centerlines.iclDegCA?.toFixed(1)} | ECL ${snap.centerlines.eclDegCA?.toFixed(1)} CA`
+              : snap.centerlines.method}
+          </span>
+        </div>
+
+        <div className="bg-[#141414] border border-[#292929] p-2.5 rounded-[2px] space-y-0.5">
+          <span className="block text-[10px] text-[#94A3B8] font-sans">Peak Lift &amp; Phasing</span>
+          <span className="block text-[#28C78A]">
+            In {(snap.intakePeakLiftMm * lenScale).toFixed(isImp ? 3 : 2)} / Ex{' '}
+            {(snap.exhaustPeakLiftMm * lenScale).toFixed(isImp ? 3 : 2)} {lenUnit}
+          </span>
+          <span className="block text-[10px] text-[#D4D4D4]">
+            {cmp.direction} ({valveTiming.validationStatus})
           </span>
         </div>
       </div>
@@ -248,7 +606,7 @@ function LobeCrossSectionPreviewSvg({
       <polygon points={polyPts} fill="rgba(0, 217, 255, 0.2)" stroke="#00D9FF" strokeWidth={1.6} />
       <line x1={cx} y1={10} x2={cx} y2={158} stroke="#262626" />
       <line x1={10} y1={cy} x2={158} y2={cy} stroke="#262626" />
-      <text x={cx} y={160} fill="#8A8A8A" fontSize="9" textAnchor="middle">
+      <text x={cx} y={160} fill="#94A3B8" fontSize="9" textAnchor="middle">
         2D Conjugate Lobe Contour
       </text>
     </svg>
@@ -258,6 +616,7 @@ function LobeCrossSectionPreviewSvg({
 const CHART_TAB_STORAGE_KEY = 'craftlab.camshaftChartTab.v1';
 const VALID_CHART_TABS: ChartTabId[] = [
   'valve_lift',
+  'valve_timing',
   'cam_lift',
   'kinematics',
   'timing_wheel',
@@ -276,18 +635,14 @@ export function CamshaftChartsPanel({
   onSelectShaftId,
   onChangeMotionLaw,
   onChangeSplinePoints,
-}: {
-  params: CamshaftDesignParams;
-  analysis: CamshaftAnalysisResult;
-  baselineAnalysis: CamshaftAnalysisResult;
-  assembly: CamshaftAssemblySpec;
-  unitSystem: CamUnitSystem;
-  activeCrankDeg: number;
-  selectedShaftId: string;
-  onSelectShaftId: (shaftId: string) => void;
-  onChangeMotionLaw: (law: CamMotionLawId) => void;
-  onChangeSplinePoints: (pts: CustomSplineControlPoint[]) => void;
-}) {
+  timingMode,
+  customThresholdMm,
+  onChangeTimingMode,
+  onChangeCustomThresholdMm,
+  onChangeCrankDeg,
+  onChangePhaseTrimDegCam,
+  onExportTimingReport,
+}: CamshaftChartsPanelProps) {
   const [tab, setTab] = useState<ChartTabId>(() => {
     try {
       if (typeof window === 'undefined' || !window.localStorage) return 'valve_lift';
@@ -303,9 +658,77 @@ export function CamshaftChartsPanel({
       if (typeof window === 'undefined' || !window.localStorage) return;
       window.localStorage.setItem(CHART_TAB_STORAGE_KEY, tab);
     } catch {
-      // ignore
+      // ignore storage quota errors
     }
   }, [tab]);
+
+  const [localTimingMode, setLocalTimingMode] = useState<ValveTimingDetectionMode>(
+    () => analysis.valveTiming.detectionMode ?? 'checking_height'
+  );
+  const [localCustomThresholdMm, setLocalCustomThresholdMm] = useState<number>(() =>
+    params.checkingLiftMm > 0 ? params.checkingLiftMm : 0.1524
+  );
+  const [localCrankOverride, setLocalCrankOverride] = useState<number | null>(null);
+
+  useEffect(() => {
+    setLocalCrankOverride(null);
+  }, [activeCrankDeg]);
+
+  const activeTimingMode = timingMode ?? localTimingMode;
+  const activeCustomThresholdMm = customThresholdMm ?? localCustomThresholdMm;
+
+  const handleChangeTimingMode = (mode: ValveTimingDetectionMode) => {
+    if (onChangeTimingMode) onChangeTimingMode(mode);
+    else setLocalTimingMode(mode);
+  };
+
+  const handleChangeCustomThresholdMm = (mm: number) => {
+    if (onChangeCustomThresholdMm) onChangeCustomThresholdMm(mm);
+    else setLocalCustomThresholdMm(mm);
+  };
+
+  const handleChangeCrankDeg = (degCA: number) => {
+    const norm = normalizeCrankAngleDeg(degCA);
+    if (!Number.isFinite(norm)) return;
+    if (onChangeCrankDeg) onChangeCrankDeg(norm);
+    else setLocalCrankOverride(norm);
+  };
+
+  const handleChangePhaseTrimDegCam = (trimDegCam: number) => {
+    if (onChangePhaseTrimDegCam) {
+      onChangePhaseTrimDegCam(trimDegCam);
+    } else {
+      useAppStore.getState().updateCamshaftParam('lobeAngularTrimDegCam', trimDegCam);
+    }
+  };
+
+  const effectiveCrankDeg = onChangeCrankDeg
+    ? activeCrankDeg
+    : localCrankOverride ?? activeCrankDeg;
+  const rawNormCrank = normalizeCrankAngleDeg(effectiveCrankDeg);
+  const normalizedCrankDeg = Number.isFinite(rawNormCrank) ? rawNormCrank : 0;
+
+  const effectiveValveTiming = useMemo(() => {
+    const parentTiming = analysis.valveTiming;
+    const matchesMode = activeTimingMode === parentTiming.detectionMode;
+    const matchesCustomThr =
+      activeTimingMode !== 'custom_threshold' ||
+      Math.abs(activeCustomThresholdMm - parentTiming.thresholdMm) < 1e-6;
+    if (matchesMode && matchesCustomThr) {
+      return parentTiming;
+    }
+    return computeValveTimingAnalysis(params, analysis.intakeProfile, analysis.exhaustProfile, {
+      detectionMode: activeTimingMode,
+      customThresholdMm: activeCustomThresholdMm,
+    });
+  }, [
+    activeTimingMode,
+    activeCustomThresholdMm,
+    analysis.valveTiming,
+    analysis.intakeProfile,
+    analysis.exhaustProfile,
+    params,
+  ]);
 
   const regrindReport = useMemo(
     () => computeOemRegrindReport(analysis, baselineAnalysis),
@@ -315,20 +738,41 @@ export function CamshaftChartsPanel({
   const isImp = unitSystem === 'imperial';
   const lenScale = isImp ? 1 / 25.4 : 1;
   const lenUnit = unitSystem === 'imperial' ? 'in' : 'mm';
-  const velScale = unitSystem === 'imperial' ? 3.28084 : 1;
+  const velScale = isImp ? 3.28084 : 1;
   const velUnit = unitSystem === 'imperial' ? 'ft/s' : 'm/s';
 
+  // Full 361-point 2 degCA cycle resolution (0..720 degCA)
   const valveLiftData = useMemo(
     () =>
-      analysis.cycleSeries720
-        .filter((_, idx) => idx % 2 === 0)
-        .map((p) => ({
-          ca: p.crankAngleDeg,
-          inLift: Number((p.intakeValveLiftMm * lenScale).toFixed(4)),
-          exLift: Number((p.exhaustValveLiftMm * lenScale).toFixed(4)),
-        })),
+      analysis.cycleSeries720.map((p) => ({
+        ca: p.crankAngleDeg,
+        inLift: Number((p.intakeValveLiftMm * lenScale).toFixed(4)),
+        exLift: Number((p.exhaustValveLiftMm * lenScale).toFixed(4)),
+      })),
     [analysis.cycleSeries720, lenScale]
   );
+
+  const liveInspection = useMemo(() => {
+    const baseIcl = params.intakeCenterlineDegCA;
+    const baseEcl = params.lobeSeparationAngleDegCam * 2 - baseIcl;
+    return evaluateValveLiftAtCrankAngle(
+      normalizedCrankDeg,
+      analysis.intakeProfile,
+      analysis.exhaustProfile,
+      baseIcl,
+      baseEcl,
+      params.lobeAngularTrimDegCam ?? 0,
+      effectiveValveTiming.thresholdMm
+    );
+  }, [
+    normalizedCrankDeg,
+    analysis.intakeProfile,
+    analysis.exhaustProfile,
+    params.intakeCenterlineDegCA,
+    params.lobeSeparationAngleDegCam,
+    params.lobeAngularTrimDegCam,
+    effectiveValveTiming.thresholdMm,
+  ]);
 
   const camLiftData = useMemo(
     () =>
@@ -360,7 +804,7 @@ export function CamshaftChartsPanel({
   );
   const jerkUnit = isImp ? 'ft/s^3' : 'm/s^3';
 
-  const cursorCa = Math.round((activeCrankDeg % 720) / 4) * 4;
+  const snap = effectiveValveTiming.snapshot;
 
   return (
     <div className="bg-[#0D0D0D] border-t border-[#292929] px-3 py-2.5 space-y-2.5">
@@ -373,6 +817,7 @@ export function CamshaftChartsPanel({
           {(
             [
               { id: 'valve_lift', label: 'Valve Lift vs Crank (720 CA)' },
+              { id: 'valve_timing', label: 'Valve Timing & 720 Diagram' },
               { id: 'cam_lift', label: 'Cam Lift & Pressure Angle' },
               { id: 'kinematics', label: 'Velocity / Accel / Jerk' },
               { id: 'timing_wheel', label: 'Intake & Exhaust Timing Wheel' },
@@ -386,7 +831,7 @@ export function CamshaftChartsPanel({
               role="tab"
               aria-selected={tab === t.id}
               onClick={() => setTab(t.id)}
-              className={`w-full sm:w-auto min-h-[34px] sm:min-h-[28px] px-2.5 py-1 text-[11px] font-medium rounded-[2px] border inline-flex items-center justify-center text-center leading-tight transition-colors ${
+              className={`w-full sm:w-auto min-h-[38px] sm:min-h-[28px] px-2.5 py-1 text-[11px] font-medium rounded-[2px] border inline-flex items-center justify-center text-center leading-tight transition-colors ${
                 tab === t.id
                   ? 'border-[#00D9FF] bg-[#00D9FF]/15 text-[#00D9FF]'
                   : 'border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF]/50'
@@ -397,7 +842,7 @@ export function CamshaftChartsPanel({
           ))}
         </div>
         <div className="flex items-center justify-between sm:justify-end gap-2 w-full sm:w-auto">
-          <span className="text-[10px] font-mono-num text-[#8A8A8A]">
+          <span className="text-[10px] font-mono-num text-[#94A3B8]">
             Synchronized 4-Stroke Traces ({unitSystem.toUpperCase()})
           </span>
           <MetrologyTooltipButton
@@ -418,36 +863,194 @@ export function CamshaftChartsPanel({
       </div>
 
       {tab === 'valve_lift' && (
-        <div className="border border-[#292929] bg-[#080808] rounded-[2px] p-2.5">
-          <div className="flex items-center justify-between text-[11px] text-[#D4D4D4] mb-1">
+        <div className="border border-[#292929] bg-[#080808] rounded-[2px] p-2.5 space-y-2.5">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 text-[11px] text-[#D4D4D4]">
             <span>
-              Valve Lift ({lenUnit}) vs Crank Angle (0..720 degCA) | Overlap Highlight @ TDC 360 CA
+              Valve Lift at Valve ({lenUnit}) vs Crankshaft Angle (0-720 degCA, 2 degCA resolution) | Click curve to inspect angle
             </span>
             <span className="font-mono-num text-[#00D9FF]">
-              Peak In {(analysis.timingCard.intakePeakValveLiftMm * lenScale).toFixed(isImp ? 3 : 2)} {lenUnit} | Ex {(analysis.timingCard.exhaustPeakValveLiftMm * lenScale).toFixed(isImp ? 3 : 2)} {lenUnit}
+              Peak Valve Lift: In {(snap.intakePeakLiftMm * lenScale).toFixed(isImp ? 3 : 2)} {lenUnit} @{' '}
+              {snap.intakePeakCrankAngleDeg !== null ? `${snap.intakePeakCrankAngleDeg.toFixed(1)} CA` : 'N/A'} | Ex{' '}
+              {(snap.exhaustPeakLiftMm * lenScale).toFixed(isImp ? 3 : 2)} {lenUnit} @{' '}
+              {snap.exhaustPeakCrankAngleDeg !== null ? `${snap.exhaustPeakCrankAngleDeg.toFixed(1)} CA` : 'N/A'}
             </span>
           </div>
-          <div className="w-full h-[210px]">
+
+          <div className="w-full h-[225px] cursor-crosshair">
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={valveLiftData} margin={{ top: 6, right: 16, left: 0, bottom: 14 }}>
+              <AreaChart
+                data={valveLiftData}
+                margin={{ top: 10, right: 16, left: 0, bottom: 14 }}
+                onClick={(state) => {
+                  const rawLabel = (state as { activeLabel?: string | number } | null)?.activeLabel;
+                  if (rawLabel !== undefined) {
+                    const clickedCa = Number(rawLabel);
+                    if (Number.isFinite(clickedCa)) {
+                      handleChangeCrankDeg(clickedCa);
+                    }
+                  }
+                }}
+              >
                 <CartesianGrid stroke="#222222" strokeDasharray="2 2" />
                 <XAxis
                   dataKey="ca"
-                  tick={{ fill: '#8A8A8A', fontSize: 10 }}
+                  type="number"
+                  domain={[0, 720]}
+                  ticks={[0, 90, 180, 270, 360, 450, 540, 630, 720]}
+                  tick={{ fill: '#94A3B8', fontSize: 10 }}
                   stroke="#292929"
-                  label={{ value: 'Crankshaft Angle (degCA)', position: 'insideBottom', offset: -8, fill: '#8A8A8A', fontSize: 10 }}
+                  label={{
+                    value: 'Crankshaft Angle (degCA: 0/720 TDC Overlap, 360 TDC Fire)',
+                    position: 'insideBottom',
+                    offset: -8,
+                    fill: '#94A3B8',
+                    fontSize: 10,
+                  }}
                 />
-                <YAxis tick={{ fill: '#8A8A8A', fontSize: 10 }} stroke="#292929" width={46} />
-                <Tooltip contentStyle={{ backgroundColor: '#111111', borderColor: '#292929', fontSize: '11px', color: '#F5F5F5' }} />
+                <YAxis tick={{ fill: '#94A3B8', fontSize: 10 }} stroke="#292929" width={46} />
+                <Tooltip
+                  contentStyle={{
+                    backgroundColor: '#111111',
+                    borderColor: '#292929',
+                    fontSize: '11px',
+                    color: '#F5F5F5',
+                  }}
+                />
                 <Legend wrapperStyle={{ fontSize: '11px' }} />
-                <ReferenceLine x={360} stroke="#F2B84B" strokeDasharray="3 3" />
-                <ReferenceLine x={cursorCa} stroke="#28C78A" strokeWidth={1.5} />
-                <Area type="monotone" dataKey="exLift" name={`Exhaust Lift (${lenUnit})`} stroke="#FB923C" fill="#FB923C" fillOpacity={0.18} strokeWidth={2} />
-                <Area type="monotone" dataKey="inLift" name={`Intake Lift (${lenUnit})`} stroke="#00D9FF" fill="#00D9FF" fillOpacity={0.22} strokeWidth={2} />
+                <ReferenceLine
+                  x={180}
+                  stroke="#475569"
+                  strokeDasharray="3 3"
+                  label={{ value: '180 BDC', position: 'insideTop', fill: '#94A3B8', fontSize: 9 }}
+                />
+                <ReferenceLine
+                  x={360}
+                  stroke="#F2B84B"
+                  strokeDasharray="3 3"
+                  label={{ value: '360 TDC Fire', position: 'insideTop', fill: '#F2B84B', fontSize: 9 }}
+                />
+                <ReferenceLine
+                  x={540}
+                  stroke="#475569"
+                  strokeDasharray="3 3"
+                  label={{ value: '540 BDC', position: 'insideTop', fill: '#94A3B8', fontSize: 9 }}
+                />
+                {effectiveValveTiming.thresholdMm > 0 && (
+                  <ReferenceLine
+                    y={Number((effectiveValveTiming.thresholdMm * lenScale).toFixed(4))}
+                    stroke="#64748B"
+                    strokeDasharray="2 4"
+                  />
+                )}
+                <ReferenceLine x={normalizedCrankDeg} stroke="#28C78A" strokeWidth={1.8} />
+                <Area
+                  type="monotone"
+                  dataKey="exLift"
+                  name={`Exhaust Valve Lift (${lenUnit})`}
+                  stroke="#FB923C"
+                  fill="#FB923C"
+                  fillOpacity={0.18}
+                  strokeWidth={2}
+                />
+                <Area
+                  type="monotone"
+                  dataKey="inLift"
+                  name={`Intake Valve Lift (${lenUnit})`}
+                  stroke="#00D9FF"
+                  fill="#00D9FF"
+                  fillOpacity={0.22}
+                  strokeWidth={2}
+                />
               </AreaChart>
             </ResponsiveContainer>
           </div>
+
+          {/* Selected-Angle Live Inspection Strip */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 text-[11px] font-mono-num">
+            <div className="bg-[#141414] border border-[#292929] p-2 rounded-[2px]">
+              <span className="block text-[10px] text-[#94A3B8] font-sans">Crank Angle</span>
+              <span className="text-[#28C78A] font-semibold">
+                {liveInspection.crankAngleDeg.toFixed(1)} degCA
+              </span>
+            </div>
+            <div className="bg-[#141414] border border-[#292929] p-2 rounded-[2px]">
+              <span className="block text-[10px] text-[#94A3B8] font-sans">Cam Angle</span>
+              <span className="text-[#F2B84B] font-semibold">
+                {liveInspection.camAngleDeg.toFixed(1)} degCam
+              </span>
+            </div>
+            <div className="bg-[#141414] border border-[#292929] p-2 rounded-[2px]">
+              <span className="block text-[10px] text-[#94A3B8] font-sans">Current Stroke</span>
+              <span className="text-[#F5F5F5] font-semibold">{liveInspection.stroke}</span>
+              {liveInspection.isOverlapNow && (
+                <span className="ml-1.5 px-1 py-0.5 text-[9px] rounded-[2px] border border-[#F2B84B]/60 bg-[#F2B84B]/15 text-[#F2B84B]">
+                  Overlap
+                </span>
+              )}
+            </div>
+            <div className="bg-[#141414] border border-[#292929] p-2 rounded-[2px] space-y-0.5">
+              <div className="flex items-center justify-between gap-1">
+                <span className="text-[10px] text-[#94A3B8] font-sans">Intake Valve</span>
+                <span className={`px-1 py-0.5 text-[9px] rounded-[2px] border ${getLiftStatePillClass(liveInspection.intakeState)}`}>
+                  {liveInspection.intakeState}
+                </span>
+              </div>
+              <div className="text-[#00D9FF] font-semibold">
+                {(liveInspection.intakeValveLiftMm * lenScale).toFixed(isImp ? 4 : 2)} {lenUnit}
+              </div>
+              <div className="text-[10px] text-[#94A3B8]">
+                Cam {(liveInspection.intakeCamLiftMm * lenScale).toFixed(isImp ? 4 : 2)} {lenUnit}
+              </div>
+            </div>
+            <div className="bg-[#141414] border border-[#292929] p-2 rounded-[2px] space-y-0.5">
+              <div className="flex items-center justify-between gap-1">
+                <span className="text-[10px] text-[#94A3B8] font-sans">Exhaust Valve</span>
+                <span className={`px-1 py-0.5 text-[9px] rounded-[2px] border ${getLiftStatePillClass(liveInspection.exhaustState)}`}>
+                  {liveInspection.exhaustState}
+                </span>
+              </div>
+              <div className="text-[#FB923C] font-semibold">
+                {(liveInspection.exhaustValveLiftMm * lenScale).toFixed(isImp ? 4 : 2)} {lenUnit}
+              </div>
+              <div className="text-[10px] text-[#94A3B8]">
+                Cam {(liveInspection.exhaustCamLiftMm * lenScale).toFixed(isImp ? 4 : 2)} {lenUnit}
+              </div>
+            </div>
+            <div className="bg-[#141414] border border-[#292929] p-2 rounded-[2px] space-y-0.5">
+              <span className="block text-[10px] text-[#94A3B8] font-sans">
+                Events @ {effectiveValveTiming.thresholdMm.toFixed(2)} mm
+              </span>
+              <div className="text-[10px] text-[#00D9FF]">
+                In Dur:{' '}
+                {snap.intakeDurationDegCA !== null ? `${snap.intakeDurationDegCA.toFixed(1)} CA` : 'N/A'} |{' '}
+                {snap.events.ivo.available ? snap.events.ivo.relativeLabel : 'N/A'} /{' '}
+                {snap.events.ivc.available ? snap.events.ivc.relativeLabel : 'N/A'}
+              </div>
+              <div className="text-[10px] text-[#FB923C]">
+                Ex Dur:{' '}
+                {snap.exhaustDurationDegCA !== null ? `${snap.exhaustDurationDegCA.toFixed(1)} CA` : 'N/A'} |{' '}
+                {snap.events.evo.available ? snap.events.evo.relativeLabel : 'N/A'} /{' '}
+                {snap.events.evc.available ? snap.events.evc.relativeLabel : 'N/A'}
+              </div>
+            </div>
+          </div>
         </div>
+      )}
+
+      {tab === 'valve_timing' && (
+        <ValveTimingPanel
+          params={params}
+          analysis={analysis}
+          valveTiming={effectiveValveTiming}
+          unitSystem={unitSystem}
+          activeCrankDeg={normalizedCrankDeg}
+          customThresholdMm={activeCustomThresholdMm}
+          onChangeTimingMode={handleChangeTimingMode}
+          onChangeCustomThresholdMm={handleChangeCustomThresholdMm}
+          onChangeCrankDeg={handleChangeCrankDeg}
+          onChangePhaseTrimDegCam={handleChangePhaseTrimDegCam}
+          onExportTimingReport={onExportTimingReport}
+        />
       )}
 
       {tab === 'cam_lift' && (
@@ -458,9 +1061,9 @@ export function CamshaftChartsPanel({
                 <CartesianGrid stroke="#222222" strokeDasharray="2 2" />
                 <XAxis
                   dataKey="camDeg"
-                  tick={{ fill: '#8A8A8A', fontSize: 10 }}
+                  tick={{ fill: '#94A3B8', fontSize: 10 }}
                   stroke="#292929"
-                  label={{ value: 'Lobe-Local Camshaft Angle (degCam)', position: 'insideBottom', offset: -8, fill: '#8A8A8A', fontSize: 10 }}
+                  label={{ value: 'Lobe-Local Camshaft Angle (degCam)', position: 'insideBottom', offset: -8, fill: '#94A3B8', fontSize: 10 }}
                 />
                 <YAxis yAxisId="left" tick={{ fill: '#00D9FF', fontSize: 10 }} stroke="#292929" width={44} />
                 <YAxis yAxisId="right" orientation="right" tick={{ fill: '#F2B84B', fontSize: 10 }} stroke="#292929" width={42} />
@@ -489,8 +1092,8 @@ export function CamshaftChartsPanel({
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={kinematicsData} margin={{ top: 4, right: 8, left: 0, bottom: 10 }}>
                   <CartesianGrid stroke="#222222" strokeDasharray="2 2" />
-                  <XAxis dataKey="camDeg" tick={{ fill: '#8A8A8A', fontSize: 10 }} stroke="#292929" />
-                  <YAxis tick={{ fill: '#8A8A8A', fontSize: 10 }} stroke="#292929" width={40} />
+                  <XAxis dataKey="camDeg" tick={{ fill: '#94A3B8', fontSize: 10 }} stroke="#292929" />
+                  <YAxis tick={{ fill: '#94A3B8', fontSize: 10 }} stroke="#292929" width={40} />
                   <Tooltip contentStyle={{ backgroundColor: '#111111', borderColor: '#292929', fontSize: '11px' }} />
                   <ReferenceLine y={0} stroke="#333333" />
                   <Line type="monotone" dataKey="velMs" name={`Valve Vel (${velUnit})`} stroke="#00D9FF" strokeWidth={2} dot={false} />
@@ -507,8 +1110,8 @@ export function CamshaftChartsPanel({
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={kinematicsData} margin={{ top: 4, right: 8, left: 0, bottom: 10 }}>
                   <CartesianGrid stroke="#222222" strokeDasharray="2 2" />
-                  <XAxis dataKey="camDeg" tick={{ fill: '#8A8A8A', fontSize: 10 }} stroke="#292929" />
-                  <YAxis tick={{ fill: '#8A8A8A', fontSize: 10 }} stroke="#292929" width={42} />
+                  <XAxis dataKey="camDeg" tick={{ fill: '#94A3B8', fontSize: 10 }} stroke="#292929" />
+                  <YAxis tick={{ fill: '#94A3B8', fontSize: 10 }} stroke="#292929" width={42} />
                   <Tooltip contentStyle={{ backgroundColor: '#111111', borderColor: '#292929', fontSize: '11px' }} />
                   <ReferenceLine y={0} stroke="#333333" />
                   <Line type="monotone" dataKey="accelG" name="Valve Accel (g)" stroke="#28C78A" strokeWidth={2} dot={false} />
@@ -525,8 +1128,8 @@ export function CamshaftChartsPanel({
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={kinematicsData} margin={{ top: 4, right: 8, left: 0, bottom: 10 }}>
                   <CartesianGrid stroke="#222222" strokeDasharray="2 2" />
-                  <XAxis dataKey="camDeg" tick={{ fill: '#8A8A8A', fontSize: 10 }} stroke="#292929" />
-                  <YAxis tick={{ fill: '#8A8A8A', fontSize: 10 }} stroke="#292929" width={46} />
+                  <XAxis dataKey="camDeg" tick={{ fill: '#94A3B8', fontSize: 10 }} stroke="#292929" />
+                  <YAxis tick={{ fill: '#94A3B8', fontSize: 10 }} stroke="#292929" width={46} />
                   <Tooltip contentStyle={{ backgroundColor: '#111111', borderColor: '#292929', fontSize: '11px' }} />
                   <ReferenceLine y={0} stroke="#333333" />
                   <Line type="monotone" dataKey="jerkMs3" name={`Valve Jerk (${jerkUnit})`} stroke="#FF9B45" strokeWidth={2} dot={false} />
@@ -540,8 +1143,10 @@ export function CamshaftChartsPanel({
       {tab === 'timing_wheel' && (
         <PolarTimingWheelSvg
           params={params}
-          analysis={analysis}
-          activeCrankDeg={activeCrankDeg}
+          valveTiming={effectiveValveTiming}
+          unitSystem={unitSystem}
+          activeCrankDeg={normalizedCrankDeg}
+          onChangeCrankDeg={handleChangeCrankDeg}
         />
       )}
 
@@ -552,7 +1157,7 @@ export function CamshaftChartsPanel({
               <div className="text-xs font-semibold text-[#F5F5F5]">
                 Mechanic Workshop Lobe Curvature &amp; OEM Regrind (Papas) Blueprint
               </div>
-              <div className="text-[11px] text-[#8A8A8A] text-justify leading-relaxed">
+              <div className="text-[11px] text-[#94A3B8] text-justify leading-relaxed">
                 Overlay compares Modified Lobe vs OEM Blank curvature radius rho_cam and dial-indicator lift table.
               </div>
             </div>
@@ -593,8 +1198,11 @@ export function CamshaftChartsPanel({
                     .join(' ');
                   const rBasePx = params.baseCircleDiameterMm * 0.5 * sc;
                   const trimCA = (params.lobeAngularTrimDegCam ?? 0) * 2;
-                  const activeLocalCamDeg = ((((activeCrankDeg - (360 + analysis.timingCard.iclDegCA + trimCA)) * 0.5 + 180) % 360) + 360) % 360;
-                  const liveS = analysis.intakeProfile[Math.min(analysis.intakeProfile.length - 1, Math.round(activeLocalCamDeg))];
+                  const inLocalCamDeg = (normalizedCrankDeg - (params.intakeCenterlineDegCA + trimCA)) * 0.5;
+                  const liveS =
+                    analysis.intakeProfile.length > 0
+                      ? sampleCamProfileAtDegCam(analysis.intakeProfile, inLocalCamDeg)
+                      : null;
                   const lx = liveS ? cx + liveS.camYMm * sc : cx;
                   const ly = liveS ? cy - liveS.camXMm * sc : cy;
 
@@ -636,7 +1244,7 @@ export function CamshaftChartsPanel({
                 <span>Dashed: OEM</span>
                 <span className="text-[#00D9FF]">Cyan: Safe</span>
                 <span className="text-[#F2B84B]">Amber: Phi&gt;28</span>
-                <span className="text-[#EF4444]">Red: Undercut</span>
+                <span className="text-[#FCA5A5]">Red: Undercut</span>
               </div>
             </div>
 
@@ -663,7 +1271,7 @@ export function CamshaftChartsPanel({
                       <div>
                         Wall: {analysis.dynamics.shaftWallThicknessMm.toFixed(1)} mm | Twist: {analysis.dynamics.shaftTwistDeg.toFixed(3)} deg
                       </div>
-                      <div className="text-[#8A8A8A] truncate">
+                      <div className="text-[#94A3B8] truncate">
                         Torque: {analysis.dynamics.peakCamTorqueNm.toFixed(1)} Nm | J: {analysis.dynamics.shaftPolarMomentMm4.toLocaleString()} mm^4
                       </div>
                     </button>
@@ -674,7 +1282,7 @@ export function CamshaftChartsPanel({
               {/* Workshop Dial-Indicator Lift & Radius Table */}
               <div className="border border-[#292929] bg-[#0B0B0B] rounded-[2px] max-h-[155px] overflow-y-auto">
                 <table className="w-full text-left border-collapse font-mono-num text-[10px]">
-                  <thead className="sticky top-0 bg-[#141414] text-[#8A8A8A] border-b border-[#292929]">
+                  <thead className="sticky top-0 bg-[#141414] text-[#94A3B8] border-b border-[#292929]">
                     <tr>
                       <th className="px-2 py-1">Cam deg</th>
                       <th className="px-2 py-1">Crank deg</th>
@@ -694,14 +1302,14 @@ export function CamshaftChartsPanel({
                           <td className="px-2 py-0.5 text-[#FF9B45]">{s.crankAngleDeg.toFixed(0)}</td>
                           <td className="px-2 py-0.5">{(s.camLiftMm * lenScale).toFixed(isImp ? 3 : 2)} {lenUnit}</td>
                           <td className="px-2 py-0.5">{(s.customRadiusMm * lenScale).toFixed(isImp ? 3 : 2)}</td>
-                          <td className={`px-2 py-0.5 ${s.curvatureRadiusMm <= 0 ? 'text-[#EF4444] font-bold' : 'text-[#28C78A]'}`}>
+                          <td className={`px-2 py-0.5 ${s.curvatureRadiusMm <= 0 ? 'text-[#FCA5A5] font-bold' : 'text-[#28C78A]'}`}>
                             {(s.curvatureRadiusMm * lenScale).toFixed(2)}
                           </td>
                           <td className="px-2 py-0.5">{s.pressureAngleDeg.toFixed(1)}</td>
                           <td
                             className={`px-2 py-0.5 ${
                               s.status === 'danger'
-                                ? 'text-[#EF4444]'
+                                ? 'text-[#FCA5A5]'
                                 : s.status === 'weld_needed'
                                   ? 'text-[#F2B84B]'
                                   : 'text-[#28C78A]'
@@ -729,7 +1337,7 @@ export function CamshaftChartsPanel({
                 <div className="text-xs font-semibold text-[#F5F5F5]">
                   Monotone Cubic Hermite Custom Cam Profile Editor
                 </div>
-                <div className="text-[11px] text-[#8A8A8A] text-justify leading-relaxed">
+                <div className="text-[11px] text-[#94A3B8] text-justify leading-relaxed">
                   Edit normalized rise checkpoints u in (0..1) from seat opening (0,0) to peak nose (1,1).
                 </div>
               </div>
