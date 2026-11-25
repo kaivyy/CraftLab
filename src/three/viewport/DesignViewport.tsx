@@ -58,6 +58,7 @@ import { JetEngineEffects } from '../effects/JetEngineEffects';
 import { WindFlowEffects } from '../effects/WindFlowEffects';
 import { animationRuntime } from '../animationRuntime';
 import { CadDropdown, SafeRangeSlider } from '@/components/ui/CadPrimitives';
+import { attachWebGLContextRecovery, usePageVisibility } from '@/hooks/usePageVisibility';
 
 const MM_TO_M = 0.001;
 const NATIVE_LENGTH_M = 1.96;
@@ -204,6 +205,7 @@ export function DesignViewport({
   const [cssFullscreen, setCssFullscreen] = useState(false);
   const [mobileViewToolsOpen, setMobileViewToolsOpen] = useState(false);
   const [controlsDockOpen, setControlsDockOpen] = useState(true);
+  const isPageVisible = usePageVisibility();
 
   useEffect(() => {
     const onFsChange = () => {
@@ -758,13 +760,10 @@ export function DesignViewport({
       <div className="relative flex-1 min-h-[260px]">
         <WebGLErrorBoundary>
           <Canvas
+            frameloop={isPageVisible ? 'always' : 'demand'}
             dpr={[1, 1.5]}
             gl={{ antialias: true, localClippingEnabled: true, powerPreference: 'high-performance' }}
-            onCreated={({ gl }) => {
-              gl.domElement.addEventListener('webglcontextlost', (ev) => {
-                ev.preventDefault();
-              });
-            }}
+            onCreated={({ gl }) => attachWebGLContextRecovery(gl)}
             onPointerMissed={() => setViewport({ selectedPartId: null })}
           >
             {/* Clean White Studio CAD Background so dark stealth F-22 geometry is crystal clear */}

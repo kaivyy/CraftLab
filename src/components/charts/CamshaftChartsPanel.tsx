@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Area,
   AreaChart,
@@ -255,6 +255,16 @@ function LobeCrossSectionPreviewSvg({
   );
 }
 
+const CHART_TAB_STORAGE_KEY = 'craftlab.camshaftChartTab.v1';
+const VALID_CHART_TABS: ChartTabId[] = [
+  'valve_lift',
+  'cam_lift',
+  'kinematics',
+  'timing_wheel',
+  'mechanic_blueprint',
+  'custom_spline',
+];
+
 export function CamshaftChartsPanel({
   params,
   analysis,
@@ -278,7 +288,24 @@ export function CamshaftChartsPanel({
   onChangeMotionLaw: (law: CamMotionLawId) => void;
   onChangeSplinePoints: (pts: CustomSplineControlPoint[]) => void;
 }) {
-  const [tab, setTab] = useState<ChartTabId>('valve_lift');
+  const [tab, setTab] = useState<ChartTabId>(() => {
+    try {
+      if (typeof window === 'undefined' || !window.localStorage) return 'valve_lift';
+      const saved = window.localStorage.getItem(CHART_TAB_STORAGE_KEY) as ChartTabId | null;
+      return saved && VALID_CHART_TABS.includes(saved) ? saved : 'valve_lift';
+    } catch {
+      return 'valve_lift';
+    }
+  });
+
+  useEffect(() => {
+    try {
+      if (typeof window === 'undefined' || !window.localStorage) return;
+      window.localStorage.setItem(CHART_TAB_STORAGE_KEY, tab);
+    } catch {
+      // ignore
+    }
+  }, [tab]);
 
   const regrindReport = useMemo(
     () => computeOemRegrindReport(analysis, baselineAnalysis),

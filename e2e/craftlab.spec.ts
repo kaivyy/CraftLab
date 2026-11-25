@@ -645,6 +645,27 @@ test.describe('CRAFTLAB Desktop, Tablet & Mobile Verification', () => {
     }
     await oilTrigger.click();
 
+    // Verify visibilitychange (tab/app switch on mobile) triggers zero auto-reloads and preserves UI state even if OS reloads the tab
+    let framenavigatedCount = 0;
+    const onNav = () => {
+      framenavigatedCount += 1;
+    };
+    page.on('framenavigated', onNav);
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+      Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await page.waitForTimeout(250);
+    expect(framenavigatedCount).toBe(0);
+    page.off('framenavigated', onNav);
+
+    // Even if mobile OS discards/reloads the tab, active Camshaft route & UI state recover cleanly from localStorage
+    await page.reload({ waitUntil: 'networkidle' });
+    await expect(page.getByText(/Custom Ukur Bengkel/)).toBeVisible();
+    await expect(page.getByRole('button', { name: /Camshaft Timing, Lobe/i })).toHaveAttribute('aria-expanded', 'true');
+
     const realErrors = consoleErrors.filter(
       (e) => !e.toLowerCase().includes('webgl') && !e.toLowerCase().includes('font')
     );

@@ -516,6 +516,8 @@ export function CamshaftMetrologyGuideModal({
   );
 }
 
+const MEASURE_DRAFT_STORAGE_KEY = 'craftlab.camshaftMeasureDraft.v1';
+
 export function CustomWorkshopMeasurementPanel({
   currentParams,
   unitSystem,
@@ -527,14 +529,32 @@ export function CustomWorkshopMeasurementPanel({
   onApplyMeasuredParams: (nextParams: CamshaftDesignParams) => void;
   onOpenMetrologyGuide: () => void;
 }) {
-  const [input, setInput] = useState<WorkshopMeasurementInput>(() =>
-    buildInitialMeasurementInput(currentParams)
-  );
+  const [input, setInput] = useState<WorkshopMeasurementInput>(() => {
+    const base = buildInitialMeasurementInput(currentParams);
+    try {
+      if (typeof window === 'undefined' || !window.localStorage) return base;
+      const raw = window.localStorage.getItem(MEASURE_DRAFT_STORAGE_KEY);
+      if (!raw) return base;
+      return { ...base, ...(JSON.parse(raw) as Partial<WorkshopMeasurementInput>) };
+    } catch {
+      return base;
+    }
+  });
   const [appliedBanner, setAppliedBanner] = useState<string | null>(null);
+
+  useEffect(() => {
+    try {
+      if (typeof window === 'undefined' || !window.localStorage) return;
+      window.localStorage.setItem(MEASURE_DRAFT_STORAGE_KEY, JSON.stringify(input));
+    } catch {
+      // ignore
+    }
+  }, [input]);
 
   // Keep synced when user switches target engine architecture before typing
   const resetFromActive = () => {
-    setInput(buildInitialMeasurementInput(currentParams, input.toolId, input.mode));
+    const fresh = buildInitialMeasurementInput(currentParams, input.toolId, input.mode);
+    setInput(fresh);
     setAppliedBanner(null);
   };
 

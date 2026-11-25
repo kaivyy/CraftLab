@@ -1300,6 +1300,9 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
         window.localStorage.removeItem(SESSION_CAMSHAFT_KEY);
         window.localStorage.removeItem(SESSION_MOTOR_KEY);
         window.localStorage.removeItem(SESSION_UI_KEY);
+        window.localStorage.removeItem('craftlab.camshaftUi.v1');
+        window.localStorage.removeItem('craftlab.camshaftChartTab.v1');
+        window.localStorage.removeItem('craftlab.camshaftMeasureDraft.v1');
       }
     } catch {
       // ignore

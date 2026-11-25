@@ -35,6 +35,7 @@ import type {
   CamUnitSystem,
 } from '@/modules/camshaft/types';
 import { CadDropdown, SafeRangeSlider } from '@/components/ui/CadPrimitives';
+import { attachWebGLContextRecovery, usePageVisibility } from '@/hooks/usePageVisibility';
 import { CamshaftAssemblyModel } from '../geometry/CamshaftAssemblyModel';
 
 const CAMERA_PRESET_POSITIONS: Record<CameraPreset, [number, number, number]> = {
@@ -160,6 +161,7 @@ export function CamshaftViewport({
   const [lobeFocusMode, setLobeFocusMode] = useState(false);
   const [speedMultiplier, setSpeedMultiplier] = useState(0.5);
   const [exportStatus, setExportStatus] = useState<string | null>(null);
+  const isPageVisible = usePageVisibility();
 
   const explodePct = Math.round(viewport.assemblyProgress * 100);
   const strokePhase = getFourStrokePhaseAtCrankDeg(manualCrankDeg, analysis);
@@ -304,7 +306,13 @@ export function CamshaftViewport({
         }
       >
         <CamWebGLErrorBoundary>
-          <Canvas shadows dpr={[1, 2]} gl={{ antialias: true, localClippingEnabled: true }}>
+          <Canvas
+            frameloop={isPageVisible ? 'always' : 'demand'}
+            shadows
+            dpr={[1, 1.5]}
+            gl={{ antialias: true, localClippingEnabled: true, powerPreference: 'high-performance' }}
+            onCreated={({ gl }) => attachWebGLContextRecovery(gl)}
+          >
             <color attach="background" args={['#F4F6F9']} />
             {viewport.cameraProjection === 'perspective' ? (
               <PerspectiveCamera makeDefault position={[-1.75, 1.05, 1.85]} fov={38} near={0.05} far={50} />

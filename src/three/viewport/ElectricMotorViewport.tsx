@@ -37,6 +37,7 @@ import {
 } from '../geometry/RealInternetEngineMesh';
 import { animationRuntime } from '../animationRuntime';
 import { CadDropdown, SafeRangeSlider } from '@/components/ui/CadPrimitives';
+import { attachWebGLContextRecovery, usePageVisibility } from '@/hooks/usePageVisibility';
 
 const CAMERA_PRESET_POSITIONS: Record<CameraPreset, [number, number, number]> = {
   isometric: [-1.75, 1.05, 1.85],
@@ -162,6 +163,8 @@ export function ElectricMotorViewport() {
     { id: 'ghost_cover', label: 'Ghost Housing' },
     { id: 'full_cover', label: 'Full Housing' },
   ];
+
+  const isPageVisible = usePageVisibility();
 
   const resetView = () => {
     setAssemblyProgress(0);
@@ -337,7 +340,13 @@ export function ElectricMotorViewport() {
 
       <div className="relative flex-1 min-h-[300px]">
         <MotorWebGLErrorBoundary>
-          <Canvas shadows dpr={[1, 2]} gl={{ antialias: true, localClippingEnabled: true }}>
+          <Canvas
+            frameloop={isPageVisible ? 'always' : 'demand'}
+            shadows
+            dpr={[1, 1.5]}
+            gl={{ antialias: true, localClippingEnabled: true, powerPreference: 'high-performance' }}
+            onCreated={({ gl }) => attachWebGLContextRecovery(gl)}
+          >
             <color attach="background" args={['#F4F6F9']} />
             {viewport.cameraProjection === 'perspective' ? (
               <PerspectiveCamera makeDefault position={[-1.75, 1.05, 1.85]} fov={38} near={0.05} far={50} />

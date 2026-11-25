@@ -39,6 +39,7 @@ import {
 } from '../geometry/RealInternetEngineMesh';
 import { animationRuntime } from '../animationRuntime';
 import { CadDropdown, SafeRangeSlider } from '@/components/ui/CadPrimitives';
+import { attachWebGLContextRecovery, usePageVisibility } from '@/hooks/usePageVisibility';
 
 const CAMERA_PRESET_POSITIONS: Record<CameraPreset, [number, number, number]> = {
   isometric: [-1.9, 1.15, 2.05],
@@ -169,6 +170,8 @@ export function PistonEngineViewport() {
   const selectedMeta = viewport.selectedPartId
     ? PISTON_ENGINE_PARTS[viewport.selectedPartId]?.label ?? viewport.selectedPartId
     : null;
+
+  const isPageVisible = usePageVisibility();
 
   const coverModes: Array<{ id: EngineCoverMode; label: string }> = [
     { id: 'full_cover', label: 'Full Assembly' },
@@ -400,7 +403,13 @@ export function PistonEngineViewport() {
       {/* 3D Canvas */}
       <div className="relative flex-1 min-h-[300px]">
         <PistonWebGLErrorBoundary>
-          <Canvas shadows dpr={[1, 2]} gl={{ antialias: true, localClippingEnabled: true }}>
+          <Canvas
+            frameloop={isPageVisible ? 'always' : 'demand'}
+            shadows
+            dpr={[1, 1.5]}
+            gl={{ antialias: true, localClippingEnabled: true, powerPreference: 'high-performance' }}
+            onCreated={({ gl }) => attachWebGLContextRecovery(gl)}
+          >
             <color attach="background" args={['#F4F6F9']} />
             {viewport.cameraProjection === 'perspective' ? (
               <PerspectiveCamera makeDefault position={[-1.9, 1.15, 2.05]} fov={38} near={0.05} far={50} />

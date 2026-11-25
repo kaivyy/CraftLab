@@ -44,6 +44,25 @@ import {
   ResetButton,
 } from '@/components/ui/CadPrimitives';
 
+const CAMSHAFT_UI_STORAGE_KEY = 'craftlab.camshaftUi.v1';
+
+interface SavedCamshaftUi {
+  unitSystem?: CamUnitSystem;
+  manualCrankDeg?: number;
+  sourceTab?: 'preset' | 'custom_measure';
+  mobileSheetExpanded?: boolean;
+}
+
+function loadSavedCamshaftUi(): SavedCamshaftUi {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return {};
+    const raw = window.localStorage.getItem(CAMSHAFT_UI_STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as SavedCamshaftUi) : {};
+  } catch {
+    return {};
+  }
+}
+
 export function CamshaftStudioView() {
   const {
     camshaftParams,
@@ -53,16 +72,39 @@ export function CamshaftStudioView() {
     setRoute,
   } = useAppStore();
 
-  const [unitSystem, setUnitSystem] = useState<CamUnitSystem>('metric');
-  const [manualCrankDeg, setManualCrankDeg] = useState(360);
+  const [savedInitialUi] = useState<SavedCamshaftUi>(() => loadSavedCamshaftUi());
+  const [unitSystem, setUnitSystem] = useState<CamUnitSystem>(() =>
+    savedInitialUi.unitSystem === 'imperial' ? 'imperial' : 'metric'
+  );
+  const [manualCrankDeg, setManualCrankDeg] = useState<number>(() =>
+    typeof savedInitialUi.manualCrankDeg === 'number' && Number.isFinite(savedInitialUi.manualCrankDeg)
+      ? Math.min(720, Math.max(0, savedInitialUi.manualCrankDeg))
+      : 360
+  );
   const [selectedShaftId, setSelectedShaftId] = useState<string>('all');
-  const [sourceTab, setSourceTab] = useState<'preset' | 'custom_measure'>('preset');
+  const [sourceTab, setSourceTab] = useState<'preset' | 'custom_measure'>(() =>
+    savedInitialUi.sourceTab === 'custom_measure' ? 'custom_measure' : 'preset'
+  );
   const [showMetrologyGuide, setShowMetrologyGuide] = useState(false);
-  const [mobileSheetExpanded, setMobileSheetExpanded] = useState(false);
+  const [mobileSheetExpanded, setMobileSheetExpanded] = useState<boolean>(() =>
+    Boolean(savedInitialUi.mobileSheetExpanded)
+  );
   const [showEquations, setShowEquations] = useState(false);
   const [isDesktop, setIsDesktop] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
   );
+
+  useEffect(() => {
+    try {
+      if (typeof window === 'undefined' || !window.localStorage) return;
+      window.localStorage.setItem(
+        CAMSHAFT_UI_STORAGE_KEY,
+        JSON.stringify({ unitSystem, manualCrankDeg, sourceTab, mobileSheetExpanded })
+      );
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [unitSystem, manualCrankDeg, sourceTab, mobileSheetExpanded]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
