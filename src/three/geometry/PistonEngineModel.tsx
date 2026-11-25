@@ -7,6 +7,8 @@ import {
   computePistonKinematics,
   computePistonPartDimensions,
   computePistonTargetSpool,
+  PISTON_MM_TO_SCENE,
+  verifyPiston3DHeadGeometry,
   type PistonEngineParams,
 } from '@/modules/piston-engine/pistonEngine';
 import { useAppStore, type VisualizationMode } from '@/stores/useAppStore';
@@ -103,7 +105,7 @@ interface PistonEngineModelProps {
   exhaustGasTempC?: number;
 }
 
-const MM_TO_SCENE = 0.0028;
+const MM_TO_SCENE = PISTON_MM_TO_SCENE;
 
 /** Compute normalized 4-stroke valve lift factor [0..1] via exact sin^2 lobe profile. */
 function computeValveLiftFactor(
@@ -439,6 +441,22 @@ function createRockerArmGeometry(
   geom.rotateY(Math.PI / 2);
   geom.computeVertexNormals();
   return geom;
+}
+
+/** Build curved forged Y-fork / dogleg rocker prong from spine (0, archY, zStart) to valve tip (targetX, archY, zEnd). */
+function createRockerForkProngGeometry(
+  targetX: number,
+  zStart: number,
+  zEnd: number,
+  archY: number,
+  wireR: number
+): THREE.TubeGeometry {
+  const pts = [
+    new THREE.Vector3(0, archY * 0.72, zStart),
+    new THREE.Vector3(targetX * 0.55, archY, (zStart + zEnd) * 0.5),
+    new THREE.Vector3(targetX, archY * 0.68, zEnd),
+  ];
+  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 12, wireR, 8, false);
 }
 
 /**
@@ -970,9 +988,10 @@ export function PistonEngineModel({
 
   const kin = useMemo(() => computePistonKinematics(pistonParams), [pistonParams]);
   const dims = useMemo(() => computePistonPartDimensions(pistonParams), [pistonParams]);
+  const headGeo = useMemo(() => verifyPiston3DHeadGeometry(pistonParams), [pistonParams]);
   const ax = dims.layout;
 
-  const rBore = pistonParams.boreMm * 0.5 * MM_TO_SCENE;
+  const rBore = headGeo.rBoreScene;
   const rCrank = kin.crankRadiusMm * MM_TO_SCENE;
   const lRod = pistonParams.conRodLengthMm * MM_TO_SCENE;
   const xBlockRear = ax.xBlockRearMm * MM_TO_SCENE;
@@ -1038,12 +1057,21 @@ export function PistonEngineModel({
   const isOhvValley = !isRadial && vtArch === 'ohv_pushrod';
   const isSohc = !isRadial && vtArch === 'sohc';
   const isDohc = !isRadial && vtArch === 'dohc';
-  const intakeValvesCount =
-    pistonParams.intakeValvesPerCyl ?? (pistonParams.valvesPerCyl >= 4 ? 2 : 1);
-  const exhaustValvesCount =
-    pistonParams.exhaustValvesPerCyl ?? (pistonParams.valvesPerCyl >= 4 ? 2 : 1);
-  const inXOffsets = !isDohc || intakeValvesCount < 2 ? [0] : [-rBore * 0.34, rBore * 0.34];
-  const exXOffsets = !isDohc || exhaustValvesCount < 2 ? [0] : [-rBore * 0.34, rBore * 0.34];
+  const isDiesel = headGeo.isDiesel;
+  const isAirFinned = headGeo.coolingStyle === 'air_finned';
+  const isHorizontalSingle = headGeo.cylinderOrientation === 'horizontal';
+  const horizontalTiltRad = headGeo.horizontalTiltRad;
+  const inCount = headGeo.inCount;
+  const exCount = headGeo.exCount;
+  const isOhvSplitZ = isOhvValley && (inCount > 1 || exCount > 1 || isDiesel);
+  const inGroupX = headGeo.inGroupXScene;
+  const exGroupX = headGeo.exGroupXScene;
+  const inXOffsets = headGeo.inXOffsetsScene;
+  const exXOffsets = headGeo.exXOffsetsScene;
+  const sohcLobeOffsetX = headGeo.sohcLobeOffsetXScene;
+  const finOuterR = headGeo.finOuterRScene;
+  const finOffsets = headGeo.finRelOffsets;
+  const rInjector = headGeo.injectorBodyRScene;
   const inPeakOffsetDeg = camAnalysis
     ? 360 +
       camshaftParams.intakeCenterlineDegCA +
@@ -1055,42 +1083,53 @@ export function PistonEngineModel({
       (camshaftParams.lobeAngularTrimDegCam ?? 0) * 2
     : 255;
 
-  // Exact zero-gap valvetrain kinematic chain per architecture (DOHC 4V, SOHC 2V, OHV Cam-in-Block Pushrod)
+  // Exact zero-gap valvetrain kinematic chain per architecture (DOHC 2V-4V, SOHC 2V-4V, OHV Pushrod)
   const valveHalfRad = ((dims.valveIncludedAngleDeg * 0.5) * Math.PI) / 180;
   const valveLen = dims.valveLengthMm * MM_TO_SCENE;
   const springH = valveLen * 0.56;
   const springSeatOffsetY = valveLen - 0.005 - springH;
   const ySeatLocal = -headCastingH * 0.42;
-  const zSeatAbs = rBore * 0.34;
+  const zSeatInAbs = headGeo.zSeatInScene;
+  const zSeatExAbs = headGeo.zSeatExScene;
   const yTipLocal = ySeatLocal + valveLen * Math.cos(valveHalfRad);
-  const zTipAbs = zSeatAbs + valveLen * Math.sin(valveHalfRad);
+  const zTipInAbs = zSeatInAbs + valveLen * Math.sin(valveHalfRad);
+  const zTipExAbs = zSeatExAbs + valveLen * Math.sin(valveHalfRad);
+  const zTipAbs = Math.max(zTipInAbs, zTipExAbs);
 
   const rCamBase = dims.camBaseCircleDiaMm * 0.5 * MM_TO_SCENE;
   const camLobeLift = dims.camLobeLiftMm * MM_TO_SCENE;
   const rRoller = dims.rollerFollowerDiaMm * 0.5 * MM_TO_SCENE;
   const rCamJournal = Math.min(rCamBase * 0.84, dims.camshaftJournalDiaMm * 0.5 * MM_TO_SCENE * 0.82);
 
-  // DOHC finger follower geometry
-  const zGap = Math.max(rBore * 0.14, camZAbs - zTipAbs);
-  const rockerLCam = Math.min(rBore * 0.78, zGap / Math.max(0.35, dims.rockerArmRatio - 1));
-  const zPivotAbs = camZAbs + rockerLCam;
-  const rockerLValve = zPivotAbs - zTipAbs;
+  // DOHC finger follower geometry (per-side zero-gap length for 2V / 3V / 4V)
+  const zGapIn = Math.max(rBore * 0.14, camZAbs - zTipInAbs);
+  const zGapEx = Math.max(rBore * 0.14, camZAbs - zTipExAbs);
+  const rockerLCamIn = Math.min(rBore * 0.78, zGapIn / Math.max(0.35, dims.rockerArmRatio - 1));
+  const rockerLCamEx = Math.min(rBore * 0.78, zGapEx / Math.max(0.35, dims.rockerArmRatio - 1));
+  const zPivotInAbs = camZAbs + rockerLCamIn;
+  const zPivotExAbs = camZAbs + rockerLCamEx;
+  const zPivotAbs = Math.max(zPivotInAbs, zPivotExAbs);
+  const rockerLValveIn = zPivotInAbs - zTipInAbs;
+  const rockerLValveEx = zPivotExAbs - zTipExAbs;
   const yPivotLocal = yTipLocal;
   const yCamLocal = yPivotLocal + rRoller + rCamBase;
   const camDeckDist = headDist + yCamLocal;
 
-  // SOHC central overhead cam + Class-1 see-saw rocker geometry (0.000mm contact at z = 0)
-  const zSohcPivot = zTipAbs / (1 + dims.rockerArmRatio);
-  const sohcLCam = zSohcPivot;
-  const sohcLValve = zTipAbs - zSohcPivot;
+  // SOHC central overhead cam + Class-1 see-saw / Y-fork rocker geometry (0.000mm contact at z = 0)
+  const zSohcPivotIn = zTipInAbs / (1 + dims.rockerArmRatio);
+  const sohcLCamIn = zSohcPivotIn;
+  const sohcLValveIn = zTipInAbs - zSohcPivotIn;
+  const zSohcPivotEx = zTipExAbs / (1 + dims.rockerArmRatio);
+  const sohcLCamEx = zSohcPivotEx;
+  const sohcLValveEx = zTipExAbs - zSohcPivotEx;
   const yCamSohc = yTipLocal - (rRoller + rCamBase);
   const sohcCamDeckDist = headDist + yCamSohc;
 
-  // OHV Cam-in-Block + V-valley pushrod geometry (inline valves tilted outward, valley pushrods)
-  const zSeatOhvAbs = rBore * 0.12;
-  const zOhvTipAbs = zSeatOhvAbs + valveLen * Math.sin(valveHalfRad);
-  const ohvLValve = zOhvTipAbs;
-  const ohvLInner = zOhvTipAbs / Math.max(1.2, dims.rockerArmRatio);
+  // OHV Cam-in-Block + V-valley pushrod geometry
+  const ohvLValveIn = zTipInAbs;
+  const ohvLInnerIn = zTipInAbs / Math.max(1.2, dims.rockerArmRatio);
+  const ohvLValveEx = zTipExAbs;
+  const ohvLInnerEx = zTipExAbs / Math.max(1.2, dims.rockerArmRatio);
   const yOhvCam = Math.max(rCrank * 1.62, (rCrankSpr + rCamSpr) * 1.18);
 
   const activeCamDeckDist = isOhvValley
@@ -1102,14 +1141,21 @@ export function PistonEngineModel({
   const headHalfW = isRadial
     ? rBore * 1.18
     : isOhvValley
-      ? Math.max(rBore * 0.94, zOhvTipAbs + rBore * 0.28)
+      ? Math.max(rBore * 0.94, zTipAbs + rBore * 0.28)
       : isSohc
         ? Math.max(rBore * 1.04, zTipAbs + rBore * 0.24)
         : Math.max(rBore * 1.18, camZAbs + rBore * 0.42, zPivotAbs + rBore * 0.22);
 
   const maxLift = dims.maxValveLiftMm * MM_TO_SCENE;
-  const rValveIn = dims.intakeValveDiaMm * 0.5 * MM_TO_SCENE;
-  const rValveEx = dims.exhaustValveDiaMm * 0.5 * MM_TO_SCENE;
+  const rValveIn = headGeo.visualInValveRScene;
+  const rValveEx = headGeo.visualExValveRScene;
+  const minPairHalfScene = Math.min(
+    inCount === 2 ? Math.abs(inXOffsets[1] ?? rBore * 0.34) : Infinity,
+    exCount === 2 ? Math.abs(exXOffsets[1] ?? rBore * 0.34) : Infinity
+  );
+  const springCoilR = Math.min(rBore * 0.125, minPairHalfScene * 0.72, Math.min(rValveIn, rValveEx) * 0.56);
+  const springWireR = springCoilR * 0.19;
+  const retainerR = springCoilR * 1.02;
   const coverBaseHeadY = headCastingH * 0.46;
   const coverHeight = isRadial
     ? Math.max(0.032, dims.valveCoverHeightMm * MM_TO_SCENE * 0.45)
@@ -1370,17 +1416,59 @@ export function PistonEngineModel({
           isBoxer
             ? camZAbs + rCamSpr + rBore * 0.7
             : Math.max(
-                camDeckDist * maxBankCos + camZAbs * (1 - minBankCos) + rCamSpr + rBore * 0.75,
-                camDeckDist * maxBankCos + rBore * 1.15
+                activeCamDeckDist * maxBankCos + camZAbs * (1 - minBankCos) + rCamSpr + rBore * 0.75,
+                activeCamDeckDist * maxBankCos + rBore * 1.15
               )
         );
     const yBottom = isRadial ? -radialSpan * 0.5 : -(cylBaseR * 0.55 + sumpDepth + rBore * 0.18);
-    const spanY = Math.max(0.35, yTop - yBottom);
-    const midY = (yTop + yBottom) * 0.5;
     const spanX = Math.max(
       0.45,
       Math.max(xBelt, xAcBelt) - Math.min(xFlywheel, xTimingRear - camSprW * 0.5) + rBore * 1.1
     );
+
+    if (isHorizontalSingle && !isRadial) {
+      const cosT = Math.cos(horizontalTiltRad);
+      const sinT = Math.sin(horizontalTiltRad);
+      const zBoundIn = Math.max(headHalfW + rBore * 0.6, oilFilterBossZ + rOilFilter * 1.9, rFlywheel);
+      const zBoundEx = Math.max(headHalfW + rBore * 1.35, rFlywheel);
+      const samplePts: Array<[number, number]> = [
+        [yBottom, -rBore * 1.1],
+        [yBottom, rBore * 1.1],
+        [yTop, -headHalfW],
+        [yTop, headHalfW],
+        [activeCamDeckDist + rBore * 0.64 + rBore * 0.44, zBoundIn],
+        [headDist - rBore * 0.74 - rExRunner * 1.45, -zBoundEx],
+        [-rFlywheel, -rFlywheel],
+        [-rFlywheel, rFlywheel],
+        [rFlywheel, -rFlywheel],
+        [rFlywheel, rFlywheel],
+        [-cylBaseR * 0.26 - rOilFilter, zBoundIn],
+      ];
+      let yRotMax = -Infinity;
+      let yRotMin = Infinity;
+      let zRotMax = -Infinity;
+      let zRotMin = Infinity;
+      for (const [py, pz] of samplePts) {
+        const ry = py * cosT - pz * sinT;
+        const rz = py * sinT + pz * cosT;
+        yRotMax = Math.max(yRotMax, ry);
+        yRotMin = Math.min(yRotMin, ry);
+        zRotMax = Math.max(zRotMax, rz);
+        zRotMin = Math.min(zRotMin, rz);
+      }
+      const spanY = Math.max(0.35, yRotMax - yRotMin);
+      const spanZ = Math.max(0.45, zRotMax - zRotMin);
+      const midY = (yRotMax + yRotMin) * 0.5;
+      const raw = Math.min(1.86 / Math.max(spanX, spanZ, spanY), 1.14 / spanY);
+      const scale = Math.max(0.4, Math.min(1.2, raw));
+      return {
+        modelFitScale: scale,
+        centerYOffset: Math.max(-midY * scale, -0.58 - yRotMin * scale),
+      };
+    }
+
+    const spanY = Math.max(0.35, yTop - yBottom);
+    const midY = (yTop + yBottom) * 0.5;
     const spanZ = isRadial
       ? radialSpan
       : isBoxer
@@ -1396,18 +1484,28 @@ export function PistonEngineModel({
     banks,
     isRadial,
     isBoxer,
+    isHorizontalSingle,
+    horizontalTiltRad,
     cylTop,
     headCastingH,
+    headDist,
+    headHalfW,
     rBore,
     feadSpec.maxNodeY,
     camZAbs,
     rCamSpr,
-    camDeckDist,
+    camSprW,
+    activeCamDeckDist,
     sumpDepth,
     cylBaseR,
     xBelt,
     xAcBelt,
     xFlywheel,
+    xTimingRear,
+    oilFilterBossZ,
+    rOilFilter,
+    rFlywheel,
+    rExRunner,
     blockLen,
   ]);
 
@@ -1777,7 +1875,7 @@ export function PistonEngineModel({
       const rawNoseR = rawBaseR + Math.max(0, rawCamLiftMm);
       const camScale = Math.min(
         rCamBase / rawBaseR,
-        (rCamBase + camLobeLift * 1.15) / Math.max(rawBaseR + 0.5, rawNoseR)
+        (rCamBase + camLobeLift * 0.98) / Math.max(rawBaseR + 0.5, rawNoseR)
       );
       const xScale = Math.min(camScale, (rBore * 0.28) / lobeW);
       geom.scale(xScale, camScale, camScale);
@@ -1791,12 +1889,70 @@ export function PistonEngineModel({
     const exCamLobeGeom = camAnalysis
       ? buildLinkedCamLobeGeom(camAnalysis.exhaustProfile, camshaftParams.exhaustCamLiftMm)
       : camLobeGeom;
-    const rockerArmGeom = isOhvValley
-      ? createClass1RockerGeometry(ohvLInner, ohvLValve, rRoller, rBore * 0.15)
+    const sohcInNeedsDogleg = inCount === 1 && Math.abs(inGroupX - -sohcLobeOffsetX) > 1e-4;
+    const sohcExNeedsDogleg = exCount === 1 && Math.abs(exGroupX - sohcLobeOffsetX) > 1e-4;
+    const inRockerArmGeom = isOhvValley
+      ? createClass1RockerGeometry(ohvLInnerIn, ohvLValveIn, rRoller, rBore * 0.15)
       : isSohc
-        ? createClass1RockerGeometry(sohcLCam, sohcLValve, rRoller, rBore * 0.15)
-        : createRockerArmGeometry(rockerLValve, rockerLCam, rRoller, rBore * 0.16);
-    const springGeom = createHelicalSpringGeometry(rBore * 0.125, springH, rBore * 0.024);
+        ? createClass1RockerGeometry(
+            sohcLCamIn,
+            sohcInNeedsDogleg ? sohcLValveIn * 0.42 : sohcLValveIn,
+            rRoller,
+            rBore * 0.15
+          )
+        : createRockerArmGeometry(rockerLValveIn, rockerLCamIn, rRoller, rBore * 0.16);
+    const exRockerArmGeom = isOhvValley
+      ? createClass1RockerGeometry(ohvLInnerEx, ohvLValveEx, rRoller, rBore * 0.15)
+      : isSohc
+        ? createClass1RockerGeometry(
+            sohcLCamEx,
+            sohcExNeedsDogleg ? sohcLValveEx * 0.42 : sohcLValveEx,
+            rRoller,
+            rBore * 0.15
+          )
+        : createRockerArmGeometry(rockerLValveEx, rockerLCamEx, rRoller, rBore * 0.16);
+
+    const forkWireR = Math.max(0.004, rBore * 0.036);
+    const buildSohcForks = (
+      xOffs: number[],
+      groupX: number,
+      lobeX: number,
+      lValve: number,
+      dirSign: 1 | -1
+    ) => {
+      const needsFork = xOffs.length === 2 || Math.abs(groupX - lobeX) > 1e-4;
+      if (!isSohc || !needsFork) return [];
+      const zStart = xOffs.length === 1 ? -lValve * 0.42 : -lValve * 0.36;
+      return xOffs.map((vx) => {
+        const localVx = (dirSign > 0 ? -1 : 1) * (groupX + vx - lobeX);
+        return createRockerForkProngGeometry(localVx, zStart, -lValve, rRoller * 0.42, forkWireR);
+      });
+    };
+    const sohcInForkGeomsPos = buildSohcForks(inXOffsets, inGroupX, -sohcLobeOffsetX, sohcLValveIn, 1);
+    const sohcInForkGeomsNeg = buildSohcForks(inXOffsets, inGroupX, -sohcLobeOffsetX, sohcLValveIn, -1);
+    const sohcExForkGeomsPos = buildSohcForks(exXOffsets, exGroupX, sohcLobeOffsetX, sohcLValveEx, 1);
+    const sohcExForkGeomsNeg = buildSohcForks(exXOffsets, exGroupX, sohcLobeOffsetX, sohcLValveEx, -1);
+
+    const ohvSplitLobeOffset = rBore * 0.22;
+    const buildOhvForks = (
+      xOffs: number[],
+      groupX: number,
+      lobeX: number,
+      lValve: number,
+      rotYSign: 1 | -1
+    ) => {
+      if (!isOhvSplitZ) return [];
+      return xOffs.map((vx) => {
+        const localVx = rotYSign * (groupX + vx - lobeX);
+        return createRockerForkProngGeometry(localVx, -lValve * 0.36, -lValve, rRoller * 0.42, forkWireR);
+      });
+    };
+    const ohvInForkGeomsPos = buildOhvForks(inXOffsets, inGroupX, -ohvSplitLobeOffset, ohvLValveIn, 1);
+    const ohvInForkGeomsNeg = buildOhvForks(inXOffsets, inGroupX, -ohvSplitLobeOffset, ohvLValveIn, -1);
+    const ohvExForkGeomsPos = buildOhvForks(exXOffsets, exGroupX, ohvSplitLobeOffset, ohvLValveEx, 1);
+    const ohvExForkGeomsNeg = buildOhvForks(exXOffsets, exGroupX, ohvSplitLobeOffset, ohvLValveEx, -1);
+
+    const springGeom = createHelicalSpringGeometry(springCoilR, springH, springWireR);
     const turboBladeGeom = createTurboAirfoilBladeGeometry(rBore);
 
     const crankcaseGeom = createCrankcaseSaddleGeometry(
@@ -1945,7 +2101,16 @@ export function PistonEngineModel({
       rodBeamGeom,
       camLobeGeom,
       exCamLobeGeom,
-      rockerArmGeom,
+      inRockerArmGeom,
+      exRockerArmGeom,
+      sohcInForkGeomsPos,
+      sohcInForkGeomsNeg,
+      sohcExForkGeomsPos,
+      sohcExForkGeomsNeg,
+      ohvInForkGeomsPos,
+      ohvInForkGeomsNeg,
+      ohvExForkGeomsPos,
+      ohvExForkGeomsNeg,
       springGeom,
       turboBladeGeom,
       crankcaseGeom,
@@ -1985,14 +2150,30 @@ export function PistonEngineModel({
     rCamBase,
     camLobeLift,
     rRoller,
-    rockerLValve,
-    rockerLCam,
-    sohcLValve,
-    sohcLCam,
-    ohvLValve,
-    ohvLInner,
+    rockerLValveIn,
+    rockerLCamIn,
+    rockerLValveEx,
+    rockerLCamEx,
+    sohcLValveIn,
+    sohcLCamIn,
+    sohcLValveEx,
+    sohcLCamEx,
+    ohvLValveIn,
+    ohvLInnerIn,
+    ohvLValveEx,
+    ohvLInnerEx,
     isOhvValley,
+    isOhvSplitZ,
     isSohc,
+    inCount,
+    exCount,
+    inGroupX,
+    exGroupX,
+    inXOffsets,
+    exXOffsets,
+    sohcLobeOffsetX,
+    springCoilR,
+    springWireR,
     maxLift,
     rInRunner,
     rExRunner,
@@ -2107,7 +2288,18 @@ export function PistonEngineModel({
       if (cadGeoms.exCamLobeGeom !== cadGeoms.camLobeGeom) {
         cadGeoms.exCamLobeGeom.dispose();
       }
-      cadGeoms.rockerArmGeom.dispose();
+      cadGeoms.inRockerArmGeom.dispose();
+      cadGeoms.exRockerArmGeom.dispose();
+      [
+        ...cadGeoms.sohcInForkGeomsPos,
+        ...cadGeoms.sohcInForkGeomsNeg,
+        ...cadGeoms.sohcExForkGeomsPos,
+        ...cadGeoms.sohcExForkGeomsNeg,
+        ...cadGeoms.ohvInForkGeomsPos,
+        ...cadGeoms.ohvInForkGeomsNeg,
+        ...cadGeoms.ohvExForkGeomsPos,
+        ...cadGeoms.ohvExForkGeomsNeg,
+      ].forEach((g) => g.dispose());
       cadGeoms.springGeom.dispose();
       cadGeoms.turboBladeGeom.dispose();
       cadGeoms.crankcaseGeom.dispose();
@@ -2276,7 +2468,8 @@ export function PistonEngineModel({
       const liftIn = fIn * maxLift;
       const liftEx = fEx * maxLift;
       const cosValve = Math.max(0.5, Math.cos(valveHalfRad));
-      const rArmLen = isOhvValley ? ohvLValve : isSohc ? sohcLValve : rockerLValve;
+      const rArmLenIn = isOhvValley ? ohvLValveIn : isSohc ? sohcLValveIn : rockerLValveIn;
+      const rArmLenEx = isOhvValley ? ohvLValveEx : isSohc ? sohcLValveEx : rockerLValveEx;
 
       const vIn = intakeValveRefs.current[i];
       if (vIn) vIn.position.y = -liftIn / cosValve;
@@ -2285,7 +2478,7 @@ export function PistonEngineModel({
       const rIn = intakeRockerRefs.current[i];
       if (rIn) {
         if (isRadial) rIn.rotation.z = Math.atan2(liftIn, Math.max(0.01, Math.abs(xTiming * 0.14)));
-        else rIn.rotation.x = -Math.atan2(liftIn, Math.max(0.01, rArmLen));
+        else rIn.rotation.x = -Math.atan2(liftIn, Math.max(0.01, rArmLenIn));
       }
       const pIn = intakePushrodRefs.current[i];
       if (pIn && isOhvValley) pIn.position.y = fIn * camLobeLift;
@@ -2297,7 +2490,7 @@ export function PistonEngineModel({
       const rEx = exhaustRockerRefs.current[i];
       if (rEx) {
         if (isRadial) rEx.rotation.z = Math.atan2(liftEx, Math.max(0.01, Math.abs(xTiming * 0.14)));
-        else rEx.rotation.x = -Math.atan2(liftEx, Math.max(0.01, rArmLen));
+        else rEx.rotation.x = -Math.atan2(liftEx, Math.max(0.01, rArmLenEx));
       }
       const pEx = exhaustPushrodRefs.current[i];
       if (pEx && isOhvValley) pEx.position.y = fEx * camLobeLift;
@@ -2358,6 +2551,7 @@ export function PistonEngineModel({
 
   return (
     <group position={[0, centerYOffset, 0]} scale={modelFitScale}>
+      <group rotation={[horizontalTiltRad, 0, 0]}>
       {/* 1. Forged Crankshaft, Counterweight Webs, Flywheel, Timing Sprocket & Damper Pulley */}
       <group
         visible={pCrank.visible}
@@ -2905,10 +3099,12 @@ export function PistonEngineModel({
                   clippingPlanes={pBlock.clippingPlanes}
                 />
               </mesh>
-              {pistonParams.coolingStyle === 'air_finned' ? (
-                [-0.36, -0.24, -0.12, 0, 0.12, 0.24, 0.36].map((rf) => (
+              {isAirFinned ? (
+                finOffsets.map((rf) => (
                   <mesh key={rf} position={[0, cylActualLen * rf, 0]}>
-                    <cylinderGeometry args={[cylOuterR * 1.24, cylOuterR * 1.24, 0.0038, 28]} />
+                    <cylinderGeometry
+                      args={[finOuterR, finOuterR, Math.min(0.0038, cylActualLen * 0.045), 28]}
+                    />
                     <meshStandardMaterial
                       color={pBlock.isSelected ? '#00D9FF' : '#94A3B8'}
                       metalness={0.8}
@@ -2987,17 +3183,17 @@ export function PistonEngineModel({
           );
         })}
 
-        {/* Per-Cylinder Copper MLS Fire Rings, Spark Plugs, Inclined Valves, Pivots & Rocker Arms (DOHC / SOHC / OHV) */}
+        {/* Per-Cylinder Copper MLS Fire Rings, Spark Plugs / Diesel Injectors, Valves, Pivots & Rocker Arms */}
         {kin.cylinders.map((c, idx) => {
           const uy = Math.cos(c.bankAngleRad);
           const uz = Math.sin(c.bankAngleRad);
           const zS = isVOrBoxer && c.bankIndex === 1 ? -1 : 1;
           const hlaHeight = Math.max(0.018, yPivotLocal - headCastingH * 0.2);
           const hlaBaseY = yPivotLocal - hlaHeight;
-          const ohvVxIn = -rBore * 0.24;
-          const ohvVxEx = rBore * 0.24;
-          const sohcVxIn = -rBore * 0.2;
-          const sohcVxEx = rBore * 0.2;
+          const ohvCamLobeX = isOhvSplitZ ? rBore * 0.22 : Math.abs(inGroupX);
+          const glowPlugX = isOhvValley && !isOhvSplitZ ? 0 : exCount === 2 ? 0 : rBore * 0.44;
+          const glowPlugZ = isOhvValley && !isOhvSplitZ ? zS * rBore * 0.62 : -zS * rBore * 0.64;
+          const glowPlugTilt = isOhvValley && !isOhvSplitZ ? zS * 0.52 : -zS * 0.52;
           return (
             <group
               key={c.index}
@@ -3013,45 +3209,100 @@ export function PistonEngineModel({
                 <meshStandardMaterial color="#D97706" metalness={0.9} roughness={0.24} />
               </mesh>
 
-              {/* Ceramic Insulator Spark Plug (Central on DOHC, Angled Exhaust Shoulder on SOHC/OHV) */}
-              <group
-                position={[
-                  0,
-                  isOhvValley
-                    ? headCastingH * 0.22
-                    : isSohc
-                      ? headCastingH * 0.34
-                      : headCastingH * 0.45,
-                  isOhvValley
-                    ? -zS * rBore * 0.66
-                    : isSohc
-                      ? -zS * rBore * 0.6
-                      : 0,
-                ]}
-                rotation={[
-                  isOhvValley ? -zS * 0.58 : isSohc ? -zS * 0.32 : 0,
-                  0,
-                  0,
-                ]}
-              >
-                <mesh>
-                  <cylinderGeometry args={[rBore * 0.09, rBore * 0.09, 0.022, 6]} />
-                  <meshStandardMaterial color="#94A3B8" metalness={0.92} roughness={0.18} />
-                </mesh>
-                <mesh position={[0, 0.024, 0]}>
-                  <cylinderGeometry args={[rBore * 0.068, rBore * 0.075, 0.032, 12]} />
-                  <meshStandardMaterial color="#F8FAFC" metalness={0.1} roughness={0.35} />
-                </mesh>
-              </group>
+              {isDiesel ? (
+                <>
+                  {/* Central Machined Common-Rail Piezo/Solenoid Diesel Fuel Injector */}
+                  <group
+                    position={[
+                      0,
+                      isDohc ? headCastingH * 0.22 : headCastingH * 0.26,
+                      isDohc ? 0 : -zS * rBore * 0.14,
+                    ]}
+                    rotation={[isDohc ? 0 : -zS * 0.2, 0, 0]}
+                  >
+                    {/* Hardened Nozzle Tip penetrating combustion roof */}
+                    <mesh position={[0, -headCastingH * 0.46, 0]}>
+                      <cylinderGeometry args={[rInjector * 0.38, rInjector * 0.26, headCastingH * 0.42, 14]} />
+                      <meshStandardMaterial color="#334155" metalness={0.9} roughness={0.22} />
+                    </mesh>
+                    {/* Copper Injector Crush Washer */}
+                    <mesh position={[0, -headCastingH * 0.28, 0]}>
+                      <cylinderGeometry args={[rInjector * 0.52, rInjector * 0.52, 0.003, 14]} />
+                      <meshStandardMaterial color="#D97706" metalness={0.92} roughness={0.2} />
+                    </mesh>
+                    {/* Machined Stainless Injector Barrel & Clamp Sleeve */}
+                    <mesh position={[0, 0, 0]}>
+                      <cylinderGeometry args={[rInjector * 0.86, rInjector * 0.68, headCastingH * 0.52, 16]} />
+                      <meshStandardMaterial color="#CBD5E1" metalness={0.92} roughness={0.18} />
+                    </mesh>
+                    {/* Piezo / Solenoid Actuator Cap + Brass HP Fuel Inlet Nipple */}
+                    <mesh position={[0, headCastingH * 0.34, 0]}>
+                      <cylinderGeometry args={[rInjector, rInjector * 0.92, 0.022, 16]} />
+                      <meshStandardMaterial color="#0F172A" metalness={0.42} roughness={0.44} />
+                    </mesh>
+                    <mesh position={[0, headCastingH * 0.38, zS * rInjector * 0.95]} rotation={[Math.PI / 2, 0, 0]}>
+                      <cylinderGeometry args={[rInjector * 0.28, rInjector * 0.28, rInjector * 0.85, 10]} />
+                      <meshStandardMaterial color="#D97706" metalness={0.9} roughness={0.22} />
+                    </mesh>
+                  </group>
+
+                  {/* Angled Metallic Diesel Glow Plug (Clear of Valves & Springs) */}
+                  <group position={[glowPlugX, headCastingH * 0.14, glowPlugZ]} rotation={[glowPlugTilt, 0, 0]}>
+                    <mesh position={[0, -0.014, 0]}>
+                      <cylinderGeometry args={[rBore * 0.032, rBore * 0.022, 0.022, 10]} />
+                      <meshStandardMaterial color="#F59E0B" emissive="#B45309" emissiveIntensity={0.25} metalness={0.7} roughness={0.3} />
+                    </mesh>
+                    <mesh>
+                      <cylinderGeometry args={[rBore * 0.068, rBore * 0.068, 0.018, 6]} />
+                      <meshStandardMaterial color="#94A3B8" metalness={0.92} roughness={0.18} />
+                    </mesh>
+                    <mesh position={[0, 0.018, 0]}>
+                      <cylinderGeometry args={[rBore * 0.036, rBore * 0.044, 0.022, 10]} />
+                      <meshStandardMaterial color="#D97706" metalness={0.88} roughness={0.22} />
+                    </mesh>
+                  </group>
+                </>
+              ) : (
+                /* Ceramic Insulator Spark Plug (Central on DOHC, Angled Shoulder on SOHC/OHV) */
+                <group
+                  position={[
+                    0,
+                    isOhvValley
+                      ? headCastingH * 0.22
+                      : isSohc
+                        ? headCastingH * 0.34
+                        : headCastingH * 0.45,
+                    isOhvValley
+                      ? -zS * rBore * 0.66
+                      : isSohc
+                        ? -zS * rBore * 0.6
+                        : 0,
+                  ]}
+                  rotation={[
+                    isOhvValley ? -zS * 0.58 : isSohc ? -zS * 0.32 : 0,
+                    0,
+                    0,
+                  ]}
+                >
+                  <mesh>
+                    <cylinderGeometry args={[rBore * 0.09, rBore * 0.09, 0.022, 6]} />
+                    <meshStandardMaterial color="#94A3B8" metalness={0.92} roughness={0.18} />
+                  </mesh>
+                  <mesh position={[0, 0.024, 0]}>
+                    <cylinderGeometry args={[rBore * 0.068, rBore * 0.075, 0.032, 12]} />
+                    <meshStandardMaterial color="#F8FAFC" metalness={0.1} roughness={0.35} />
+                  </mesh>
+                </group>
+              )}
 
               {/* Intake Valves + Helical Springs + Titanium Retainers */}
               <group
                 position={[
-                  isOhvValley ? ohvVxIn : isSohc ? sohcVxIn : 0,
+                  inGroupX,
                   ySeatLocal,
-                  isOhvValley ? -zS * zSeatOhvAbs : zS * zSeatAbs,
+                  isOhvValley && !isOhvSplitZ ? -zS * zSeatInAbs : zS * zSeatInAbs,
                 ]}
-                rotation={[isOhvValley ? -zS * valveHalfRad : zS * valveHalfRad, 0, 0]}
+                rotation={[isOhvValley && !isOhvSplitZ ? -zS * valveHalfRad : zS * valveHalfRad, 0, 0]}
               >
                 <group
                   ref={(el) => {
@@ -3065,11 +3316,11 @@ export function PistonEngineModel({
                         <meshStandardMaterial color="#E2E8F0" metalness={0.94} roughness={0.14} />
                       </mesh>
                       <mesh position={[0, valveLen - 0.006, 0]}>
-                        <cylinderGeometry args={[rBore * 0.125, rBore * 0.095, 0.008, 14]} />
+                        <cylinderGeometry args={[retainerR, retainerR * 0.76, 0.008, 14]} />
                         <meshStandardMaterial color="#64748B" metalness={0.9} roughness={0.22} />
                       </mesh>
                       <mesh position={[0, 0.004, 0]}>
-                        <cylinderGeometry args={[rValveIn * 0.14, rValveIn * 0.48, 0.007, 16]} />
+                        <cylinderGeometry args={[rValveIn * 0.28, rValveIn, 0.007, 16]} />
                         <meshStandardMaterial color="#CBD5E1" metalness={0.9} roughness={0.2} />
                       </mesh>
                     </group>
@@ -3092,9 +3343,9 @@ export function PistonEngineModel({
               {/* Exhaust Valves + Helical Springs + Titanium Retainers */}
               <group
                 position={[
-                  isOhvValley ? ohvVxEx : isSohc ? sohcVxEx : 0,
+                  exGroupX,
                   ySeatLocal,
-                  isOhvValley ? -zS * zSeatOhvAbs : -zS * zSeatAbs,
+                  -zS * zSeatExAbs,
                 ]}
                 rotation={[-zS * valveHalfRad, 0, 0]}
               >
@@ -3110,11 +3361,11 @@ export function PistonEngineModel({
                         <meshStandardMaterial color="#E2E8F0" metalness={0.94} roughness={0.14} />
                       </mesh>
                       <mesh position={[0, valveLen - 0.006, 0]}>
-                        <cylinderGeometry args={[rBore * 0.125, rBore * 0.095, 0.008, 14]} />
+                        <cylinderGeometry args={[retainerR, retainerR * 0.76, 0.008, 14]} />
                         <meshStandardMaterial color="#64748B" metalness={0.9} roughness={0.22} />
                       </mesh>
                       <mesh position={[0, 0.004, 0]}>
-                        <cylinderGeometry args={[rValveEx * 0.14, rValveEx * 0.48, 0.007, 16]} />
+                        <cylinderGeometry args={[rValveEx * 0.28, rValveEx, 0.007, 16]} />
                         <meshStandardMaterial color="#94A3B8" metalness={0.9} roughness={0.22} />
                       </mesh>
                     </group>
@@ -3134,18 +3385,34 @@ export function PistonEngineModel({
                 </group>
               </group>
 
-              {/* Architecture-Specific Rocker Pedestals & Rocker Arms (DOHC Finger Follower / SOHC Class-1 / OHV Pedestal) */}
+              {/* Architecture-Specific Rocker Pedestals & Rocker Arms (DOHC Finger / SOHC Y-Fork / OHV Pedestal) */}
               {isDohc && (
                 <>
                   {[
-                    { dirSign: zS, rockerRef: intakeRockerRefs, xOffs: inXOffsets, tag: 'in' },
-                    { dirSign: -zS, rockerRef: exhaustRockerRefs, xOffs: exXOffsets, tag: 'ex' },
-                  ].map(({ dirSign, rockerRef, xOffs, tag }) => (
+                    {
+                      dirSign: zS,
+                      zPivot: zPivotInAbs,
+                      rLCam: rockerLCamIn,
+                      rGeom: cadGeoms.inRockerArmGeom,
+                      rockerRef: intakeRockerRefs,
+                      xOffs: inXOffsets,
+                      tag: 'in',
+                    },
+                    {
+                      dirSign: -zS,
+                      zPivot: zPivotExAbs,
+                      rLCam: rockerLCamEx,
+                      rGeom: cadGeoms.exRockerArmGeom,
+                      rockerRef: exhaustRockerRefs,
+                      xOffs: exXOffsets,
+                      tag: 'ex',
+                    },
+                  ].map(({ dirSign, zPivot, rLCam, rGeom, rockerRef, xOffs, tag }) => (
                     <React.Fragment key={tag}>
                       {xOffs.map((vx) => (
                         <group
                           key={`hla_${tag}_${vx}`}
-                          position={[vx, hlaBaseY + hlaHeight * 0.5, dirSign * zPivotAbs]}
+                          position={[vx, hlaBaseY + hlaHeight * 0.5, dirSign * zPivot]}
                         >
                           <mesh>
                             <cylinderGeometry args={[rRoller * 0.46, rRoller * 0.58, hlaHeight, 12]} />
@@ -3158,7 +3425,7 @@ export function PistonEngineModel({
                         </group>
                       ))}
                       <group
-                        position={[0, yPivotLocal, dirSign * zPivotAbs]}
+                        position={[0, yPivotLocal, dirSign * zPivot]}
                         rotation={[0, dirSign > 0 ? 0 : Math.PI, 0]}
                       >
                         <group
@@ -3168,14 +3435,14 @@ export function PistonEngineModel({
                         >
                           {xOffs.map((vx) => (
                             <group key={`rkr_${tag}_${vx}`} position={[vx, 0, 0]}>
-                              <mesh geometry={cadGeoms.rockerArmGeom}>
+                              <mesh geometry={rGeom}>
                                 <meshStandardMaterial color="#94A3B8" metalness={0.88} roughness={0.24} />
                               </mesh>
-                              <mesh position={[0, 0, -rockerLCam]} rotation={[0, 0, Math.PI / 2]}>
+                              <mesh position={[0, 0, -rLCam]} rotation={[0, 0, Math.PI / 2]}>
                                 <cylinderGeometry args={[rRoller, rRoller, rBore * 0.14, 18]} />
                                 <meshStandardMaterial color="#E2E8F0" metalness={0.94} roughness={0.14} />
                               </mesh>
-                              <mesh position={[0, 0, -rockerLCam]} rotation={[0, 0, Math.PI / 2]}>
+                              <mesh position={[0, 0, -rLCam]} rotation={[0, 0, Math.PI / 2]}>
                                 <cylinderGeometry args={[rRoller * 0.4, rRoller * 0.4, rBore * 0.19, 10]} />
                                 <meshStandardMaterial color="#D97706" metalness={0.88} roughness={0.22} />
                               </mesh>
@@ -3191,50 +3458,107 @@ export function PistonEngineModel({
               {isSohc && (
                 <>
                   {[
-                    { dirSign: zS, vx: sohcVxIn, rockerRef: intakeRockerRefs, tag: 'in' },
-                    { dirSign: -zS, vx: sohcVxEx, rockerRef: exhaustRockerRefs, tag: 'ex' },
-                  ].map(({ dirSign, vx, rockerRef, tag }) => (
-                    <React.Fragment key={tag}>
-                      <group position={[vx, hlaBaseY + hlaHeight * 0.5, dirSign * zSohcPivot]}>
-                        <mesh>
-                          <cylinderGeometry args={[rRoller * 0.5, rRoller * 0.62, hlaHeight, 12]} />
-                          <meshStandardMaterial color="#64748B" metalness={0.86} roughness={0.28} />
-                        </mesh>
-                        <mesh rotation={[0, 0, Math.PI / 2]} position={[0, hlaHeight * 0.5, 0]}>
-                          <cylinderGeometry args={[rRoller * 0.38, rRoller * 0.38, rBore * 0.24, 12]} />
-                          <meshStandardMaterial color="#E2E8F0" metalness={0.92} roughness={0.18} />
-                        </mesh>
-                      </group>
-                      <group
-                        position={[vx, yPivotLocal, dirSign * zSohcPivot]}
-                        rotation={[0, dirSign > 0 ? Math.PI : 0, 0]}
-                      >
-                        <group
-                          ref={(el) => {
-                            rockerRef.current[idx] = el;
-                          }}
-                        >
-                          <mesh geometry={cadGeoms.rockerArmGeom}>
-                            <meshStandardMaterial color="#94A3B8" metalness={0.88} roughness={0.24} />
+                    {
+                      dirSign: zS,
+                      lobeX: -sohcLobeOffsetX,
+                      groupX: inGroupX,
+                      xOffs: inXOffsets,
+                      zPivot: zSohcPivotIn,
+                      lCam: sohcLCamIn,
+                      lValve: sohcLValveIn,
+                      rGeom: cadGeoms.inRockerArmGeom,
+                      forkGeoms: zS > 0 ? cadGeoms.sohcInForkGeomsPos : cadGeoms.sohcInForkGeomsNeg,
+                      rockerRef: intakeRockerRefs,
+                      tag: 'in',
+                    },
+                    {
+                      dirSign: -zS,
+                      lobeX: sohcLobeOffsetX,
+                      groupX: exGroupX,
+                      xOffs: exXOffsets,
+                      zPivot: zSohcPivotEx,
+                      lCam: sohcLCamEx,
+                      lValve: sohcLValveEx,
+                      rGeom: cadGeoms.exRockerArmGeom,
+                      forkGeoms: -zS > 0 ? cadGeoms.sohcExForkGeomsPos : cadGeoms.sohcExForkGeomsNeg,
+                      rockerRef: exhaustRockerRefs,
+                      tag: 'ex',
+                    },
+                  ].map(({ dirSign, lobeX, groupX, xOffs, zPivot, lCam, lValve, rGeom, forkGeoms, rockerRef, tag }) => {
+                    const localValveXs = xOffs.map((vx) => (dirSign > 0 ? -1 : 1) * (groupX + vx - lobeX));
+                    const bridgeSpan =
+                      localValveXs.length === 2 ? Math.abs(localValveXs[1] - localValveXs[0]) : 0;
+                    const bridgeMidX =
+                      localValveXs.length === 2 ? (localValveXs[0] + localValveXs[1]) * 0.5 : 0;
+                    return (
+                      <React.Fragment key={tag}>
+                        <group position={[lobeX, hlaBaseY + hlaHeight * 0.5, dirSign * zPivot]}>
+                          <mesh>
+                            <cylinderGeometry args={[rRoller * 0.5, rRoller * 0.62, hlaHeight, 12]} />
+                            <meshStandardMaterial color="#64748B" metalness={0.86} roughness={0.28} />
                           </mesh>
-                          <mesh position={[0, 0, sohcLCam]} rotation={[0, 0, Math.PI / 2]}>
-                            <cylinderGeometry args={[rRoller, rRoller, rBore * 0.13, 18]} />
-                            <meshStandardMaterial color="#E2E8F0" metalness={0.94} roughness={0.14} />
-                          </mesh>
-                          <mesh position={[0, 0, sohcLCam]} rotation={[0, 0, Math.PI / 2]}>
-                            <cylinderGeometry args={[rRoller * 0.4, rRoller * 0.4, rBore * 0.18, 10]} />
-                            <meshStandardMaterial color="#38BDF8" metalness={0.88} roughness={0.22} />
+                          <mesh rotation={[0, 0, Math.PI / 2]} position={[0, hlaHeight * 0.5, 0]}>
+                            <cylinderGeometry args={[rRoller * 0.38, rRoller * 0.38, rBore * 0.24, 12]} />
+                            <meshStandardMaterial color="#E2E8F0" metalness={0.92} roughness={0.18} />
                           </mesh>
                         </group>
-                      </group>
-                    </React.Fragment>
-                  ))}
+                        <group
+                          position={[lobeX, yPivotLocal, dirSign * zPivot]}
+                          rotation={[0, dirSign > 0 ? Math.PI : 0, 0]}
+                        >
+                          <group
+                            ref={(el) => {
+                              rockerRef.current[idx] = el;
+                            }}
+                          >
+                            <mesh geometry={rGeom}>
+                              <meshStandardMaterial color="#94A3B8" metalness={0.88} roughness={0.24} />
+                            </mesh>
+                            {forkGeoms.map((fg, fi) => (
+                              <mesh key={`fork_${tag}_${fi}`} geometry={fg}>
+                                <meshStandardMaterial color="#CBD5E1" metalness={0.88} roughness={0.22} />
+                              </mesh>
+                            ))}
+                            {localValveXs.length === 2 && (
+                              <mesh
+                                position={[bridgeMidX, rRoller * 0.28, -lValve]}
+                                rotation={[0, 0, Math.PI / 2]}
+                              >
+                                <cylinderGeometry args={[rBore * 0.042, rBore * 0.042, bridgeSpan, 10]} />
+                                <meshStandardMaterial color="#94A3B8" metalness={0.88} roughness={0.22} />
+                              </mesh>
+                            )}
+                            {(forkGeoms.length > 0 ? localValveXs : []).map((lvx, ti) => (
+                              <group key={`tapp_${tag}_${ti}`} position={[lvx, rRoller * 0.22, -lValve]}>
+                                <mesh>
+                                  <cylinderGeometry args={[rBore * 0.058, rBore * 0.058, rRoller * 0.44, 10]} />
+                                  <meshStandardMaterial color="#64748B" metalness={0.86} roughness={0.24} />
+                                </mesh>
+                                <mesh position={[0, rRoller * 0.26, 0]}>
+                                  <cylinderGeometry args={[rBore * 0.042, rBore * 0.042, 0.008, 6]} />
+                                  <meshStandardMaterial color="#D97706" metalness={0.9} roughness={0.2} />
+                                </mesh>
+                              </group>
+                            ))}
+                            <mesh position={[0, 0, lCam]} rotation={[0, 0, Math.PI / 2]}>
+                              <cylinderGeometry args={[rRoller, rRoller, rBore * 0.13, 18]} />
+                              <meshStandardMaterial color="#E2E8F0" metalness={0.94} roughness={0.14} />
+                            </mesh>
+                            <mesh position={[0, 0, lCam]} rotation={[0, 0, Math.PI / 2]}>
+                              <cylinderGeometry args={[rRoller * 0.4, rRoller * 0.4, rBore * 0.18, 10]} />
+                              <meshStandardMaterial color="#38BDF8" metalness={0.88} roughness={0.22} />
+                            </mesh>
+                          </group>
+                        </group>
+                      </React.Fragment>
+                    );
+                  })}
                 </>
               )}
 
               {isOhvValley && (
                 <>
-                  {/* Central OHV Rocker Shaft Pedestal + Dual See-Saw Rockers (Outer Valve Tip <-> Inner V-Valley Pushrod Cup) */}
+                  {/* Central OHV Rocker Shaft Pedestal + Dual See-Saw / Forked Rockers */}
                   <mesh position={[0, hlaBaseY + hlaHeight * 0.5, 0]}>
                     <cylinderGeometry args={[rRoller * 0.55, rRoller * 0.72, hlaHeight, 12]} />
                     <meshStandardMaterial color="#64748B" metalness={0.86} roughness={0.28} />
@@ -3244,29 +3568,78 @@ export function PistonEngineModel({
                     <meshStandardMaterial color="#CBD5E1" metalness={0.92} roughness={0.18} />
                   </mesh>
                   {[
-                    { vx: ohvVxIn, rockerRef: intakeRockerRefs, tag: 'in' },
-                    { vx: ohvVxEx, rockerRef: exhaustRockerRefs, tag: 'ex' },
-                  ].map(({ vx, rockerRef, tag }) => (
-                    <group
-                      key={tag}
-                      position={[vx, yPivotLocal, 0]}
-                      rotation={[0, zS > 0 ? 0 : Math.PI, 0]}
-                    >
-                      <group
-                        ref={(el) => {
-                          rockerRef.current[idx] = el;
-                        }}
-                      >
-                        <mesh geometry={cadGeoms.rockerArmGeom}>
-                          <meshStandardMaterial color="#94A3B8" metalness={0.88} roughness={0.24} />
-                        </mesh>
-                        <mesh position={[0, 0, ohvLInner]}>
-                          <sphereGeometry args={[rRoller * 0.36, 10, 8]} />
-                          <meshStandardMaterial color="#D97706" metalness={0.9} roughness={0.2} />
-                        </mesh>
+                    {
+                      vx: isOhvSplitZ ? -ohvCamLobeX : inGroupX,
+                      groupX: inGroupX,
+                      xOffs: inXOffsets,
+                      rotY: isOhvSplitZ ? (zS > 0 ? Math.PI : 0) : zS > 0 ? 0 : Math.PI,
+                      rotYSign: (isOhvSplitZ ? (zS > 0 ? -1 : 1) : zS > 0 ? 1 : -1) as 1 | -1,
+                      lInner: ohvLInnerIn,
+                      lValve: ohvLValveIn,
+                      rGeom: cadGeoms.inRockerArmGeom,
+                      forkGeoms: isOhvSplitZ
+                        ? zS > 0
+                          ? cadGeoms.ohvInForkGeomsNeg
+                          : cadGeoms.ohvInForkGeomsPos
+                        : [],
+                      rockerRef: intakeRockerRefs,
+                      tag: 'in',
+                    },
+                    {
+                      vx: isOhvSplitZ ? ohvCamLobeX : exGroupX,
+                      groupX: exGroupX,
+                      xOffs: exXOffsets,
+                      rotY: zS > 0 ? 0 : Math.PI,
+                      rotYSign: (zS > 0 ? 1 : -1) as 1 | -1,
+                      lInner: ohvLInnerEx,
+                      lValve: ohvLValveEx,
+                      rGeom: cadGeoms.exRockerArmGeom,
+                      forkGeoms: isOhvSplitZ
+                        ? zS > 0
+                          ? cadGeoms.ohvExForkGeomsPos
+                          : cadGeoms.ohvExForkGeomsNeg
+                        : [],
+                      rockerRef: exhaustRockerRefs,
+                      tag: 'ex',
+                    },
+                  ].map(({ vx, groupX, xOffs, rotY, rotYSign, lInner, lValve, rGeom, forkGeoms, rockerRef, tag }) => {
+                    const localValveXs = xOffs.map((off) => rotYSign * (groupX + off - vx));
+                    const bridgeSpan =
+                      localValveXs.length === 2 ? Math.abs(localValveXs[1] - localValveXs[0]) : 0;
+                    const bridgeMidX =
+                      localValveXs.length === 2 ? (localValveXs[0] + localValveXs[1]) * 0.5 : 0;
+                    return (
+                      <group key={tag} position={[vx, yPivotLocal, 0]} rotation={[0, rotY, 0]}>
+                        <group
+                          ref={(el) => {
+                            rockerRef.current[idx] = el;
+                          }}
+                        >
+                          <mesh geometry={rGeom}>
+                            <meshStandardMaterial color="#94A3B8" metalness={0.88} roughness={0.24} />
+                          </mesh>
+                          {forkGeoms.map((fg, fi) => (
+                            <mesh key={`ohv_fork_${tag}_${fi}`} geometry={fg}>
+                              <meshStandardMaterial color="#CBD5E1" metalness={0.88} roughness={0.22} />
+                            </mesh>
+                          ))}
+                          {localValveXs.length === 2 && (
+                            <mesh
+                              position={[bridgeMidX, rRoller * 0.28, -lValve]}
+                              rotation={[0, 0, Math.PI / 2]}
+                            >
+                              <cylinderGeometry args={[rBore * 0.042, rBore * 0.042, bridgeSpan, 10]} />
+                              <meshStandardMaterial color="#94A3B8" metalness={0.88} roughness={0.22} />
+                            </mesh>
+                          )}
+                          <mesh position={[0, 0, lInner]}>
+                            <sphereGeometry args={[rRoller * 0.36, 10, 8]} />
+                            <meshStandardMaterial color="#D97706" metalness={0.9} roughness={0.2} />
+                          </mesh>
+                        </group>
                       </group>
-                    </group>
-                  ))}
+                    );
+                  })}
                 </>
               )}
             </group>
@@ -3370,17 +3743,18 @@ export function PistonEngineModel({
                         const lx = c.axialXMm * MM_TO_SCENE - camMidX;
                         const inAng = Math.PI - (((c.firingPhaseDeg + inPeakOffsetDeg) * 0.5) * Math.PI) / 180;
                         const exAng = Math.PI - (((c.firingPhaseDeg + exPeakOffsetDeg) * 0.5) * Math.PI) / 180;
+                        const ohvLobeOff = isOhvSplitZ ? rBore * 0.22 : Math.abs(inGroupX);
                         return (
                           <React.Fragment key={`ohv_lobe_${c.index}`}>
                             <mesh
-                              position={[lx - rBore * 0.24, 0, 0]}
+                              position={[lx - ohvLobeOff, 0, 0]}
                               rotation={[inAng, 0, 0]}
                               geometry={cadGeoms.camLobeGeom}
                             >
                               <meshStandardMaterial color="#E2E8F0" metalness={0.92} roughness={0.18} />
                             </mesh>
                             <mesh
-                              position={[lx + rBore * 0.24, 0, 0]}
+                              position={[lx + (isOhvSplitZ ? rBore * 0.22 : Math.abs(exGroupX)), 0, 0]}
                               rotation={[exAng, 0, 0]}
                               geometry={cadGeoms.exCamLobeGeom}
                             >
@@ -3411,20 +3785,32 @@ export function PistonEngineModel({
                       const uz = Math.sin(c.bankAngleRad);
                       const zS = isVOrBoxer && c.bankIndex === 1 ? -1 : 1;
                       const yL = headDist + yPivotLocal;
-                      const zL = zS * ohvLInner;
-                      const cupY = yL * uy - zL * uz;
-                      const cupZ = yL * uz + zL * uy;
-                      const liftY = yOhvCam + rCamBase * 0.88;
-                      const liftZ = Math.sin(c.bankAngleRad) * rCamBase * 0.55;
-                      const prMidY = (liftY + cupY) * 0.5;
-                      const prMidZ = (liftZ + cupZ) * 0.5;
-                      const prDir = new THREE.Vector3(0, cupY - liftY, cupZ - liftZ);
-                      const prLen = Math.max(0.05, prDir.length());
-                      const prQuat = new THREE.Quaternion().setFromUnitVectors(
-                        new THREE.Vector3(0, 1, 0),
-                        prDir.clone().normalize()
-                      );
-                      return [-rBore * 0.24, rBore * 0.24].map((vx, pi) => (
+                      const prItems = [
+                        {
+                          vx: isOhvSplitZ ? -rBore * 0.22 : inGroupX,
+                          zL: isOhvSplitZ ? -zS * ohvLInnerIn : zS * ohvLInnerIn,
+                          pi: 0,
+                        },
+                        {
+                          vx: isOhvSplitZ ? rBore * 0.22 : exGroupX,
+                          zL: zS * ohvLInnerEx,
+                          pi: 1,
+                        },
+                      ];
+                      return prItems.map(({ vx, zL, pi }) => {
+                        const cupY = yL * uy - zL * uz;
+                        const cupZ = yL * uz + zL * uy;
+                        const liftY = yOhvCam + rCamBase * 0.88;
+                        const liftZ = Math.sin(c.bankAngleRad) * rCamBase * 0.55;
+                        const prMidY = (liftY + cupY) * 0.5;
+                        const prMidZ = (liftZ + cupZ) * 0.5;
+                        const prDir = new THREE.Vector3(0, cupY - liftY, cupZ - liftZ);
+                        const prLen = Math.max(0.05, prDir.length());
+                        const prQuat = new THREE.Quaternion().setFromUnitVectors(
+                          new THREE.Vector3(0, 1, 0),
+                          prDir.clone().normalize()
+                        );
+                        return (
                         <group
                           key={`pr_${c.index}_${pi}`}
                           position={[cx + vx, prMidY, prMidZ]}
@@ -3446,7 +3832,8 @@ export function PistonEngineModel({
                             </mesh>
                           </group>
                         </group>
-                      ));
+                        );
+                      });
                     })}
 
                     {/* Narrow Finned Cast-Aluminum OHV Rocker Covers + Oil Cap */}
@@ -3526,14 +3913,14 @@ export function PistonEngineModel({
                             return (
                               <React.Fragment key={`sohc_lobe_${c.index}`}>
                                 <mesh
-                                  position={[lx - rBore * 0.2, 0, 0]}
+                                  position={[lx - sohcLobeOffsetX, 0, 0]}
                                   rotation={[inAng, 0, 0]}
                                   geometry={cadGeoms.camLobeGeom}
                                 >
                                   <meshStandardMaterial color="#E2E8F0" metalness={0.92} roughness={0.18} />
                                 </mesh>
                                 <mesh
-                                  position={[lx + rBore * 0.2, 0, 0]}
+                                  position={[lx + sohcLobeOffsetX, 0, 0]}
                                   rotation={[exAng, 0, 0]}
                                   geometry={cadGeoms.exCamLobeGeom}
                                 >
@@ -3797,28 +4184,61 @@ export function PistonEngineModel({
                               key={c.index}
                               position={[c.axialXMm * MM_TO_SCENE - b.midX, coverHeight * 0.58 + 0.011, 0]}
                             >
-                              <mesh>
-                                <cylinderGeometry args={[rBore * 0.13, rBore * 0.16, 0.022, 16]} />
-                                <meshStandardMaterial
-                                  color="#111827"
-                                  metalness={0.35}
-                                  roughness={0.48}
-                                  transparent={pHeads.transparent}
-                                  opacity={pHeads.opacity}
-                                  depthWrite={pHeads.depthWrite}
-                                />
-                              </mesh>
-                              <mesh position={[0, 0.015, 0]}>
-                                <cylinderGeometry args={[rBore * 0.08, rBore * 0.12, 0.012, 6]} />
-                                <meshStandardMaterial
-                                  color="#334155"
-                                  metalness={0.68}
-                                  roughness={0.32}
-                                  transparent={pHeads.transparent}
-                                  opacity={pHeads.opacity}
-                                  depthWrite={pHeads.depthWrite}
-                                />
-                              </mesh>
+                              {isDiesel ? (
+                                <>
+                                  <mesh>
+                                    <cylinderGeometry args={[rInjector * 1.02, rInjector * 1.15, 0.022, 16]} />
+                                    <meshStandardMaterial
+                                      color="#CBD5E1"
+                                      metalness={0.88}
+                                      roughness={0.22}
+                                      transparent={pHeads.transparent}
+                                      opacity={pHeads.opacity}
+                                      depthWrite={pHeads.depthWrite}
+                                    />
+                                  </mesh>
+                                  <mesh position={[0, 0.015, 0]}>
+                                    <cylinderGeometry args={[rInjector * 0.78, rInjector * 0.88, 0.012, 14]} />
+                                    <meshStandardMaterial
+                                      color="#0F172A"
+                                      metalness={0.45}
+                                      roughness={0.42}
+                                      transparent={pHeads.transparent}
+                                      opacity={pHeads.opacity}
+                                      depthWrite={pHeads.depthWrite}
+                                    />
+                                  </mesh>
+                                  <mesh position={[0, 0.014, zS * rInjector * 0.95]} rotation={[Math.PI / 2, 0, 0]}>
+                                    <cylinderGeometry args={[rInjector * 0.3, rInjector * 0.3, 0.018, 8]} />
+                                    <meshStandardMaterial color="#D97706" metalness={0.9} roughness={0.2} />
+                                  </mesh>
+                                </>
+                              ) : (
+                                <>
+                                  <mesh>
+                                    <cylinderGeometry args={[rBore * 0.13, rBore * 0.16, 0.022, 16]} />
+                                    <meshStandardMaterial
+                                      color="#111827"
+                                      metalness={0.35}
+                                      roughness={0.48}
+                                      transparent={pHeads.transparent}
+                                      opacity={pHeads.opacity}
+                                      depthWrite={pHeads.depthWrite}
+                                    />
+                                  </mesh>
+                                  <mesh position={[0, 0.015, 0]}>
+                                    <cylinderGeometry args={[rBore * 0.08, rBore * 0.12, 0.012, 6]} />
+                                    <meshStandardMaterial
+                                      color="#334155"
+                                      metalness={0.68}
+                                      roughness={0.32}
+                                      transparent={pHeads.transparent}
+                                      opacity={pHeads.opacity}
+                                      depthWrite={pHeads.depthWrite}
+                                    />
+                                  </mesh>
+                                </>
+                              )}
                             </group>
                           ))}
                           {bi === 0 && (
@@ -4262,22 +4682,43 @@ export function PistonEngineModel({
                   />
                 </mesh>
 
-                {/* Anodized Billet Fuel Rail + Per-Cylinder Fuel Injectors */}
+                {/* High-Pressure Diesel Common Rail OR Anodized Gasoline PFI Billet Fuel Rail */}
                 <group position={[b.midX, railY * uy + railZ * wy, railY * uz + railZ * wz]}>
                   <mesh rotation={[0, 0, Math.PI / 2]}>
                     <cylinderGeometry args={[rBore * 0.085, rBore * 0.085, pLen * 0.92, 12]} />
-                    <meshStandardMaterial color="#0284C7" metalness={0.86} roughness={0.22} />
+                    <meshStandardMaterial
+                      color={isDiesel ? '#CBD5E1' : '#0284C7'}
+                      metalness={isDiesel ? 0.92 : 0.86}
+                      roughness={isDiesel ? 0.18 : 0.22}
+                    />
                   </mesh>
-                  {b.cylinders.map((c) => (
-                    <mesh
-                      key={`inj_${c.index}`}
-                      position={[c.axialXMm * MM_TO_SCENE - b.midX, -rBore * 0.14, -zS * rBore * 0.12]}
-                      rotation={[zS * 0.55, 0, 0]}
-                    >
-                      <cylinderGeometry args={[rBore * 0.06, rBore * 0.04, rBore * 0.32, 10]} />
-                      <meshStandardMaterial color="#1E293B" metalness={0.5} roughness={0.4} />
+                  {isDiesel && (
+                    <mesh position={[pLen * 0.48, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
+                      <cylinderGeometry args={[rBore * 0.1, rBore * 0.1, 0.016, 6]} />
+                      <meshStandardMaterial color="#D97706" metalness={0.9} roughness={0.22} />
                     </mesh>
-                  ))}
+                  )}
+                  {b.cylinders.map((c) =>
+                    isDiesel ? (
+                      <mesh
+                        key={`inj_${c.index}`}
+                        position={[c.axialXMm * MM_TO_SCENE - b.midX, 0.01, -zS * rBore * 0.28]}
+                        rotation={[zS * 1.38, 0, 0]}
+                      >
+                        <cylinderGeometry args={[rBore * 0.028, rBore * 0.028, rBore * 0.62, 10]} />
+                        <meshStandardMaterial color="#E2E8F0" metalness={0.94} roughness={0.16} />
+                      </mesh>
+                    ) : (
+                      <mesh
+                        key={`inj_${c.index}`}
+                        position={[c.axialXMm * MM_TO_SCENE - b.midX, -rBore * 0.14, -zS * rBore * 0.12]}
+                        rotation={[zS * 0.55, 0, 0]}
+                      >
+                        <cylinderGeometry args={[rBore * 0.06, rBore * 0.04, rBore * 0.32, 10]} />
+                        <meshStandardMaterial color="#1E293B" metalness={0.5} roughness={0.4} />
+                      </mesh>
+                    )
+                  )}
                 </group>
 
                 {/* Live Throttle Body + Rotating Brass Butterfly Valve on Primary Bank */}
@@ -4487,6 +4928,7 @@ export function PistonEngineModel({
         boostBar={pistonParams.boostBar}
         enabled={showCombustionFx}
       />
+      </group>
     </group>
   );
 }

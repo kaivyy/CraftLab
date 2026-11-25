@@ -52,6 +52,7 @@ import {
   computePistonEngineOperatingPoint,
   DEFAULT_PISTON_ENGINE_PARAMS,
   PISTON_ENGINE_PRESETS,
+  verifyPiston3DHeadGeometry,
 } from '@/modules/piston-engine/pistonEngine';
 import { useAppStore } from '@/stores/useAppStore';
 import type { CamEngineConfigId, CamMotionLawId } from '@/modules/camshaft/types';
@@ -1505,11 +1506,107 @@ describe('CRAFTLAB Camshaft Designer & Valvetrain Engineering Module', () => {
     useAppStore.getState().applyPistonPreset(PISTON_ENGINE_PRESETS[0].params);
     expect(useAppStore.getState().linkedCamToPiston).toBe(false);
 
-    // Zero boxGeometry anywhere in PistonEngineModel.tsx
+    // Zero boxGeometry anywhere in PistonEngineModel.tsx or CamshaftAssemblyModel.tsx
     const pistonModelSrc = readFileSync(
       resolve(process.cwd(), 'src/three/geometry/PistonEngineModel.tsx'),
       'utf-8'
     );
+    const camModelSrc = readFileSync(
+      resolve(process.cwd(), 'src/three/geometry/CamshaftAssemblyModel.tsx'),
+      'utf-8'
+    );
     expect(pistonModelSrc.includes('boxGeometry')).toBe(false);
+    expect(camModelSrc.includes('boxGeometry')).toBe(false);
+  });
+
+  it('verifies bore-inscribed 2V/3V/4V valve placement, pitch-safe air fins, diesel injector clearance, and horizontal scooter tilt', () => {
+    expect(PISTON_ENGINE_PRESETS).toHaveLength(16);
+
+    const buildFromCam = (id: string) => {
+      const cam = CAMSHAFT_PRESETS.find((p) => p.id === id)!.params;
+      return buildPistonParamsFromCamParams(cam, DEFAULT_PISTON_ENGINE_PARAMS);
+    };
+
+    const beat2v = buildFromCam('honda_beat_110_esp');
+    const vespa3v = buildFromCam('vespa_sprint_150_iget');
+    const zx25r4v = buildFromCam('kawasaki_ninja_zx25r_i4');
+    const diesel2gd = buildFromCam('toyota_2gdftv_innova_fortuner');
+    const diesel4n15 = buildFromCam('mitsubishi_4n15_pajero_triton');
+    const i4AirFinned = {
+      ...PISTON_ENGINE_PRESETS.find((p) => p.id === 'inline_4_2000')!.params,
+      coolingStyle: 'air_finned' as const,
+    };
+    const boxer4AirFinned = {
+      ...buildFromCam('boxer6_gt3_dohc'),
+      cylinderCount: 4,
+      boreMm: 94,
+      coolingStyle: 'air_finned' as const,
+    };
+    const v8Coyote = PISTON_ENGINE_PRESETS.find((p) => p.id === 'v8_5000')!.params;
+    const v8Ohv = PISTON_ENGINE_PRESETS.find((p) => p.id === 'v8_ohv_6200')!.params;
+    const tiny4vDiesel = {
+      ...beat2v,
+      boreMm: 45,
+      cycleType: 'diesel_4s' as const,
+      valvetrainArchitecture: 'dohc' as const,
+      intakeValvesPerCyl: 2 as const,
+      exhaustValvesPerCyl: 2 as const,
+      valvesPerCyl: 4,
+    };
+
+    const gBeat = verifyPiston3DHeadGeometry(beat2v);
+    expect(gBeat.inCount).toBe(1);
+    expect(gBeat.exCount).toBe(1);
+    expect(gBeat.coolingStyle).toBe('air_finned');
+    expect(gBeat.finCount).toBe(9);
+    expect(gBeat.cylinderOrientation).toBe('horizontal');
+    expect(gBeat.horizontalTiltRad).toBeGreaterThan(1.2);
+    expect(gBeat.allValvesInsideBore).toBe(true);
+    expect(gBeat.maxRadialExtentRatio).toBeLessThanOrEqual(0.94);
+    expect(gBeat.minValveBridgeMm).toBeGreaterThanOrEqual(1.5);
+
+    // Vespa 3V (2 In + 1 Ex) SOHC triangle must center both intake & exhaust groups at X = 0
+    const gVespa = verifyPiston3DHeadGeometry(vespa3v);
+    expect(gVespa.inCount).toBe(2);
+    expect(gVespa.exCount).toBe(1);
+    expect(gVespa.inGroupXMm).toBe(0);
+    expect(gVespa.exGroupXMm).toBe(0);
+    expect(gVespa.inValveOffsetsXMm).toHaveLength(2);
+    expect(gVespa.inValveOffsetsXMm[0]).toBeCloseTo(-gVespa.inValveOffsetsXMm[1], 4);
+    expect(gVespa.exValveOffsetsXMm).toEqual([0]);
+    expect(gVespa.coolingStyle).toBe('air_finned');
+    expect(gVespa.horizontalTiltRad).toBeGreaterThan(1.2);
+    expect(gVespa.allValvesInsideBore).toBe(true);
+    expect(gVespa.maxRadialExtentRatio).toBeLessThanOrEqual(0.94);
+    expect(gVespa.minValveBridgeMm).toBeGreaterThanOrEqual(1.5);
+
+    // Multi-cylinder air-cooled fins must never exceed bore pitch (2 * finOuterR < borePitch)
+    for (const cfg of [i4AirFinned, boxer4AirFinned]) {
+      const gAir = verifyPiston3DHeadGeometry(cfg);
+      expect(gAir.finCount).toBe(9);
+      expect(gAir.finOuterRMm).toBeGreaterThan(gAir.cylOuterRMm);
+      expect(gAir.adjacentFinClearanceMm).toBeGreaterThan(0);
+      expect(2 * gAir.finOuterRMm).toBeLessThan(gAir.borePitchMm);
+      expect(gAir.allValvesInsideBore).toBe(true);
+    }
+
+    // Diesel Common-Rail central injector clearance >= 0.8 mm
+    for (const dCfg of [diesel2gd, diesel4n15, tiny4vDiesel]) {
+      const gDiesel = verifyPiston3DHeadGeometry(dCfg);
+      expect(gDiesel.isDiesel).toBe(true);
+      expect(gDiesel.injectorClearanceMm).toBeGreaterThanOrEqual(0.8);
+      expect(gDiesel.allValvesInsideBore).toBe(true);
+      expect(gDiesel.maxRadialExtentRatio).toBeLessThanOrEqual(0.94);
+      expect(gDiesel.minValveBridgeMm).toBeGreaterThanOrEqual(1.5);
+    }
+
+    // Universal head-geometry safety across ZX-25R, V8 DOHC, V8 OHV, and all 16 presets
+    for (const cfg of [zx25r4v, v8Coyote, v8Ohv, ...PISTON_ENGINE_PRESETS.map((p) => p.params)]) {
+      const g = verifyPiston3DHeadGeometry(cfg);
+      expect(g.allValvesInsideBore, `${cfg.presetId} inside bore`).toBe(true);
+      expect(g.maxRadialExtentRatio, `${cfg.presetId} radial ratio`).toBeLessThanOrEqual(0.94);
+      expect(g.minValveBridgeMm, `${cfg.presetId} valve bridge`).toBeGreaterThanOrEqual(1.5);
+      expect(g.adjacentFinClearanceMm, `${cfg.presetId} fin clearance`).toBeGreaterThan(0);
+    }
   });
 });

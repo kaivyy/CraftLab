@@ -67,11 +67,66 @@ export interface PistonEngineParams {
   dryMassKg: number;
 }
 
+export const PISTON_MM_TO_SCENE = 0.0028;
+
+export interface Piston3DHeadGeometryCheck {
+  inCount: 1 | 2;
+  exCount: 1 | 2;
+  valvetrainArch: ValvetrainArchitectureId;
+  coolingStyle: 'liquid' | 'air_finned';
+  cylinderOrientation: 'vertical' | 'horizontal';
+  isDiesel: boolean;
+  boreMm: number;
+  rBoreMm: number;
+  borePitchMm: number;
+  cylOuterRMm: number;
+  finOuterRMm: number;
+  finCount: number;
+  finRelOffsets: number[];
+  adjacentFinClearanceMm: number;
+  visualInValveRMm: number;
+  visualExValveRMm: number;
+  inGroupXMm: number;
+  exGroupXMm: number;
+  pairHalfInXMm: number;
+  pairHalfExXMm: number;
+  zSeatInMm: number;
+  zSeatExMm: number;
+  inValveOffsetsXMm: number[];
+  exValveOffsetsXMm: number[];
+  sohcLobeOffsetXMm: number;
+  injectorBodyRMm: number;
+  injectorClearanceMm: number;
+  minValveBridgeMm: number;
+  minPairGapMm: number;
+  minInExGapMm: number;
+  maxRadialExtentRatio: number;
+  allValvesInsideBore: boolean;
+  horizontalTiltRad: number;
+  rBoreScene: number;
+  cylOuterRScene: number;
+  finOuterRScene: number;
+  visualInValveRScene: number;
+  visualExValveRScene: number;
+  inGroupXScene: number;
+  exGroupXScene: number;
+  zSeatInScene: number;
+  zSeatExScene: number;
+  inXOffsetsScene: number[];
+  exXOffsetsScene: number[];
+  sohcLobeOffsetXScene: number;
+  injectorBodyRScene: number;
+}
+
 /** Resolve active valvetrain architecture cleanly with backward compatibility for legacy params. */
 export function resolveValvetrainArchitecture(params: PistonEngineParams): ValvetrainArchitectureId {
   if (params.layout === 'radial') return 'ohv_pushrod';
   if (params.valvetrainArchitecture) return params.valvetrainArchitecture;
   return params.valvesPerCyl >= 4 ? 'dohc' : 'sohc';
+}
+
+function isMultiCylAirFinned(params: PistonEngineParams, cylCount: number): boolean {
+  return params.coolingStyle === 'air_finned' && cylCount > 1 && params.layout !== 'radial';
 }
 
 export interface PistonCylinderKinematics {
@@ -737,7 +792,7 @@ export function computePistonKinematics(params: PistonEngineParams): PistonKinem
   const n = clampCylinders(params.layout, params.cylinderCount);
   const crankRadiusMm = params.strokeMm * 0.5;
   const rodToCrankRatio = params.conRodLengthMm / Math.max(1, crankRadiusMm);
-  const borePitchMm = params.boreMm * 1.18;
+  const borePitchMm = isMultiCylAirFinned(params, n) ? params.boreMm * 1.38 : params.boreMm * 1.18;
   const cylinders: PistonCylinderKinematics[] = [];
 
   let firingOrder = '1';
@@ -882,7 +937,7 @@ export function computePistonPartDimensions(params: PistonEngineParams): PistonP
   const cr = Math.max(4, params.compressionRatio);
   const n = kin.cylinders.length;
 
-  const borePitchMm = bore * 1.16;
+  const borePitchMm = isMultiCylAirFinned(params, n) ? bore * 1.38 : bore * 1.16;
   const linerWallThicknessMm = Math.max(3.5, bore * 0.065);
   const pistonCompressionHeightMm = Math.max(22, bore * 0.36);
   const pistonSkirtHeightMm = Math.max(24, bore * 0.42);
@@ -1973,5 +2028,306 @@ export function evaluatePistonEngineHealth(params: PistonEngineParams): SystemDe
     fields,
     systemChecks,
     coupledRecommendations,
+  };
+}
+
+/**
+ * Pure 3D head, valve-bridge, air-cooled fin, diesel injector, and scooter-orientation
+ * geometry solver shared between PistonEngineModel and Vitest spatial verification.
+ */
+export function verifyPiston3DHeadGeometry(params: PistonEngineParams): Piston3DHeadGeometryCheck {
+  const dims = computePistonPartDimensions(params);
+  const kin = computePistonKinematics(params);
+  const n = kin.cylinders.length;
+  const bore = Math.max(30, params.boreMm);
+  const rBoreMm = bore * 0.5;
+  const valvetrainArch = resolveValvetrainArchitecture(params);
+  const isRadial = params.layout === 'radial';
+  const isOhvValley = !isRadial && valvetrainArch === 'ohv_pushrod';
+  const isSohc = !isRadial && valvetrainArch === 'sohc';
+  const isDohc = !isRadial && valvetrainArch === 'dohc';
+  const isDiesel = params.cycleType === 'diesel_4s';
+  const coolingStyle: 'liquid' | 'air_finned' =
+    params.coolingStyle === 'air_finned' ? 'air_finned' : 'liquid';
+  const cylinderOrientation: 'vertical' | 'horizontal' =
+    params.cylinderOrientation === 'horizontal' && params.layout === 'single'
+      ? 'horizontal'
+      : 'vertical';
+  const horizontalTiltRad = cylinderOrientation === 'horizontal' ? (78 * Math.PI) / 180 : 0;
+
+  const inCount: 1 | 2 = isRadial
+    ? 1
+    : (params.intakeValvesPerCyl ?? (params.valvesPerCyl >= 3 ? 2 : 1));
+  const exCount: 1 | 2 = isRadial
+    ? 1
+    : (params.exhaustValvesPerCyl ?? (params.valvesPerCyl >= 4 ? 2 : 1));
+
+  const cylOuterRMm = rBoreMm + dims.linerWallThicknessMm;
+  const borePitchMm = dims.borePitchMm;
+  const finCount = 9;
+  const finRelOffsets = [-0.4, -0.3, -0.2, -0.1, 0, 0.1, 0.2, 0.3, 0.4];
+  const finOuterRMm = Math.min(
+    cylOuterRMm * 1.24,
+    n > 1 ? borePitchMm * 0.46 : cylOuterRMm * 1.24
+  );
+  const adjacentFinClearanceMm = n > 1 ? borePitchMm - 2 * finOuterRMm : finOuterRMm * 0.5;
+
+  const rBoreSafeMm = Math.min(rBoreMm * 0.94, rBoreMm - 1.5);
+  const minBridgeTargetMm = Math.max(1.8, Math.min(3.5, bore * 0.032));
+  const sohcLobeOffsetXMm = isSohc ? rBoreMm * 0.18 : 0;
+  const nominalInjRMm = isDiesel
+    ? Math.max(3.2, Math.min(7.5, bore * 0.072))
+    : isDohc
+      ? Math.max(2.0, Math.min(4.0, bore * 0.042))
+      : 0;
+  const centerClearReqMm = isDiesel ? nominalInjRMm + 1.0 : isDohc ? nominalInjRMm + 0.8 : 0;
+
+  let visualInValveRMm = 0;
+  let visualExValveRMm = 0;
+  let inGroupXMm = 0;
+  let exGroupXMm = 0;
+  let pairHalfInXMm = 0;
+  let pairHalfExXMm = 0;
+  let zSeatInMm = 0;
+  let zSeatExMm = 0;
+
+  const isOhvInline2V = isOhvValley && inCount === 1 && exCount === 1 && !isDiesel;
+
+  if (isOhvInline2V) {
+    const zOhvMm = rBoreMm * 0.14;
+    const rIn0 = Math.min(dims.intakeValveDiaMm * 0.5, rBoreMm * 0.42);
+    const rEx0 = Math.min(dims.exhaustValveDiaMm * 0.5, rBoreMm * 0.36);
+
+    const checkOhvScale = (s: number) => {
+      const rIn = rIn0 * s;
+      const rEx = rEx0 * s;
+      const rRemIn = rBoreSafeMm - rIn;
+      const rRemEx = rBoreSafeMm - rEx;
+      if (rRemIn <= zOhvMm || rRemEx <= zOhvMm) return null;
+      const xInMax = Math.sqrt(rRemIn * rRemIn - zOhvMm * zOhvMm);
+      const xExMax = Math.sqrt(rRemEx * rRemEx - zOhvMm * zOhvMm);
+      const reqSep = rIn + rEx + minBridgeTargetMm;
+      if (xInMax + xExMax < reqSep) return null;
+      return { rIn, rEx, xInMax, xExMax, reqSep };
+    };
+
+    let lo = 0.4;
+    let hi = 1.0;
+    let best = checkOhvScale(lo);
+    for (let i = 0; i < 20; i++) {
+      const mid = 0.5 * (lo + hi);
+      const cand = checkOhvScale(mid);
+      if (cand) {
+        best = cand;
+        lo = mid;
+      } else {
+        hi = mid;
+      }
+    }
+    const chosen = best ?? checkOhvScale(0.4)!;
+    visualInValveRMm = chosen.rIn;
+    visualExValveRMm = chosen.rEx;
+    const rawInX = -chosen.reqSep * 0.5;
+    const rawExX = chosen.reqSep * 0.5;
+    const shift =
+      Math.max(0, -rawInX - chosen.xInMax) - Math.max(0, rawExX - chosen.xExMax);
+    inGroupXMm = rawInX + shift;
+    exGroupXMm = rawExX + shift;
+    zSeatInMm = zOhvMm;
+    zSeatExMm = zOhvMm;
+  } else {
+    const rInBase = Math.min(
+      dims.intakeValveDiaMm * 0.5,
+      rBoreMm * (inCount === 2 ? 0.37 : isDiesel ? 0.38 : 0.43)
+    );
+    const rExBase = Math.min(
+      dims.exhaustValveDiaMm * 0.5,
+      rBoreMm * (exCount === 2 ? 0.32 : isDiesel ? 0.34 : 0.38)
+    );
+    const isCenteredCrossflow =
+      inCount === 2 || exCount === 2 || isDohc || isDiesel || isRadial || isOhvValley;
+    inGroupXMm = isCenteredCrossflow ? 0 : -sohcLobeOffsetXMm;
+    exGroupXMm = isCenteredCrossflow ? 0 : sohcLobeOffsetXMm;
+
+    const evalCrossflowScale = (s: number) => {
+      const rIn = rInBase * s;
+      const rEx = rExBase * s;
+      const halfGapIn =
+        inCount === 2 ? Math.max(minBridgeTargetMm * 0.55, rBoreMm * 0.045) : 0;
+      const halfGapEx =
+        exCount === 2 ? Math.max(minBridgeTargetMm * 0.55, rBoreMm * 0.045) : 0;
+      const xInPair = inCount === 2 ? rIn + halfGapIn : 0;
+      const xExPair = exCount === 2 ? rEx + halfGapEx : 0;
+      const xInAbs = inCount === 2 ? xInPair : Math.abs(inGroupXMm);
+      const xExAbs = exCount === 2 ? xExPair : Math.abs(exGroupXMm);
+
+      const remIn = rBoreSafeMm - rIn;
+      const remEx = rBoreSafeMm - rEx;
+      if (remIn <= xInAbs || remEx <= xExAbs) return null;
+
+      const zInMax = Math.sqrt(remIn * remIn - xInAbs * xInAbs);
+      const zExMax = Math.sqrt(remEx * remEx - xExAbs * xExAbs);
+
+      const inCenterR = rIn + centerClearReqMm;
+      const exCenterR = rEx + centerClearReqMm;
+      const zInMinCenter =
+        centerClearReqMm > 0
+          ? Math.sqrt(Math.max(0, inCenterR * inCenterR - xInAbs * xInAbs))
+          : 0;
+      const zExMinCenter =
+        centerClearReqMm > 0
+          ? Math.sqrt(Math.max(0, exCenterR * exCenterR - xExAbs * xExAbs))
+          : 0;
+
+      const zInMin = Math.max(zInMinCenter, rBoreMm * 0.16);
+      const zExMin = Math.max(zExMinCenter, rBoreMm * 0.16);
+      if (zInMax < zInMin || zExMax < zExMin) return null;
+
+      const inXs = inCount === 2 ? [-xInPair, xInPair] : [inGroupXMm];
+      const exXs = exCount === 2 ? [-xExPair, xExPair] : [exGroupXMm];
+      let dxMin = Infinity;
+      for (const ix of inXs) {
+        for (const ex of exXs) {
+          dxMin = Math.min(dxMin, Math.abs(ix - ex));
+        }
+      }
+      const reqDist = rIn + rEx + minBridgeTargetMm;
+      const zSumReq = Math.sqrt(Math.max(0, reqDist * reqDist - dxMin * dxMin));
+      if (zInMax + zExMax < zSumReq) return null;
+
+      const zPref = rBoreMm * 0.38;
+      let zIn = Math.max(zInMin, Math.min(zInMax, zPref));
+      let zEx = Math.max(zExMin, Math.min(zExMax, zPref));
+      if (zIn + zEx < zSumReq) {
+        const deficit = zSumReq - (zIn + zEx);
+        const slackIn = zInMax - zIn;
+        const slackEx = zExMax - zEx;
+        const totalSlack = Math.max(1e-6, slackIn + slackEx);
+        zIn = Math.min(zInMax, zIn + deficit * (slackIn / totalSlack));
+        zEx = Math.min(zExMax, zEx + deficit * (slackEx / totalSlack));
+      }
+      return { rIn, rEx, xInPair, xExPair, zIn, zEx };
+    };
+
+    let lo = 0.42;
+    let hi = 1.0;
+    let best = evalCrossflowScale(lo);
+    for (let i = 0; i < 20; i++) {
+      const mid = 0.5 * (lo + hi);
+      const cand = evalCrossflowScale(mid);
+      if (cand) {
+        best = cand;
+        lo = mid;
+      } else {
+        hi = mid;
+      }
+    }
+    const chosen = best ?? evalCrossflowScale(0.42)!;
+    visualInValveRMm = chosen.rIn;
+    visualExValveRMm = chosen.rEx;
+    pairHalfInXMm = chosen.xInPair;
+    pairHalfExXMm = chosen.xExPair;
+    zSeatInMm = chosen.zIn;
+    zSeatExMm = chosen.zEx;
+  }
+
+  const inValveOffsetsXMm = inCount === 2 ? [-pairHalfInXMm, pairHalfInXMm] : [0];
+  const exValveOffsetsXMm = exCount === 2 ? [-pairHalfExXMm, pairHalfExXMm] : [0];
+
+  const inDiscs = inValveOffsetsXMm.map((vx) => ({
+    x: inGroupXMm + vx,
+    z: isOhvInline2V ? -zSeatInMm : zSeatInMm,
+    r: visualInValveRMm,
+  }));
+  const exDiscs = exValveOffsetsXMm.map((vx) => ({
+    x: exGroupXMm + vx,
+    z: -zSeatExMm,
+    r: visualExValveRMm,
+  }));
+  const allDiscs = [...inDiscs, ...exDiscs];
+
+  let maxRadialExtentRatio = 0;
+  let minCenterToValveEdgeMm = Infinity;
+  for (const d of allDiscs) {
+    const centerDist = Math.hypot(d.x, d.z);
+    maxRadialExtentRatio = Math.max(maxRadialExtentRatio, (centerDist + d.r) / rBoreMm);
+    minCenterToValveEdgeMm = Math.min(minCenterToValveEdgeMm, centerDist - d.r);
+  }
+
+  const minInInGapMm =
+    inDiscs.length === 2
+      ? Math.hypot(inDiscs[1].x - inDiscs[0].x, inDiscs[1].z - inDiscs[0].z) -
+        (inDiscs[1].r + inDiscs[0].r)
+      : 99;
+  const minExExGapMm =
+    exDiscs.length === 2
+      ? Math.hypot(exDiscs[1].x - exDiscs[0].x, exDiscs[1].z - exDiscs[0].z) -
+        (exDiscs[1].r + exDiscs[0].r)
+      : 99;
+  const minPairGapMm = Math.min(minInInGapMm, minExExGapMm);
+
+  let minInExGapMm = Infinity;
+  for (const a of inDiscs) {
+    for (const b of exDiscs) {
+      minInExGapMm = Math.min(minInExGapMm, Math.hypot(a.x - b.x, a.z - b.z) - (a.r + b.r));
+    }
+  }
+  const minValveBridgeMm = Math.min(minPairGapMm, minInExGapMm);
+
+  const injectorBodyRMm = isDiesel
+    ? Math.min(nominalInjRMm, Math.max(1.8, minCenterToValveEdgeMm - 0.9))
+    : nominalInjRMm;
+  const injectorClearanceMm = isDiesel
+    ? minCenterToValveEdgeMm - injectorBodyRMm
+    : Math.max(0, minCenterToValveEdgeMm - nominalInjRMm);
+  const allValvesInsideBore = maxRadialExtentRatio <= 0.9401 && minValveBridgeMm >= 1.5;
+
+  return {
+    inCount,
+    exCount,
+    valvetrainArch,
+    coolingStyle,
+    cylinderOrientation,
+    isDiesel,
+    boreMm: bore,
+    rBoreMm,
+    borePitchMm,
+    cylOuterRMm,
+    finOuterRMm,
+    finCount,
+    finRelOffsets,
+    adjacentFinClearanceMm,
+    visualInValveRMm,
+    visualExValveRMm,
+    inGroupXMm,
+    exGroupXMm,
+    pairHalfInXMm,
+    pairHalfExXMm,
+    zSeatInMm,
+    zSeatExMm,
+    inValveOffsetsXMm,
+    exValveOffsetsXMm,
+    sohcLobeOffsetXMm,
+    injectorBodyRMm,
+    injectorClearanceMm,
+    minValveBridgeMm,
+    minPairGapMm,
+    minInExGapMm,
+    maxRadialExtentRatio,
+    allValvesInsideBore,
+    horizontalTiltRad,
+    rBoreScene: rBoreMm * PISTON_MM_TO_SCENE,
+    cylOuterRScene: cylOuterRMm * PISTON_MM_TO_SCENE,
+    finOuterRScene: finOuterRMm * PISTON_MM_TO_SCENE,
+    visualInValveRScene: visualInValveRMm * PISTON_MM_TO_SCENE,
+    visualExValveRScene: visualExValveRMm * PISTON_MM_TO_SCENE,
+    inGroupXScene: inGroupXMm * PISTON_MM_TO_SCENE,
+    exGroupXScene: exGroupXMm * PISTON_MM_TO_SCENE,
+    zSeatInScene: zSeatInMm * PISTON_MM_TO_SCENE,
+    zSeatExScene: zSeatExMm * PISTON_MM_TO_SCENE,
+    inXOffsetsScene: inValveOffsetsXMm.map((v) => v * PISTON_MM_TO_SCENE),
+    exXOffsetsScene: exValveOffsetsXMm.map((v) => v * PISTON_MM_TO_SCENE),
+    sohcLobeOffsetXScene: sohcLobeOffsetXMm * PISTON_MM_TO_SCENE,
+    injectorBodyRScene: injectorBodyRMm * PISTON_MM_TO_SCENE,
   };
 }

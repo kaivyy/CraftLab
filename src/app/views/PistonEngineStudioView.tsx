@@ -283,7 +283,12 @@ export function PistonEngineStudioView() {
                   { value: 'boxer', label: 'Boxer (Flat-2..12)' },
                   { value: 'radial', label: 'Radial (3..9-Cyl)' },
                 ]}
-                onChange={(val) => updatePistonEngineParam('layout', val as PistonLayout)}
+                onChange={(val) => {
+                  updatePistonEngineParam('layout', val as PistonLayout);
+                  if (val !== 'single' && pistonEngineParams.cylinderOrientation === 'horizontal') {
+                    updatePistonEngineParam('cylinderOrientation', 'vertical');
+                  }
+                }}
               />
             </div>
             <div>
@@ -432,6 +437,7 @@ export function PistonEngineStudioView() {
             <span className="block text-[10px] text-[#8A8A8A] mb-1">Valvetrain Configuration</span>
             <CadDropdown
               ariaLabel="Valves Per Cylinder"
+              className="[&>button]:cursor-pointer"
               value={resolveValvetrainArchitecture(pistonEngineParams)}
               options={[
                 { value: 'dohc' as ValvetrainArchitectureId, label: '4-Valve DOHC (Dual Overhead Cam)' },
@@ -439,11 +445,87 @@ export function PistonEngineStudioView() {
                 { value: 'ohv_pushrod' as ValvetrainArchitectureId, label: '2-Valve OHV Pushrod (Cam-in-Block)' },
               ]}
               onChange={(val) => {
+                const nextIn: 1 | 2 = val === 'dohc' ? 2 : 1;
+                const nextEx: 1 | 2 = val === 'dohc' ? 2 : 1;
                 updatePistonEngineParam('valvetrainArchitecture', val);
-                updatePistonEngineParam('valvesPerCyl', val === 'dohc' ? 4 : 2);
+                updatePistonEngineParam('valvesPerCyl', nextIn + nextEx);
+                updatePistonEngineParam('intakeValvesPerCyl', nextIn);
+                updatePistonEngineParam('exhaustValvesPerCyl', nextEx);
               }}
             />
           </div>
+
+          {(() => {
+            const activeVt = resolveValvetrainArchitecture(pistonEngineParams);
+            const curIn =
+              pistonEngineParams.intakeValvesPerCyl ?? (pistonEngineParams.valvesPerCyl >= 3 ? 2 : 1);
+            const curEx =
+              pistonEngineParams.exhaustValvesPerCyl ?? (pistonEngineParams.valvesPerCyl >= 4 ? 2 : 1);
+            const valveMode: '2v' | '3v' | '4v' =
+              curIn === 2 && curEx === 1 ? '3v' : curIn === 2 && curEx === 2 ? '4v' : '2v';
+            return (
+              <div className="grid grid-cols-2 gap-1.5 min-w-0">
+                <div className="min-w-0">
+                  <span className="block text-[10px] text-[#8A8A8A] mb-1">Valve Count</span>
+                  <CadDropdown
+                    ariaLabel="Valve Count"
+                    className="[&>button]:cursor-pointer"
+                    value={valveMode}
+                    options={[
+                      { value: '2v' as const, label: '2V (1 In / 1 Ex)' },
+                      { value: '3v' as const, label: '3V (2 In / 1 Ex)' },
+                      { value: '4v' as const, label: '4V (2 In / 2 Ex)' },
+                    ]}
+                    onChange={(mode) => {
+                      const nextIn: 1 | 2 = mode === '2v' ? 1 : 2;
+                      const nextEx: 1 | 2 = mode === '4v' ? 2 : 1;
+                      const nextVt: ValvetrainArchitectureId =
+                        mode === '2v'
+                          ? activeVt === 'ohv_pushrod'
+                            ? 'ohv_pushrod'
+                            : 'sohc'
+                          : mode === '3v'
+                            ? 'sohc'
+                            : 'dohc';
+                      updatePistonEngineParam('intakeValvesPerCyl', nextIn);
+                      updatePistonEngineParam('exhaustValvesPerCyl', nextEx);
+                      updatePistonEngineParam('valvesPerCyl', nextIn + nextEx);
+                      updatePistonEngineParam('valvetrainArchitecture', nextVt);
+                    }}
+                  />
+                </div>
+                <div className="min-w-0">
+                  <span className="block text-[10px] text-[#8A8A8A] mb-1">Cooling Architecture</span>
+                  <CadDropdown
+                    ariaLabel="Cooling Architecture"
+                    className="[&>button]:cursor-pointer"
+                    value={pistonEngineParams.coolingStyle ?? 'liquid'}
+                    options={[
+                      { value: 'liquid' as const, label: 'Liquid Jacket' },
+                      { value: 'air_finned' as const, label: 'Air-Cooled Fins' },
+                    ]}
+                    onChange={(style) => updatePistonEngineParam('coolingStyle', style)}
+                  />
+                </div>
+              </div>
+            );
+          })()}
+
+          {pistonEngineParams.layout === 'single' && (
+            <div>
+              <span className="block text-[10px] text-[#8A8A8A] mb-1">Cylinder Angle</span>
+              <CadDropdown
+                ariaLabel="Cylinder Angle"
+                className="[&>button]:cursor-pointer"
+                value={pistonEngineParams.cylinderOrientation ?? 'vertical'}
+                options={[
+                  { value: 'vertical' as const, label: 'Vertical Upright' },
+                  { value: 'horizontal' as const, label: 'Horizontal Scooter (78 deg)' },
+                ]}
+                onChange={(orient) => updatePistonEngineParam('cylinderOrientation', orient)}
+              />
+            </div>
+          )}
         </div>
       </Panel>
 
