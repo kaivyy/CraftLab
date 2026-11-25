@@ -611,6 +611,40 @@ test.describe('CRAFTLAB Desktop, Tablet & Mobile Verification', () => {
     await expect(mobilePresetSearch).not.toBeFocused();
     await mobilePresetTrigger.click();
 
+    // Verify Spring Dynamics dropdowns (Fuel Chemistry & Motor Oil Grade) stay strictly within viewport bounds and clear of mobile bottom navbar
+    const mobileNavBox = await mobileNav.boundingBox();
+    expect(mobileNavBox).toBeTruthy();
+
+    const fuelTrigger = page.locator('button[title="Fuel Chemistry"]');
+    await fuelTrigger.scrollIntoViewIfNeeded();
+    await fuelTrigger.click();
+    const fuelListbox = page.getByRole('listbox', { name: 'Fuel Chemistry' });
+    await expect(fuelListbox).toBeVisible();
+    const fuelBox = await fuelListbox.boundingBox();
+    expect(fuelBox).toBeTruthy();
+    if (fuelBox && mobileNavBox) {
+      expect(fuelBox.x).toBeGreaterThanOrEqual(4);
+      expect(fuelBox.x + fuelBox.width).toBeLessThanOrEqual(390 - 4);
+      expect(fuelBox.y).toBeGreaterThanOrEqual(4);
+      expect(fuelBox.y + fuelBox.height).toBeLessThanOrEqual(mobileNavBox.y + 1);
+    }
+    await fuelTrigger.click();
+
+    const oilTrigger = page.locator('button[title="Motor Oil Grade"]');
+    await oilTrigger.scrollIntoViewIfNeeded();
+    await oilTrigger.click();
+    const oilListbox = page.getByRole('listbox', { name: 'Motor Oil Grade' });
+    await expect(oilListbox).toBeVisible();
+    const oilBox = await oilListbox.boundingBox();
+    expect(oilBox).toBeTruthy();
+    if (oilBox && mobileNavBox) {
+      expect(oilBox.x).toBeGreaterThanOrEqual(4);
+      expect(oilBox.x + oilBox.width).toBeLessThanOrEqual(390 - 4);
+      expect(oilBox.y).toBeGreaterThanOrEqual(4);
+      expect(oilBox.y + oilBox.height).toBeLessThanOrEqual(mobileNavBox.y + 1);
+    }
+    await oilTrigger.click();
+
     const realErrors = consoleErrors.filter(
       (e) => !e.toLowerCase().includes('webgl') && !e.toLowerCase().includes('font')
     );

@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AlertTriangle, Check, CheckCircle2, ChevronDown, Info, RotateCcw, Search, X, XCircle } from 'lucide-react';
 import { PROVENANCE_LABELS, type ResultProvenance } from '@/types/engineering';
 import type {
@@ -79,7 +80,16 @@ export function CadDropdown<T extends string | number>({
   const [query, setQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState('all');
   const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const [menuStyle, setMenuStyle] = useState<{
+    left: number;
+    width: number;
+    top?: number;
+    bottom?: number;
+    listMaxHeight: number;
+  } | null>(null);
 
   useEffect(() => {
     if (!open || !searchable || typeof window === 'undefined') return;
@@ -91,6 +101,55 @@ export function CadDropdown<T extends string | number>({
     }
   }, [open, searchable]);
 
+  const computeMenuPosition = useCallback(() => {
+    if (typeof window === 'undefined' || !triggerRef.current) return;
+    const rect = triggerRef.current.getBoundingClientRect();
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const margin = 8;
+    const gap = 4;
+
+    if (rect.width === 0 && rect.height === 0 && rect.bottom < 0) return;
+    if (rect.bottom < -4 || rect.top > vh + 4) {
+      setOpen(false);
+      return;
+    }
+
+    const mobileNav = document.querySelector('nav[aria-label="Mobile Primary Navigation"]');
+    const navRect = mobileNav?.getBoundingClientRect();
+    const safeBottom =
+      navRect && navRect.height > 0 && navRect.top < vh
+        ? Math.min(vh - margin, navRect.top - margin)
+        : vh - margin;
+
+    const preferredWidth = searchable ? Math.min(320, vw - margin * 2) : Math.min(250, vw - margin * 2);
+    const width = Math.min(vw - margin * 2, Math.max(rect.width, preferredWidth));
+    const rawLeft = menuAlign === 'right' ? rect.right - width : rect.left;
+    const left = Math.max(margin, Math.min(rawLeft, vw - margin - width));
+
+    const headerAllowance = (searchable ? 42 : 0) + (categories && categories.length > 0 ? 48 : 0) + 12;
+    const desiredListHeight = Math.min(240, Math.max(88, options.length * 36 + 8));
+    const spaceBelow = safeBottom - (rect.bottom + gap);
+    const spaceAbove = rect.top - gap - margin;
+    const openUpward = spaceBelow < Math.min(desiredListHeight + headerAllowance, 190) && spaceAbove > spaceBelow;
+    const availVertical = Math.max(116, openUpward ? spaceAbove : spaceBelow);
+    const listMaxHeight = Math.max(84, Math.min(240, availVertical - headerAllowance));
+
+    setMenuStyle(
+      openUpward
+        ? { left, width, bottom: Math.max(margin, vh - (rect.top - gap)), listMaxHeight }
+        : { left, width, top: Math.max(margin, rect.bottom + gap), listMaxHeight }
+    );
+  }, [categories, menuAlign, options.length, searchable]);
+
+  useLayoutEffect(() => {
+    if (!open) {
+      setMenuStyle(null);
+      return;
+    }
+    computeMenuPosition();
+  }, [open, computeMenuPosition, query, activeCategory]);
+
   useEffect(() => {
     if (!open) {
       setQuery('');
@@ -98,20 +157,33 @@ export function CadDropdown<T extends string | number>({
       return;
     }
     const onPointerDown = (e: PointerEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      const inTrigger = Boolean(rootRef.current && rootRef.current.contains(target));
+      const inMenu = Boolean(menuRef.current && menuRef.current.contains(target));
+      if (!inTrigger && !inMenu) {
         setOpen(false);
       }
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setOpen(false);
     };
+    const onViewportChange = (e: Event) => {
+      if (e.type === 'scroll' && menuRef.current && e.target instanceof Node && menuRef.current.contains(e.target)) {
+        return;
+      }
+      computeMenuPosition();
+    };
     document.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('resize', onViewportChange);
+    window.addEventListener('scroll', onViewportChange, true);
     return () => {
       document.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('resize', onViewportChange);
+      window.removeEventListener('scroll', onViewportChange, true);
     };
-  }, [open]);
+  }, [open, computeMenuPosition]);
 
   const filteredOptions = useMemo(() => {
     if (!searchable && !categories?.length) return options;
@@ -142,9 +214,120 @@ export function CadDropdown<T extends string | number>({
   const current = options.find((o) => o.value === value) ?? options[0];
   const labelText = buttonText ?? `${prefix ? `${prefix}: ` : ''}${current?.shortLabel ?? current?.label ?? ''}`;
 
+  const menuContent =
+    open && menuStyle ? (
+      <div
+        ref={menuRef}
+        role="listbox"
+        aria-label={ariaLabel}
+        style={{
+          position: 'fixed',
+          left: menuStyle.left,
+          width: menuStyle.width,
+          top: menuStyle.top,
+          bottom: menuStyle.bottom,
+        }}
+        className="z-[80] bg-[#111111] border border-[#00D9FF]/50 rounded-[2px] shadow-2xl overflow-hidden"
+      >
+        {(searchable || (categories && categories.length > 0)) && (
+          <div className="p-1.5 border-b border-[#292929] bg-[#0B0D10] space-y-1.5">
+            {searchable && (
+              <div className="relative flex items-center">
+                <Search
+                  className="w-3.5 h-3.5 text-[#8A8A8A] absolute left-2 pointer-events-none"
+                  aria-hidden="true"
+                />
+                <input
+                  ref={searchInputRef}
+                  type="text"
+                  aria-label={`Cari ${ariaLabel}`}
+                  placeholder={searchPlaceholder ?? 'Cari...'}
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  className="w-full bg-[#141414] border border-[#292929] pl-7 pr-6 py-1 text-[11px] text-[#F5F5F5] rounded-[2px] placeholder:text-[#6B7280] focus:border-[#00D9FF] outline-none"
+                />
+                {query && (
+                  <button
+                    type="button"
+                    onClick={() => setQuery('')}
+                    aria-label={`Hapus pencarian ${ariaLabel}`}
+                    className="absolute right-1.5 text-[#8A8A8A] hover:text-[#F5F5F5]"
+                  >
+                    <X className="w-3 h-3" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+            )}
+
+            {categories && categories.length > 0 && (
+              <div className="flex flex-wrap gap-1" role="group" aria-label={`Kategori ${ariaLabel}`}>
+                {categories.map((cat) => (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setActiveCategory(cat.id)}
+                    className={`px-1.5 py-0.5 text-[10px] rounded-[2px] border transition-colors ${
+                      activeCategory === cat.id
+                        ? 'border-[#00D9FF] bg-[#00D9FF]/15 text-[#00D9FF] font-semibold'
+                        : 'border-[#292929] bg-[#141414] text-[#9CA3AF] hover:border-[#00D9FF]/50'
+                    }`}
+                  >
+                    {cat.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        <div
+          style={{ maxHeight: menuStyle.listMaxHeight }}
+          className="overflow-y-auto overscroll-contain py-1"
+        >
+          {filteredOptions.length === 0 ? (
+            <div className="px-2.5 py-2 text-[11px] text-[#8A8A8A]">
+              Tidak ada opsi yang cocok.
+            </div>
+          ) : (
+            filteredOptions.map((opt) => {
+              const selected = opt.value === value;
+              return (
+                <button
+                  key={String(opt.value)}
+                  type="button"
+                  role="option"
+                  aria-selected={selected}
+                  onClick={() => {
+                    onChange(opt.value);
+                    setOpen(false);
+                  }}
+                  className={`w-full px-2.5 py-2 text-left text-xs flex items-center justify-between gap-2 transition-colors ${
+                    selected
+                      ? 'bg-[#00D9FF]/15 text-[#00D9FF] font-semibold'
+                      : 'text-[#D4D4D4] hover:bg-[#171717] hover:text-[#F5F5F5]'
+                  }`}
+                >
+                  <span className="leading-snug break-words min-w-0">{opt.label}</span>
+                  <span className="flex items-center gap-1 shrink-0">
+                    {opt.badge && (
+                      <span className="text-[10px] font-mono-num text-[#8A8A8A] border border-[#292929] px-1 rounded-[2px]">
+                        {opt.badge}
+                      </span>
+                    )}
+                    {selected && <Check className="w-3.5 h-3.5 text-[#00D9FF]" aria-hidden="true" />}
+                  </span>
+                </button>
+              );
+            })
+          )}
+        </div>
+      </div>
+    ) : null;
+
   return (
     <div ref={rootRef} className={`relative ${className}`}>
       <button
+        ref={triggerRef}
         id={id}
         type="button"
         aria-haspopup="listbox"
@@ -165,103 +348,7 @@ export function CadDropdown<T extends string | number>({
         />
       </button>
 
-      {open && (
-        <div
-          role="listbox"
-          aria-label={ariaLabel}
-          className={`absolute ${menuAlign === 'right' ? 'right-0' : 'left-0'} mt-1 min-w-[230px] max-w-[90vw] z-50 bg-[#111111] border border-[#00D9FF]/50 rounded-[2px] shadow-lg overflow-hidden`}
-        >
-          {(searchable || (categories && categories.length > 0)) && (
-            <div className="p-1.5 border-b border-[#292929] bg-[#0B0D10] space-y-1.5">
-              {searchable && (
-                <div className="relative flex items-center">
-                  <Search
-                    className="w-3.5 h-3.5 text-[#8A8A8A] absolute left-2 pointer-events-none"
-                    aria-hidden="true"
-                  />
-                  <input
-                    ref={searchInputRef}
-                    type="text"
-                    aria-label={`Cari ${ariaLabel}`}
-                    placeholder={searchPlaceholder ?? 'Cari...'}
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                    className="w-full bg-[#141414] border border-[#292929] pl-7 pr-6 py-1 text-[11px] text-[#F5F5F5] rounded-[2px] placeholder:text-[#6B7280] focus:border-[#00D9FF] outline-none"
-                  />
-                  {query && (
-                    <button
-                      type="button"
-                      onClick={() => setQuery('')}
-                      aria-label={`Hapus pencarian ${ariaLabel}`}
-                      className="absolute right-1.5 text-[#8A8A8A] hover:text-[#F5F5F5]"
-                    >
-                      <X className="w-3 h-3" aria-hidden="true" />
-                    </button>
-                  )}
-                </div>
-              )}
-
-              {categories && categories.length > 0 && (
-                <div className="flex flex-wrap gap-1" role="group" aria-label={`Kategori ${ariaLabel}`}>
-                  {categories.map((cat) => (
-                    <button
-                      key={cat.id}
-                      type="button"
-                      onClick={() => setActiveCategory(cat.id)}
-                      className={`px-1.5 py-0.5 text-[10px] rounded-[2px] border transition-colors ${
-                        activeCategory === cat.id
-                          ? 'border-[#00D9FF] bg-[#00D9FF]/15 text-[#00D9FF] font-semibold'
-                          : 'border-[#292929] bg-[#141414] text-[#9CA3AF] hover:border-[#00D9FF]/50'
-                      }`}
-                    >
-                      {cat.label}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-
-          <div className="max-h-[240px] overflow-y-auto py-1">
-            {filteredOptions.length === 0 ? (
-              <div className="px-2.5 py-2 text-[11px] text-[#8A8A8A]">
-                Tidak ada opsi yang cocok.
-              </div>
-            ) : (
-              filteredOptions.map((opt) => {
-                const selected = opt.value === value;
-                return (
-                  <button
-                    key={String(opt.value)}
-                    type="button"
-                    role="option"
-                    aria-selected={selected}
-                    onClick={() => {
-                      onChange(opt.value);
-                      setOpen(false);
-                    }}
-                    className={`w-full px-2.5 py-2 text-left text-xs flex items-center justify-between gap-2 transition-colors ${
-                      selected
-                        ? 'bg-[#00D9FF]/15 text-[#00D9FF] font-semibold'
-                        : 'text-[#D4D4D4] hover:bg-[#171717] hover:text-[#F5F5F5]'
-                    }`}
-                  >
-                    <span className="truncate">{opt.label}</span>
-                    <span className="flex items-center gap-1 shrink-0">
-                      {opt.badge && (
-                        <span className="text-[10px] font-mono-num text-[#8A8A8A] border border-[#292929] px-1 rounded-[2px]">
-                          {opt.badge}
-                        </span>
-                      )}
-                      {selected && <Check className="w-3.5 h-3.5 text-[#00D9FF]" aria-hidden="true" />}
-                    </span>
-                  </button>
-                );
-              })
-            )}
-          </div>
-        </div>
-      )}
+      {menuContent && (typeof document !== 'undefined' ? createPortal(menuContent, document.body) : menuContent)}
     </div>
   );
 }

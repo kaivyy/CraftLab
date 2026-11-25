@@ -368,7 +368,6 @@ export function CamshaftStudioView() {
               <CadDropdown
                 ariaLabel="Camshaft Workshop Preset"
                 menuAlign="right"
-                className="[&_[role='listbox']]:max-w-[300px]"
                 prefix="Preset"
                 searchable
                 searchPlaceholder="Cari motor/mobil/kode mesin (Vario, NMAX, Avanza, 2GD)..."
@@ -422,7 +421,6 @@ export function CamshaftStudioView() {
             <CadDropdown
               ariaLabel="Target CraftLab Piston Engine"
               menuAlign="right"
-              className="[&_[role='listbox']]:max-w-[300px]"
               searchable
               searchPlaceholder="Cari target mesin (Vario 125, NMAX, 2NR-VE, 2GD, V8)..."
               categories={[
@@ -1085,6 +1083,7 @@ export function CamshaftStudioView() {
               <span className="block text-[10px] text-[#8A8A8A] mb-1">Fuel Chemistry</span>
               <CadDropdown
                 ariaLabel="Fuel Chemistry"
+                menuAlign="right"
                 value={camshaftParams.fuelType}
                 options={Object.values(CAM_FUEL_CHEMISTRY).map((f) => ({
                   value: Object.keys(CAM_FUEL_CHEMISTRY).find((k) => CAM_FUEL_CHEMISTRY[k as CamFuelTypeId] === f) as CamFuelTypeId,
@@ -1352,7 +1351,7 @@ export function CamshaftStudioView() {
                 <ChevronUp className="w-4 h-4 text-[#00D9FF]" aria-hidden="true" />
               )}
             </button>
-            {mobileSheetExpanded && <div className="p-3">{inspectorContent}</div>}
+            {mobileSheetExpanded && <div className="p-3 pb-8">{inspectorContent}</div>}
           </div>
         )}
       </div>
