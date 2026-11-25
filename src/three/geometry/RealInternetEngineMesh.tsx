@@ -1032,8 +1032,8 @@ export function RealInternetEngineMesh({
 
 export function RealEngineLoadingFallback({ label = 'Loading 3D CAD Model...' }: { label?: string }) {
   return (
-    <Html center>
-      <div className="bg-[#111111]/95 border border-[#00D9FF] px-3 py-1.5 rounded-[2px] text-xs font-mono-num text-[#F5F5F5] whitespace-nowrap">
+    <Html center zIndexRange={[10, 0]}>
+      <div className="bg-[#111111]/95 border border-[#00D9FF] px-3 py-1.5 rounded-[2px] text-xs font-mono-num text-[#F5F5F5] whitespace-nowrap max-w-[85vw] truncate">
         {label}
       </div>
     </Html>

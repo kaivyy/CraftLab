@@ -354,7 +354,8 @@ export function PistonEngineViewport() {
             <button
               type="button"
               onClick={() => setViewport({ showGrid: !viewport.showGrid })}
-              className={`min-h-[28px] inline-flex items-center gap-1 px-2 text-[11px] rounded-[2px] border ${
+              aria-pressed={viewport.showGrid}
+              className={`min-h-[28px] inline-flex items-center gap-1 px-2 text-[11px] rounded-[2px] border cursor-pointer ${
                 viewport.showGrid
                   ? 'border-[#00D9FF]/60 bg-[#171717] text-[#00D9FF]'
                   : 'border-[#292929] bg-[#111111] text-[#8A8A8A]'
@@ -367,7 +368,8 @@ export function PistonEngineViewport() {
               <button
                 type="button"
                 onClick={() => setViewport({ showLabels: !viewport.showLabels })}
-                className={`min-h-[28px] inline-flex items-center gap-1 px-2 text-[11px] rounded-[2px] border ${
+                aria-pressed={viewport.showLabels}
+                className={`min-h-[28px] inline-flex items-center gap-1 px-2 text-[11px] rounded-[2px] border cursor-pointer ${
                   viewport.showLabels
                     ? 'border-[#00D9FF]/60 bg-[#171717] text-[#00D9FF]'
                     : 'border-[#292929] bg-[#111111] text-[#8A8A8A]'
@@ -401,7 +403,7 @@ export function PistonEngineViewport() {
       </div>
 
       {/* 3D Canvas */}
-      <div className="relative flex-1 min-h-[300px]">
+      <div data-testid="piston-canvas-stage" className="relative flex-1 min-h-[260px] sm:min-h-[300px] overflow-hidden">
         <PistonWebGLErrorBoundary>
           <Canvas
             frameloop={isPageVisible ? 'always' : 'demand'}
@@ -491,9 +493,14 @@ export function PistonEngineViewport() {
             />
           </Canvas>
         </PistonWebGLErrorBoundary>
+      </div>
 
-        {/* Source attribution HUD */}
-        <div className="pointer-events-none absolute top-2 left-2 bg-[#111111]/92 border border-[#292929] px-2 py-1 rounded-[2px] text-[10px] font-mono-num text-[#D4D4D4] z-10">
+      {/* Docked CAD Attribution & Selected Part Rail (Unobstructed 3D Canvas) */}
+      <div
+        data-testid="piston-hud-dock"
+        className="shrink-0 bg-[#0E1013] border-t border-[#292929] px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[10px] font-mono-num text-[#D4D4D4] z-20"
+      >
+        <div className="min-w-0 flex-1">
           {showingRealCad && realCadAsset ? (
             <span>
               <strong className="text-[#28C78A]">CAD GLB:</strong> {realCadAsset.label} ({realCadAsset.license})
@@ -508,13 +515,13 @@ export function PistonEngineViewport() {
         </div>
 
         {selectedMeta && (
-          <div className="absolute bottom-2 right-2 bg-[#111111]/95 border border-[#00D9FF]/70 px-2.5 py-1 rounded-[2px] text-[11px] flex items-center gap-2 z-10">
-            <Layers className="w-3.5 h-3.5 text-[#00D9FF]" aria-hidden="true" />
-            <span className="font-mono-num text-[#F5F5F5]">{selectedMeta}</span>
+          <div className="bg-[#111111] border border-[#00D9FF]/70 px-2 py-0.5 rounded-[2px] text-[10px] sm:text-[11px] flex items-center gap-2 shrink-0 max-w-full">
+            <Layers className="w-3.5 h-3.5 text-[#00D9FF] shrink-0" aria-hidden="true" />
+            <span className="font-mono-num text-[#F5F5F5] truncate">{selectedMeta}</span>
             <button
               type="button"
               onClick={() => setViewport({ selectedPartId: null })}
-              className="text-[10px] text-[#8A8A8A] hover:text-[#F5F5F5] underline"
+              className="text-[10px] text-[#9CA3AF] hover:text-[#F5F5F5] underline cursor-pointer shrink-0"
             >
               Clear
             </button>

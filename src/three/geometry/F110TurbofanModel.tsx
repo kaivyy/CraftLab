@@ -518,13 +518,14 @@ export function F110TurbofanModel({
               />
               {isSelected && <Edges scale={1.003} threshold={24} color="#0284C7" />}
             </mesh>
-            {(showLabels || isSelected) && !ghostedByFocus && !ghostedCover && (
+            {showLabels && !ghostedByFocus && !ghostedCover && (
               <Html
                 position={[info ? (info.x0 + info.x1) / 2000 : 1.5, 0.72, 0]}
                 center
                 distanceFactor={4}
+                zIndexRange={[10, 0]}
               >
-                <div className="pointer-events-none select-none whitespace-nowrap bg-[#111111]/95 border border-[#00D9FF] px-1.5 py-0.5 text-[10px] font-mono-num text-[#F5F5F5] rounded-[2px]">
+                <div className="pointer-events-none select-none whitespace-nowrap bg-[#111111]/95 border border-[#00D9FF] px-1.5 py-0.5 text-[9px] sm:text-[10px] font-mono-num text-[#F5F5F5] rounded-[2px]">
                   {part.id} {info?.spool ? `[${info.spool.toUpperCase()} Spool]` : ''}
                 </div>
               </Html>

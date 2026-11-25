@@ -751,10 +751,10 @@ export function SimpleMicroJetModel({
 
   const renderLabel = (id: string, pos: [number, number, number]) => {
     const p = evalPart(id);
-    if (!p.visible || (!showLabels && !p.isSelected) || p.opacity < 0.2) return null;
+    if (!p.visible || !showLabels || p.opacity < 0.2) return null;
     return (
-      <Html position={pos} center distanceFactor={2.6}>
-        <div className="pointer-events-none select-none whitespace-nowrap bg-[#111111]/95 border border-[#00D9FF] px-1.5 py-0.5 text-[10px] font-mono-num text-[#F5F5F5] rounded-[2px]">
+      <Html position={pos} center distanceFactor={2.6} zIndexRange={[10, 0]}>
+        <div className="pointer-events-none select-none whitespace-nowrap bg-[#111111]/95 border border-[#00D9FF] px-1.5 py-0.5 text-[9px] sm:text-[10px] font-mono-num text-[#F5F5F5] rounded-[2px]">
           {p.meta.label}
         </div>
       </Html>

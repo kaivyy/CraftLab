@@ -1666,8 +1666,8 @@ export function CamshaftAssemblyModel({
                       </group>
                     )}
                     {showDimensions && (selectedShaftId !== 'all' || lobeFocusMode) && (
-                      <Html position={[0, -(rBase + 0.03), 0]} center zIndexRange={[20, 0]}>
-                        <div className="pointer-events-none whitespace-nowrap bg-[#0D0D0D]/90 border border-[#292929] px-1 py-0.5 text-[8px] font-mono-num text-[#CBD5E1] rounded-[2px]">
+                      <Html position={[0, -(rBase + 0.045), 0]} center distanceFactor={2.2} zIndexRange={[10, 0]}>
+                        <div className="pointer-events-none select-none whitespace-nowrap bg-[#0D0D0D]/90 border border-[#292929] px-1 py-0.5 text-[8px] font-mono-num text-[#CBD5E1] rounded-[2px]">
                           #{lb.cylinderIndex + 1} {lb.kind === 'intake' ? 'IN' : 'EX'} ({lb.camPhaseDeg.toFixed(0)}C)
                         </div>
                       </Html>
@@ -1799,27 +1799,12 @@ export function CamshaftAssemblyModel({
         );
       })}
 
-      {showDimensions && b0.inLobe && analysis.dangers.hasUndercut && (
-        <Html
-          position={[
-            b0.inLobe.axialXMm * MM_TO_SCENE,
-            (b0.intakeShaft?.positionOffsetMm[1] ?? 0) * MM_TO_SCENE + rBase + 0.08,
-            (b0.intakeShaft?.positionOffsetMm[2] ?? 0) * MM_TO_SCENE,
-          ]}
-          center
-          zIndexRange={[20, 0]}
-        >
-          <div className="pointer-events-none whitespace-nowrap bg-[#7F1D1D]/95 border border-[#EF4444] px-1.5 py-0.5 text-[9px] font-mono-num text-[#FEE2E2] rounded-[2px]">
-            DANGER: UNDERCUT FLANK ({analysis.dynamics.minCamCurvatureRadiusMm.toFixed(2)} mm)
-          </div>
-        </Html>
-      )}
       {showDimensions && primaryShaft && (
         <group>
           <Line
             points={[
-              [primaryShaft.xStartMm * MM_TO_SCENE, -0.22, 0.18],
-              [primaryShaft.xEndMm * MM_TO_SCENE, -0.22, 0.18],
+              [primaryShaft.xStartMm * MM_TO_SCENE, -0.34, 0.24],
+              [primaryShaft.xEndMm * MM_TO_SCENE, -0.34, 0.24],
             ]}
             color="#00D9FF"
             lineWidth={1.5}
@@ -1827,13 +1812,14 @@ export function CamshaftAssemblyModel({
           <Html
             position={[
               ((primaryShaft.xStartMm + primaryShaft.xEndMm) * 0.5) * MM_TO_SCENE,
-              -0.28,
-              0.18,
+              -0.4,
+              0.24,
             ]}
             center
-            zIndexRange={[20, 0]}
+            distanceFactor={2.5}
+            zIndexRange={[10, 0]}
           >
-            <div className="pointer-events-none whitespace-nowrap bg-[#0D0D0D]/95 border border-[#00D9FF] px-1.5 py-0.5 text-[9px] sm:text-[10px] font-mono-num text-[#00D9FF] rounded-[2px]">
+            <div className="pointer-events-none select-none whitespace-nowrap bg-[#0D0D0D]/95 border border-[#00D9FF] px-1.5 py-0.5 text-[9px] sm:text-[10px] font-mono-num text-[#00D9FF] rounded-[2px]">
               Shaft L: {fmtDim(assembly.maxShaftLengthMm)} | {assembly.totalCamshaftCount}x Cams ({assembly.totalLobeCount} Lobes)
             </div>
           </Html>
@@ -1841,13 +1827,14 @@ export function CamshaftAssemblyModel({
             <Html
               position={[
                 b0.inLobe.axialXMm * MM_TO_SCENE,
-                primaryShaft.positionOffsetMm[1] * MM_TO_SCENE + rBase + springRestH * 1.45 + 0.14,
+                primaryShaft.positionOffsetMm[1] * MM_TO_SCENE + rBase + springRestH * 1.6 + 0.18,
                 primaryShaft.positionOffsetMm[2] * MM_TO_SCENE,
               ]}
               center
-              zIndexRange={[20, 0]}
+              distanceFactor={2.5}
+              zIndexRange={[10, 0]}
             >
-              <div className="pointer-events-none whitespace-nowrap bg-[#0D0D0D]/95 border border-[#28C78A] px-1.5 py-0.5 text-[9px] sm:text-[10px] font-mono-num text-[#28C78A] rounded-[2px]">
+              <div className="pointer-events-none select-none whitespace-nowrap bg-[#0D0D0D]/95 border border-[#28C78A] px-1.5 py-0.5 text-[9px] sm:text-[10px] font-mono-num text-[#28C78A] rounded-[2px]">
                 Base {fmtDim(params.baseCircleDiameterMm)} | Lift {fmtDim(params.intakeCamLiftMm)} | Incl {blueprint.valveIncludedAngleDeg.toFixed(1)} deg
               </div>
             </Html>

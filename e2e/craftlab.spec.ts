@@ -825,4 +825,156 @@ test.describe('CRAFTLAB Desktop, Tablet & Mobile Verification', () => {
     );
     expect(realErrors).toEqual([]);
   });
+
+  test('Unobstructed 3D Canvas & Synchronized Docked HUD Rails across Desktop and Mobile (390px)', async ({ page }) => {
+    const consoleErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+    page.on('pageerror', (err) => consoleErrors.push(err.message));
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/');
+
+    // 1. Design Studio (F-22 + Micro-Jet): HUD pills & selected part sit cleanly outside Canvas
+    await page.getByRole('button', { name: 'Design Studio', exact: true }).click();
+    const designStage = page.getByTestId('design-canvas-stage');
+    const designDock = page.getByTestId('design-hud-dock');
+    await expect(designStage).toBeVisible();
+    await expect(designDock).toBeVisible();
+    await expect(designDock).toContainText('X:Long');
+    await expect(designDock).toContainText('CG X:');
+    // Ensure HUD text is NOT inside the canvas overlay stage
+    await expect(designStage).not.toContainText('X:Long');
+
+    await page.getByRole('button', { name: 'Start Jet Engine' }).click();
+    await page.getByRole('button', { name: 'Start Wind Flow' }).click();
+    await expect(designDock).toContainText('Twin Jet: 65%');
+    await expect(designDock).toContainText('Airflow:');
+    await expect(designStage).not.toContainText('Twin Jet: 65%');
+    await page.getByRole('button', { name: 'Stop Jet Engine' }).click();
+    await page.getByRole('button', { name: 'Stop Wind Flow' }).click();
+
+    const designStageBox = await designStage.boundingBox();
+    const designDockBox = await designDock.boundingBox();
+    expect(designStageBox && designDockBox).toBeTruthy();
+    if (designStageBox && designDockBox) {
+      expect(designStageBox.height).toBeGreaterThanOrEqual(240);
+      expect(designDockBox.y).toBeGreaterThanOrEqual(designStageBox.y + designStageBox.height - 2);
+    }
+
+    // Micro-Jet part selection updates design-hud-dock & clears cleanly
+    await page.getByRole('button', { name: 'Micro-Jet', exact: true }).click();
+    await page.getByRole('button', { name: /Komponen:/ }).click();
+    await page
+      .getByRole('listbox', { name: 'Pilih Komponen 3D' })
+      .getByRole('option', { name: 'Bagian B: Parametric Compressor Rotor(s)' })
+      .click();
+    await expect(designDock).toContainText('Bagian B: Parametric Compressor Rotor(s)');
+    await designDock.getByRole('button', { name: 'Clear' }).click();
+    await expect(designDock).not.toContainText('Bagian B: Parametric Compressor Rotor(s)');
+
+    // Check Design Studio Mobile 390px
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(150);
+    const mobileDesignStageBox = await designStage.boundingBox();
+    const mobileDesignDockBox = await designDock.boundingBox();
+    expect(mobileDesignStageBox && mobileDesignDockBox).toBeTruthy();
+    if (mobileDesignStageBox && mobileDesignDockBox) {
+      expect(mobileDesignStageBox.height).toBeGreaterThanOrEqual(240);
+      expect(mobileDesignDockBox.y).toBeGreaterThanOrEqual(
+        mobileDesignStageBox.y + mobileDesignStageBox.height - 2
+      );
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
+
+    // 2. Piston ICE Studio & Electric Motor Studio: attribution rail stays docked below canvas on Desktop & Mobile
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.getByRole('button', { name: 'Piston Engines', exact: true }).click();
+    const pistonStage = page.getByTestId('piston-canvas-stage');
+    const pistonDock = page.getByTestId('piston-hud-dock');
+    await expect(pistonDock).toContainText('6.5L 60 deg Supercar V12 Engine CAD');
+    await expect(pistonStage).not.toContainText('CAD GLB:');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(150);
+    const mobilePistonStageBox = await pistonStage.boundingBox();
+    const mobilePistonDockBox = await pistonDock.boundingBox();
+    expect(mobilePistonStageBox && mobilePistonDockBox).toBeTruthy();
+    if (mobilePistonStageBox && mobilePistonDockBox) {
+      expect(mobilePistonStageBox.height).toBeGreaterThanOrEqual(240);
+      expect(mobilePistonDockBox.y).toBeGreaterThanOrEqual(
+        mobilePistonStageBox.y + mobilePistonStageBox.height - 2
+      );
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.getByRole('button', { name: 'Electric Motors', exact: true }).click();
+    const motorStage = page.getByTestId('motor-canvas-stage');
+    const motorDock = page.getByTestId('motor-hud-dock');
+    await expect(motorDock).toBeVisible();
+    await expect(motorStage).not.toContainText(/CAD GLB:|EM MODEL:/);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(150);
+    const mobileMotorStageBox = await motorStage.boundingBox();
+    const mobileMotorDockBox = await motorDock.boundingBox();
+    expect(mobileMotorStageBox && mobileMotorDockBox).toBeTruthy();
+    if (mobileMotorStageBox && mobileMotorDockBox) {
+      expect(mobileMotorStageBox.height).toBeGreaterThanOrEqual(240);
+      expect(mobileMotorDockBox.y).toBeGreaterThanOrEqual(
+        mobileMotorStageBox.y + mobileMotorStageBox.height - 2
+      );
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
+
+    // 3. Camshaft Studio: Dims off by default, telemetry + Danger Alerts docked strictly below 3D canvas & synced
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.getByRole('button', { name: 'Camshaft Designer', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Dims' })).toHaveAttribute('aria-pressed', 'false');
+
+    const camStage = page.getByTestId('camshaft-canvas-stage');
+    const camDock = page.getByTestId('camshaft-hud-dock');
+    await expect(camDock).toContainText('CAM CAD:');
+    await expect(camDock).toContainText('IN Lift:');
+    await expect(camDock).toContainText('Min PTV:');
+    await expect(camStage).not.toContainText('CAM CAD:');
+
+    // Trigger extreme intake lift -> Danger alert must render synced inside camDock (NOT inside camStage and NO animate-pulse)
+    await page.locator('#cam-in-lift').fill('15.5');
+    const dangerBanner = camDock.getByRole('status', { name: 'Active Camshaft Engineering Danger Alerts' });
+    await expect(dangerBanner).toBeVisible();
+    await expect(dangerBanner).not.toHaveClass(/animate-pulse/);
+    await expect(camStage).not.toContainText(/DANGER|CRITICAL/);
+
+    // Verify synced Camshaft telemetry updates on Crank Phase step
+    const beforePhaseText = await camDock.innerText();
+    await page.getByRole('button', { name: 'Peak In' }).click();
+    const peakInText = await camDock.innerText();
+    expect(peakInText).not.toEqual(beforePhaseText);
+    await page.getByRole('button', { name: 'Fire TDC' }).click();
+    await expect(camDock).toContainText('360 degCA');
+
+    // Verify on 390px mobile that Danger + Telemetry Dock sits strictly below the unobstructed 3D Canvas
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(150);
+    const mobileCamStageBox = await camStage.boundingBox();
+    const mobileCamDockBox = await camDock.boundingBox();
+    const mobileDangerBox = await dangerBanner.boundingBox();
+    expect(mobileCamStageBox && mobileCamDockBox && mobileDangerBox).toBeTruthy();
+    if (mobileCamStageBox && mobileCamDockBox && mobileDangerBox) {
+      expect(mobileCamStageBox.height).toBeGreaterThanOrEqual(250);
+      expect(mobileCamDockBox.y).toBeGreaterThanOrEqual(
+        mobileCamStageBox.y + mobileCamStageBox.height - 2
+      );
+      expect(mobileDangerBox.y).toBeGreaterThanOrEqual(
+        mobileCamStageBox.y + mobileCamStageBox.height - 2
+      );
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
+
+    const realErrors = consoleErrors.filter(
+      (e) => !e.toLowerCase().includes('webgl') && !e.toLowerCase().includes('font')
+    );
+    expect(realErrors).toEqual([]);
+  });
 });

@@ -182,7 +182,7 @@ export function CamshaftViewport({
   const { viewport, setViewport, triggerCameraPreset, setAssemblyProgress, toggleEngine } =
     useAppStore();
   const [cssFullscreen, setCssFullscreen] = useState(false);
-  const [showDimensions, setShowDimensions] = useState(true);
+  const [showDimensions, setShowDimensions] = useState(false);
   const [lobeFocusMode, setLobeFocusMode] = useState(false);
   const [speedMultiplier, setSpeedMultiplier] = useState(0.5);
   const [lastExportFmt, setLastExportFmt] = useState<CamExportFormat>('stl');
@@ -372,10 +372,11 @@ export function CamshaftViewport({
 
       {/* Three.js Canvas */}
       <div
+        data-testid="camshaft-canvas-stage"
         className={
           cssFullscreen
             ? 'relative flex-1 min-h-0 bg-[#F4F6F9] overflow-hidden'
-            : 'relative w-full h-[250px] sm:h-[310px] lg:h-[340px] bg-[#F4F6F9] overflow-hidden'
+            : 'relative w-full h-[260px] sm:h-[310px] lg:h-[340px] bg-[#F4F6F9] overflow-hidden'
         }
       >
         <CamWebGLErrorBoundary>
@@ -433,23 +434,42 @@ export function CamshaftViewport({
             />
           </Canvas>
         </CamWebGLErrorBoundary>
+      </div>
 
-        <div className="pointer-events-none absolute top-2 left-2 bg-[#111111]/92 border border-[#292929] px-2 py-1 rounded-[2px] text-[10px] font-mono-num text-[#D4D4D4] z-10">
-          <strong className="text-[#00D9FF]">CAM CAD:</strong> {assembly.totalCamshaftCount}x Shaft | {physicalLobeCount} Conjugate Lobes | {params.motionLaw.toUpperCase()} + {params.followerType.toUpperCase()}
+      {/* Docked CAD Attribution, Active Danger Alert Rail & Live 4-Stroke Telemetry (Unobstructed 3D Canvas) */}
+      <div
+        data-testid="camshaft-hud-dock"
+        className="shrink-0 bg-[#0B0D10] border-t border-[#292929] z-20"
+      >
+        {/* Sub-bar 1: CAD Attribution, Key Dimensions & Export Status */}
+        <div className="px-2.5 py-1 bg-[#101215] border-b border-[#242424] flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[10px] font-mono-num text-[#D4D4D4]">
+          <span className="min-w-0">
+            <strong className="text-[#00D9FF]">CAM CAD:</strong> {assembly.totalCamshaftCount}x Shaft | {physicalLobeCount} Conjugate Lobes | {params.motionLaw.toUpperCase()} + {params.followerType.toUpperCase()}
+          </span>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[#9CA3AF]">
+            <span>
+              L {(assembly.maxShaftLengthMm * lenScale).toFixed(isImp ? 2 : 1)} | Base {(params.baseCircleDiameterMm * lenScale).toFixed(isImp ? 2 : 1)} | Lift {(params.intakeCamLiftMm * lenScale).toFixed(isImp ? 2 : 1)} {lenUnit} | Incl {bp.valveIncludedAngleDeg.toFixed(1)} deg
+            </span>
+            {exportStatus && (
+              <span className="px-1.5 py-0.5 rounded-[2px] border border-[#28C78A]/70 bg-[#28C78A]/10 text-[#28C78A] font-semibold">
+                {exportStatus}
+              </span>
+            )}
+          </div>
         </div>
 
-        {/* Physics-Driven Active Danger HUD Strip */}
+        {/* Sub-bar 2: Physics-Driven Active Danger / Warning Alert Rail */}
         {analysis.dangers.severity !== 'safe' && (
           <div
             role="status"
             aria-label="Active Camshaft Engineering Danger Alerts"
-            className={`pointer-events-none absolute top-10 sm:top-2 right-2 max-w-[260px] rounded-[2px] border px-2 py-1.5 z-10 text-[10px] font-mono-num space-y-1 ${
+            className={`border-b px-2.5 py-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] font-mono-num ${
               analysis.dangers.severity === 'danger'
-                ? 'border-[#EF4444] bg-[#450A0A]/92 text-[#FEE2E2] animate-pulse'
-                : 'border-[#F2B84B] bg-[#3B2606]/92 text-[#FEF3C7]'
+                ? 'border-[#EF4444]/80 bg-[#2A0808] text-[#FEE2E2]'
+                : 'border-[#F2B84B]/80 bg-[#2B1B05] text-[#FEF3C7]'
             }`}
           >
-            <div className="flex items-center gap-1.5 font-semibold uppercase tracking-wider">
+            <div className="flex items-center gap-1.5 font-semibold uppercase tracking-wider shrink-0">
               {analysis.dangers.severity === 'danger' ? (
                 <ShieldAlert className="w-3.5 h-3.5 text-[#EF4444] shrink-0" aria-hidden="true" />
               ) : (
@@ -461,8 +481,8 @@ export function CamshaftViewport({
                   : `WARNING (${analysis.dangers.warningCount} ADVISORY)`}
               </span>
             </div>
-            <div className="flex flex-wrap gap-1">
-              {analysis.dangers.flags.slice(0, 3).map((fl) => (
+            <div className="flex flex-wrap items-center gap-1">
+              {analysis.dangers.flags.slice(0, 4).map((fl) => (
                 <span
                   key={fl.id}
                   className={`px-1 py-0.5 rounded-[2px] border text-[9px] ${
@@ -474,38 +494,45 @@ export function CamshaftViewport({
                   {fl.id.replace(/_/g, ' ').toUpperCase()}
                 </span>
               ))}
+              {analysis.dangers.hasUndercut && (
+                <span className="px-1 py-0.5 rounded-[2px] border border-[#EF4444]/80 bg-[#7F1D1D]/80 text-[#FECACA] text-[9px]">
+                  UNDERCUT FLANK ({(analysis.dynamics.minCamCurvatureRadiusMm * lenScale).toFixed(isImp ? 3 : 2)} {lenUnit})
+                </span>
+              )}
             </div>
           </div>
         )}
 
-        {/* Live 4-Stroke Positional & Valve Lift Telemetry HUD */}
-        <div className="pointer-events-none absolute bottom-1.5 left-1.5 right-1.5 sm:right-auto bg-[#0B0D10]/92 border border-[#292929] px-2 py-1 rounded-[2px] text-[9px] sm:text-[10px] font-mono-num text-[#E5E7EB] z-10 space-y-0.5">
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="text-[#FF9B45] font-semibold">
-              {hudCrankDeg.toFixed(0)} degCA
-            </span>
-            <span className="text-[#6B7280]">/</span>
-            <span className="text-[#00D9FF] font-semibold">
-              {hudCamDeg.toFixed(0)} degCam
-            </span>
-            <span className="px-1.5 py-0.2 rounded-[2px] bg-[#164E63] text-[#67E8F9] border border-[#06B6D4]/50 text-[9px] font-semibold">
-              {liveTimingPoint.stroke.toUpperCase()}
-            </span>
-            {liveTimingPoint.isOverlapNow && (
-              <span className="px-1 py-0.2 rounded-[2px] bg-[#422006] text-[#FCD34D] border border-[#F59E0B]/50 text-[9px]">
-                OVERLAP
+        {/* Sub-bar 3: Live 4-Stroke Positional & Valve Lift Telemetry Rail */}
+        <div className="px-2.5 py-1.5 text-[10px] font-mono-num text-[#E5E7EB] space-y-1">
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="text-[#FF9B45] font-semibold">
+                {hudCrankDeg.toFixed(0)} degCA
               </span>
-            )}
-            {strokePhase.isValveFloatingNow && (
-              <span className="px-1 py-0.2 rounded-[2px] bg-[#7F1D1D] text-[#FECACA] border border-[#EF4444] text-[9px] font-bold">
-                FLOAT!
+              <span className="text-[#6B7280]">/</span>
+              <span className="text-[#00D9FF] font-semibold">
+                {hudCamDeg.toFixed(0)} degCam
               </span>
-            )}
+              <span className="px-1.5 py-0.2 rounded-[2px] bg-[#164E63] text-[#67E8F9] border border-[#06B6D4]/50 text-[9px] font-semibold">
+                {liveTimingPoint.stroke.toUpperCase()}
+              </span>
+              {liveTimingPoint.isOverlapNow && (
+                <span className="px-1 py-0.2 rounded-[2px] bg-[#422006] text-[#FCD34D] border border-[#F59E0B]/50 text-[9px]">
+                  OVERLAP
+                </span>
+              )}
+              {strokePhase.isValveFloatingNow && (
+                <span className="px-1 py-0.2 rounded-[2px] bg-[#7F1D1D] text-[#FECACA] border border-[#EF4444] text-[9px] font-bold">
+                  FLOAT!
+                </span>
+              )}
+            </div>
+            <span className="text-[9px] sm:text-[10px] text-[#38BDF8] truncate max-w-full" title={assembly.valvetrainBlueprint.archLabel}>
+              {assembly.valvetrainBlueprint.archLabel}
+            </span>
           </div>
-          <div className="text-[9px] text-[#38BDF8] truncate max-w-full" title={assembly.valvetrainBlueprint.archLabel}>
-            {assembly.valvetrainBlueprint.archLabel}
-          </div>
-          <div className="flex items-center flex-wrap gap-x-2 gap-y-0.5 text-[9px] text-[#9CA3AF]">
+          <div className="flex items-center flex-wrap gap-x-2.5 gap-y-0.5 text-[9px] sm:text-[10px] text-[#9CA3AF]">
             <span className="inline-flex items-center gap-1">
               <span>
                 IN Lift:{' '}
@@ -584,12 +611,6 @@ export function CamshaftViewport({
             </span>
           </div>
         </div>
-
-        {exportStatus && (
-          <div className="absolute bottom-2 right-2 bg-[#111111]/95 border border-[#28C78A]/70 px-2.5 py-1 rounded-[2px] text-[11px] font-mono-num text-[#28C78A] z-10">
-            {exportStatus}
-          </div>
-        )}
       </div>
 
       {/* Bottom Synchronization, Crank Angle Scrubber, Speed, Unit & Explode Control Dock */}

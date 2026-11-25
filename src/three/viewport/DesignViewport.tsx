@@ -148,8 +148,8 @@ class WebGLErrorBoundary extends Component<
 
 function ModelLoadingFallback() {
   return (
-    <Html center>
-      <div className="bg-[#111111]/95 border border-[#00D9FF] px-3 py-1.5 rounded-[2px] text-xs font-mono-num text-[#F5F5F5] whitespace-nowrap">
+    <Html center zIndexRange={[10, 0]}>
+      <div className="bg-[#111111]/95 border border-[#00D9FF] px-3 py-1.5 rounded-[2px] text-xs font-mono-num text-[#F5F5F5] whitespace-nowrap max-w-[85vw] truncate">
         Loading F-22 Raptor 3D Geometry...
       </div>
     </Html>
@@ -757,7 +757,7 @@ export function DesignViewport({
       )}
 
       {/* Three.js White Light-Studio Canvas */}
-      <div className="relative flex-1 min-h-[260px]">
+      <div data-testid="design-canvas-stage" className="relative flex-1 min-h-[260px] overflow-hidden">
         <WebGLErrorBoundary>
           <Canvas
             frameloop={isPageVisible ? 'always' : 'demand'}
@@ -942,11 +942,13 @@ export function DesignViewport({
                   <boxGeometry args={[Math.max(0.01, cgRefAftX - cgRefFwdX), 0.16, 0.22]} />
                   <meshBasicMaterial color="#059669" wireframe transparent opacity={0.55} />
                 </mesh>
-                <Html position={[cgWorld[0], cgWorld[1] + 0.18, cgWorld[2]]} center distanceFactor={2.6}>
-                  <div className="pointer-events-none select-none whitespace-nowrap bg-[#111111]/95 border border-[#FF9B45] px-1.5 py-0.5 text-[10px] font-mono-num text-[#FF9B45] rounded-[2px]">
-                    CG X:{cgMm.x.toFixed(0)} Z:{cgMm.z.toFixed(1)} mm
-                  </div>
-                </Html>
+                {(viewport.showLabels || viewport.visualizationMode === 'measure') && (
+                  <Html position={[cgWorld[0], cgWorld[1] + 0.18, cgWorld[2]]} center distanceFactor={2.6} zIndexRange={[10, 0]}>
+                    <div className="pointer-events-none select-none whitespace-nowrap bg-[#111111]/95 border border-[#FF9B45] px-1.5 py-0.5 text-[9px] sm:text-[10px] font-mono-num text-[#FF9B45] rounded-[2px]">
+                      CG X:{cgMm.x.toFixed(0)} Z:{cgMm.z.toFixed(1)} mm
+                    </div>
+                  </Html>
+                )}
               </group>
             )}
 
@@ -964,13 +966,14 @@ export function DesignViewport({
                 <Html
                   position={[
                     centerXOffsetM + (g.wingXPositionMm + g.wingRootChordMm * 0.5) * MM_TO_M,
-                    0.29,
+                    0.34,
                     0,
                   ]}
                   center
                   distanceFactor={2.6}
+                  zIndexRange={[10, 0]}
                 >
-                  <div className="pointer-events-none bg-[#111111]/95 border border-[#00D9FF] px-1.5 py-0.5 text-[10px] font-mono-num text-[#00D9FF] rounded-[2px]">
+                  <div className="pointer-events-none select-none whitespace-nowrap bg-[#111111]/95 border border-[#00D9FF] px-1.5 py-0.5 text-[9px] sm:text-[10px] font-mono-num text-[#00D9FF] rounded-[2px]">
                     Span: {g.wingspanMm} mm
                   </div>
                 </Html>
@@ -983,8 +986,8 @@ export function DesignViewport({
                   color="#B45309"
                   lineWidth={1.6}
                 />
-                <Html position={[0, -0.22, spanHalfM + 0.28]} center distanceFactor={2.6}>
-                  <div className="pointer-events-none bg-[#111111]/95 border border-[#F2B84B] px-1.5 py-0.5 text-[10px] font-mono-num text-[#F2B84B] rounded-[2px]">
+                <Html position={[0, -0.22, spanHalfM + 0.3]} center distanceFactor={2.6} zIndexRange={[10, 0]}>
+                  <div className="pointer-events-none select-none whitespace-nowrap bg-[#111111]/95 border border-[#F2B84B] px-1.5 py-0.5 text-[9px] sm:text-[10px] font-mono-num text-[#F2B84B] rounded-[2px]">
                     Length: {g.overallLengthMm} mm
                   </div>
                 </Html>
@@ -998,55 +1001,75 @@ export function DesignViewport({
             />
           </Canvas>
         </WebGLErrorBoundary>
+      </div>
 
-        {/* Top-left Mode / Engine / Wind Live Status Pills */}
-        <div className="pointer-events-none absolute top-2 left-2 flex flex-wrap gap-1.5 z-10">
-          {viewport.visualizationMode === 'measure' && (
-            <div className="bg-[#111111]/95 border border-[#00D9FF]/60 px-2 py-1 rounded-[2px] text-[11px] text-[#00D9FF] flex items-center gap-1.5">
-              <Ruler className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Measurement annotations active</span>
+      {/* Docked Mode Status, Axis Legend, CG Coordinate & Selected Part Rail (Unobstructed 3D Canvas) */}
+      <div
+        data-testid="design-hud-dock"
+        className="shrink-0 bg-[#0E1013] border-t border-[#292929] px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[10px] font-mono-num text-[#D4D4D4] z-20"
+      >
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
+          <div className="bg-[#141414] border border-[#292929] px-1.5 py-0.5 rounded-[2px] flex items-center gap-1.5 shrink-0">
+            <span className="text-[#EF5350]">X:Long</span>
+            <span className="text-[#28C78A]">Y:Vert</span>
+            <span className="text-[#00D9FF]">Z:Lat(CL=0)</span>
+          </div>
+
+          {!isEngineView && viewport.showCGMarker && (
+            <div className="bg-[#FF9B45]/10 border border-[#FF9B45]/50 px-1.5 py-0.5 rounded-[2px] text-[#FF9B45] shrink-0">
+              CG X:{cgMm.x.toFixed(0)} Z:{cgMm.z.toFixed(1)} mm
             </div>
           )}
+
+          {viewport.visualizationMode === 'measure' && (
+            <>
+              <div className="bg-[#111111] border border-[#00D9FF]/60 px-1.5 py-0.5 rounded-[2px] text-[#00D9FF] flex items-center gap-1">
+                <Ruler className="w-3 h-3 shrink-0" aria-hidden="true" />
+                <span>Measurement annotations active</span>
+              </div>
+              <span className="px-1.5 py-0.5 rounded-[2px] border border-[#00D9FF]/40 bg-[#111111] text-[#00D9FF]">
+                Span: {g.wingspanMm} mm
+              </span>
+              <span className="px-1.5 py-0.5 rounded-[2px] border border-[#F2B84B]/50 bg-[#111111] text-[#F2B84B]">
+                Length: {g.overallLengthMm} mm
+              </span>
+            </>
+          )}
+
           {viewport.visualizationMode === 'isolate' && !viewport.selectedPartId && (
-            <div className="bg-[#111111]/95 border border-[#F2B84B]/60 px-2 py-1 rounded-[2px] text-[11px] text-[#F2B84B] flex items-center gap-1.5">
-              <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+            <div className="bg-[#111111] border border-[#F2B84B]/60 px-1.5 py-0.5 rounded-[2px] text-[#F2B84B] flex items-center gap-1">
+              <Eye className="w-3 h-3 shrink-0" aria-hidden="true" />
               <span>Click any 3D part to isolate</span>
             </div>
           )}
+
           {viewport.engineRunning && (
-            <div className="bg-[#111111]/95 border border-[#FF9B45] px-2 py-1 rounded-[2px] text-[11px] font-mono-num text-[#FF9B45] flex items-center gap-1.5">
-              <Flame className="w-3.5 h-3.5" aria-hidden="true" />
+            <div className="bg-[#111111] border border-[#FF9B45] px-1.5 py-0.5 rounded-[2px] text-[#FF9B45] flex items-center gap-1">
+              <Flame className="w-3 h-3 shrink-0" aria-hidden="true" />
               <span>
-                Twin Jet: {viewport.engineThrottlePct}%
+                {isEngineView ? 'Engine Run' : 'Twin Jet'}: {viewport.engineThrottlePct}%
               </span>
             </div>
           )}
+
           {viewport.windEnabled && (
-            <div className="bg-[#111111]/95 border border-[#00D9FF] px-2 py-1 rounded-[2px] text-[11px] font-mono-num text-[#00D9FF] flex items-center gap-1.5">
-              <Wind className="w-3.5 h-3.5" aria-hidden="true" />
+            <div className="bg-[#111111] border border-[#00D9FF] px-1.5 py-0.5 rounded-[2px] text-[#00D9FF] flex items-center gap-1">
+              <Wind className="w-3 h-3 shrink-0" aria-hidden="true" />
               <span>Airflow: {aircraft.aeroTestConditions.airspeedMs} m/s</span>
             </div>
           )}
         </div>
 
-        {/* Bottom-left Coordinate Legend HUD */}
-        <div className="pointer-events-none absolute bottom-2 left-2 bg-[#111111]/92 border border-[#292929] px-2 py-1 rounded-[2px] text-[10px] font-mono-num text-[#D4D4D4] flex items-center gap-2 z-10">
-          <span className="text-[#EF5350]">X:Long</span>
-          <span className="text-[#28C78A]">Y:Vert</span>
-          <span className="text-[#00D9FF]">Z:Lat(CL=0)</span>
-        </div>
-
-        {/* Bottom-right Selected Component HUD */}
         {viewport.selectedPartId && (
-          <div className="absolute bottom-2 right-2 bg-[#111111]/95 border border-[#00D9FF]/70 px-2.5 py-1 rounded-[2px] text-[11px] flex items-center gap-2 z-10">
-            <Layers className="w-3.5 h-3.5 text-[#00D9FF]" aria-hidden="true" />
-            <span className="font-mono-num text-[#F5F5F5]">
+          <div className="bg-[#111111] border border-[#00D9FF]/70 px-2 py-0.5 rounded-[2px] text-[10px] sm:text-[11px] flex items-center gap-2 shrink-0 max-w-full">
+            <Layers className="w-3.5 h-3.5 text-[#00D9FF] shrink-0" aria-hidden="true" />
+            <span className="font-mono-num text-[#F5F5F5] truncate">
               {selectedMeta?.label ?? viewport.selectedPartId}
             </span>
             <button
               type="button"
               onClick={() => setViewport({ selectedPartId: null })}
-              className="text-[10px] text-[#8A8A8A] hover:text-[#F5F5F5] underline"
+              className="text-[10px] text-[#9CA3AF] hover:text-[#F5F5F5] underline cursor-pointer shrink-0"
             >
               Clear
             </button>
