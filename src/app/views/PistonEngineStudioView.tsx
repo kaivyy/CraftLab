@@ -440,9 +440,9 @@ export function PistonEngineStudioView() {
               className="[&>button]:cursor-pointer"
               value={resolveValvetrainArchitecture(pistonEngineParams)}
               options={[
-                { value: 'dohc' as ValvetrainArchitectureId, label: '4-Valve DOHC (Dual Overhead Cam)' },
-                { value: 'sohc' as ValvetrainArchitectureId, label: '2-Valve SOHC (Single Overhead Cam)' },
-                { value: 'ohv_pushrod' as ValvetrainArchitectureId, label: '2-Valve OHV Pushrod (Cam-in-Block)' },
+                { value: 'dohc' as ValvetrainArchitectureId, label: 'DOHC (Dual Overhead Cam)' },
+                { value: 'sohc' as ValvetrainArchitectureId, label: 'SOHC (Single Overhead Cam)' },
+                { value: 'ohv_pushrod' as ValvetrainArchitectureId, label: 'OHV Pushrod (Cam-in-Block)' },
               ]}
               onChange={(val) => {
                 const nextIn: 1 | 2 = val === 'dohc' ? 2 : 1;

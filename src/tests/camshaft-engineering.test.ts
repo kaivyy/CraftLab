@@ -1590,15 +1590,73 @@ describe('CRAFTLAB Camshaft Designer & Valvetrain Engineering Module', () => {
       expect(gAir.allValvesInsideBore).toBe(true);
     }
 
-    // Diesel Common-Rail central injector clearance >= 0.8 mm
-    for (const dCfg of [diesel2gd, diesel4n15, tiny4vDiesel]) {
+    // Diesel Common-Rail central injector clearance >= 0.8 mm (DOHC, SOHC, & OHV Pushrod Diesel)
+    const v8OhvDiesel = {
+      ...v8Ohv,
+      cycleType: 'diesel_4s' as const,
+    };
+    const singleOhvDiesel = {
+      ...DEFAULT_PISTON_ENGINE_PARAMS,
+      layout: 'single' as const,
+      cylinderCount: 1,
+      boreMm: 82,
+      strokeMm: 78,
+      conRodLengthMm: 132,
+      valvetrainArchitecture: 'ohv_pushrod' as const,
+      intakeValvesPerCyl: 1 as const,
+      exhaustValvesPerCyl: 1 as const,
+      valvesPerCyl: 2,
+      cycleType: 'diesel_4s' as const,
+    };
+    const v8Ohv4vDiesel = {
+      ...v8OhvDiesel,
+      intakeValvesPerCyl: 2 as const,
+      exhaustValvesPerCyl: 2 as const,
+      valvesPerCyl: 4,
+    };
+    for (const dCfg of [
+      diesel2gd,
+      diesel4n15,
+      tiny4vDiesel,
+      v8OhvDiesel,
+      singleOhvDiesel,
+      v8Ohv4vDiesel,
+    ]) {
       const gDiesel = verifyPiston3DHeadGeometry(dCfg);
       expect(gDiesel.isDiesel).toBe(true);
       expect(gDiesel.injectorClearanceMm).toBeGreaterThanOrEqual(0.8);
       expect(gDiesel.allValvesInsideBore).toBe(true);
       expect(gDiesel.maxRadialExtentRatio).toBeLessThanOrEqual(0.94);
       expect(gDiesel.minValveBridgeMm).toBeGreaterThanOrEqual(1.5);
+      if (gDiesel.valvetrainArch === 'ohv_pushrod') {
+        expect(gDiesel.zSeatInMm).toBe(gDiesel.zSeatExMm);
+      }
     }
+
+    // Radial air-finned engine must keep full protruding cooling fins (finOuterRMm > cylOuterRMm)
+    const radial7 = PISTON_ENGINE_PRESETS.find((p) => p.id === 'radial_7_air')!.params;
+    const gRadial = verifyPiston3DHeadGeometry(radial7);
+    expect(gRadial.coolingStyle).toBe('air_finned');
+    expect(gRadial.finOuterRMm).toBeGreaterThan(gRadial.cylOuterRMm);
+    expect(gRadial.finOuterRMm).toBeCloseTo(gRadial.cylOuterRMm * 1.24, 4);
+    expect(gRadial.adjacentFinClearanceMm).toBeGreaterThan(0);
+
+    // 3V SOHC multi-cylinder & single-cylinder geometry symmetry
+    const i4Sohc3v = {
+      ...PISTON_ENGINE_PRESETS.find((p) => p.id === 'inline_4_2000')!.params,
+      valvetrainArchitecture: 'sohc' as const,
+      intakeValvesPerCyl: 2 as const,
+      exhaustValvesPerCyl: 1 as const,
+      valvesPerCyl: 3,
+    };
+    const gI4Sohc3v = verifyPiston3DHeadGeometry(i4Sohc3v);
+    expect(gI4Sohc3v.valvetrainArch).toBe('sohc');
+    expect(gI4Sohc3v.inCount).toBe(2);
+    expect(gI4Sohc3v.exCount).toBe(1);
+    expect(gI4Sohc3v.inGroupXMm).toBe(0);
+    expect(gI4Sohc3v.exGroupXMm).toBe(0);
+    expect(gI4Sohc3v.inValveOffsetsXMm[0]).toBeCloseTo(-gI4Sohc3v.inValveOffsetsXMm[1], 4);
+    expect(gI4Sohc3v.allValvesInsideBore).toBe(true);
 
     // Universal head-geometry safety across ZX-25R, V8 DOHC, V8 OHV, and all 16 presets
     for (const cfg of [zx25r4v, v8Coyote, v8Ohv, ...PISTON_ENGINE_PRESETS.map((p) => p.params)]) {

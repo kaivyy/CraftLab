@@ -95,6 +95,7 @@ export interface Piston3DHeadGeometryCheck {
   inValveOffsetsXMm: number[];
   exValveOffsetsXMm: number[];
   sohcLobeOffsetXMm: number;
+  ohvPedestalRMm: number;
   injectorBodyRMm: number;
   injectorClearanceMm: number;
   minValveBridgeMm: number;
@@ -115,6 +116,7 @@ export interface Piston3DHeadGeometryCheck {
   inXOffsetsScene: number[];
   exXOffsetsScene: number[];
   sohcLobeOffsetXScene: number;
+  ohvPedestalRScene: number;
   injectorBodyRScene: number;
 }
 
@@ -767,6 +769,7 @@ export const PISTON_ENGINE_PRESETS: Array<{
       boostBar: 0,
       valvesPerCyl: 2,
       valvetrainArchitecture: 'ohv_pushrod',
+      coolingStyle: 'air_finned',
       dryMassKg: 229,
     },
   },
@@ -2048,7 +2051,9 @@ export function verifyPiston3DHeadGeometry(params: PistonEngineParams): Piston3D
   const isDohc = !isRadial && valvetrainArch === 'dohc';
   const isDiesel = params.cycleType === 'diesel_4s';
   const coolingStyle: 'liquid' | 'air_finned' =
-    params.coolingStyle === 'air_finned' ? 'air_finned' : 'liquid';
+    params.coolingStyle === 'air_finned' || (isRadial && !params.coolingStyle)
+      ? 'air_finned'
+      : 'liquid';
   const cylinderOrientation: 'vertical' | 'horizontal' =
     params.cylinderOrientation === 'horizontal' && params.layout === 'single'
       ? 'horizontal'
@@ -2066,15 +2071,20 @@ export function verifyPiston3DHeadGeometry(params: PistonEngineParams): Piston3D
   const borePitchMm = dims.borePitchMm;
   const finCount = 9;
   const finRelOffsets = [-0.4, -0.3, -0.2, -0.1, 0, 0.1, 0.2, 0.3, 0.4];
-  const finOuterRMm = Math.min(
-    cylOuterRMm * 1.24,
-    n > 1 ? borePitchMm * 0.46 : cylOuterRMm * 1.24
-  );
-  const adjacentFinClearanceMm = n > 1 ? borePitchMm - 2 * finOuterRMm : finOuterRMm * 0.5;
+  const finOuterRMm =
+    n > 1 && !isRadial
+      ? Math.min(cylOuterRMm * 1.24, borePitchMm * 0.46)
+      : cylOuterRMm * 1.24;
+  const adjacentFinClearanceMm =
+    n > 1 && !isRadial ? borePitchMm - 2 * finOuterRMm : finOuterRMm * 0.5;
 
   const rBoreSafeMm = Math.min(rBoreMm * 0.94, rBoreMm - 1.5);
   const minBridgeTargetMm = Math.max(1.8, Math.min(3.5, bore * 0.032));
   const sohcLobeOffsetXMm = isSohc ? rBoreMm * 0.18 : 0;
+  const ohvPedestalRMm = isOhvValley
+    ? Math.min(rBoreMm * 0.11, dims.rollerFollowerDiaMm * 0.5 * 0.52)
+    : 0;
+  const injectorZMm = isDohc ? 0 : isOhvValley ? rBoreMm * 0.28 : -rBoreMm * 0.14;
   const nominalInjRMm = isDiesel
     ? Math.max(3.2, Math.min(7.5, bore * 0.072))
     : isDohc
@@ -2091,12 +2101,16 @@ export function verifyPiston3DHeadGeometry(params: PistonEngineParams): Piston3D
   let zSeatInMm = 0;
   let zSeatExMm = 0;
 
-  const isOhvInline2V = isOhvValley && inCount === 1 && exCount === 1 && !isDiesel;
-
-  if (isOhvInline2V) {
+  if (isOhvValley) {
     const zOhvMm = rBoreMm * 0.14;
-    const rIn0 = Math.min(dims.intakeValveDiaMm * 0.5, rBoreMm * 0.42);
-    const rEx0 = Math.min(dims.exhaustValveDiaMm * 0.5, rBoreMm * 0.36);
+    const rIn0 = Math.min(
+      dims.intakeValveDiaMm * 0.5,
+      rBoreMm * (inCount === 2 ? 0.22 : 0.42)
+    );
+    const rEx0 = Math.min(
+      dims.exhaustValveDiaMm * 0.5,
+      rBoreMm * (exCount === 2 ? 0.2 : 0.36)
+    );
 
     const checkOhvScale = (s: number) => {
       const rIn = rIn0 * s;
@@ -2106,12 +2120,33 @@ export function verifyPiston3DHeadGeometry(params: PistonEngineParams): Piston3D
       if (rRemIn <= zOhvMm || rRemEx <= zOhvMm) return null;
       const xInMax = Math.sqrt(rRemIn * rRemIn - zOhvMm * zOhvMm);
       const xExMax = Math.sqrt(rRemEx * rRemEx - zOhvMm * zOhvMm);
-      const reqSep = rIn + rEx + minBridgeTargetMm;
-      if (xInMax + xExMax < reqSep) return null;
-      return { rIn, rEx, xInMax, xExMax, reqSep };
+      const pairGapIn = inCount === 2 ? Math.max(minBridgeTargetMm, rBoreMm * 0.06) : 0;
+      const pairGapEx = exCount === 2 ? Math.max(minBridgeTargetMm, rBoreMm * 0.06) : 0;
+      const halfIn = inCount === 2 ? rIn + pairGapIn * 0.5 : 0;
+      const halfEx = exCount === 2 ? rEx + pairGapEx * 0.5 : 0;
+      const inSpan = inCount === 2 ? 2 * halfIn + 2 * rIn : 2 * rIn;
+      const exSpan = exCount === 2 ? 2 * halfEx + 2 * rEx : 2 * rEx;
+      const totalW = inSpan + minBridgeTargetMm + exSpan;
+      if (xInMax + rIn + xExMax + rEx < totalW) return null;
+      const shift =
+        Math.max(0, totalW * 0.5 - rIn - xInMax) - Math.max(0, totalW * 0.5 - rEx - xExMax);
+      const inGroup = -totalW * 0.5 + inSpan * 0.5 + shift;
+      const exGroup = totalW * 0.5 - exSpan * 0.5 + shift;
+      if (isDiesel) {
+        const injClearReq = Math.min(nominalInjRMm, 2.5) + 0.9;
+        const inXs = inCount === 2 ? [inGroup - halfIn, inGroup + halfIn] : [inGroup];
+        const exXs = exCount === 2 ? [exGroup - halfEx, exGroup + halfEx] : [exGroup];
+        for (const ix of inXs) {
+          if (Math.hypot(ix, -zOhvMm - injectorZMm) - rIn < injClearReq) return null;
+        }
+        for (const ex of exXs) {
+          if (Math.hypot(ex, -zOhvMm - injectorZMm) - rEx < injClearReq) return null;
+        }
+      }
+      return { rIn, rEx, halfIn, halfEx, inGroup, exGroup };
     };
 
-    let lo = 0.4;
+    let lo = 0.36;
     let hi = 1.0;
     let best = checkOhvScale(lo);
     for (let i = 0; i < 20; i++) {
@@ -2124,15 +2159,13 @@ export function verifyPiston3DHeadGeometry(params: PistonEngineParams): Piston3D
         hi = mid;
       }
     }
-    const chosen = best ?? checkOhvScale(0.4)!;
+    const chosen = best ?? checkOhvScale(0.36)!;
     visualInValveRMm = chosen.rIn;
     visualExValveRMm = chosen.rEx;
-    const rawInX = -chosen.reqSep * 0.5;
-    const rawExX = chosen.reqSep * 0.5;
-    const shift =
-      Math.max(0, -rawInX - chosen.xInMax) - Math.max(0, rawExX - chosen.xExMax);
-    inGroupXMm = rawInX + shift;
-    exGroupXMm = rawExX + shift;
+    pairHalfInXMm = chosen.halfIn;
+    pairHalfExXMm = chosen.halfEx;
+    inGroupXMm = chosen.inGroup;
+    exGroupXMm = chosen.exGroup;
     zSeatInMm = zOhvMm;
     zSeatExMm = zOhvMm;
   } else {
@@ -2145,7 +2178,7 @@ export function verifyPiston3DHeadGeometry(params: PistonEngineParams): Piston3D
       rBoreMm * (exCount === 2 ? 0.32 : isDiesel ? 0.34 : 0.38)
     );
     const isCenteredCrossflow =
-      inCount === 2 || exCount === 2 || isDohc || isDiesel || isRadial || isOhvValley;
+      inCount === 2 || exCount === 2 || isDohc || isDiesel || isRadial;
     inGroupXMm = isCenteredCrossflow ? 0 : -sohcLobeOffsetXMm;
     exGroupXMm = isCenteredCrossflow ? 0 : sohcLobeOffsetXMm;
 
@@ -2172,11 +2205,17 @@ export function verifyPiston3DHeadGeometry(params: PistonEngineParams): Piston3D
       const exCenterR = rEx + centerClearReqMm;
       const zInMinCenter =
         centerClearReqMm > 0
-          ? Math.sqrt(Math.max(0, inCenterR * inCenterR - xInAbs * xInAbs))
+          ? Math.max(
+              0,
+              Math.sqrt(Math.max(0, inCenterR * inCenterR - xInAbs * xInAbs)) + injectorZMm
+            )
           : 0;
       const zExMinCenter =
         centerClearReqMm > 0
-          ? Math.sqrt(Math.max(0, exCenterR * exCenterR - xExAbs * xExAbs))
+          ? Math.max(
+              0,
+              Math.sqrt(Math.max(0, exCenterR * exCenterR - xExAbs * xExAbs)) - injectorZMm
+            )
           : 0;
 
       const zInMin = Math.max(zInMinCenter, rBoreMm * 0.16);
@@ -2236,7 +2275,7 @@ export function verifyPiston3DHeadGeometry(params: PistonEngineParams): Piston3D
 
   const inDiscs = inValveOffsetsXMm.map((vx) => ({
     x: inGroupXMm + vx,
-    z: isOhvInline2V ? -zSeatInMm : zSeatInMm,
+    z: isOhvValley ? -zSeatInMm : zSeatInMm,
     r: visualInValveRMm,
   }));
   const exDiscs = exValveOffsetsXMm.map((vx) => ({
@@ -2251,8 +2290,15 @@ export function verifyPiston3DHeadGeometry(params: PistonEngineParams): Piston3D
   for (const d of allDiscs) {
     const centerDist = Math.hypot(d.x, d.z);
     maxRadialExtentRatio = Math.max(maxRadialExtentRatio, (centerDist + d.r) / rBoreMm);
-    minCenterToValveEdgeMm = Math.min(minCenterToValveEdgeMm, centerDist - d.r);
+    minCenterToValveEdgeMm = Math.min(
+      minCenterToValveEdgeMm,
+      Math.hypot(d.x, d.z - injectorZMm) - d.r
+    );
   }
+  const minInjObstructionClearMm =
+    isOhvValley && isDiesel
+      ? Math.min(minCenterToValveEdgeMm, Math.abs(injectorZMm) - ohvPedestalRMm)
+      : minCenterToValveEdgeMm;
 
   const minInInGapMm =
     inDiscs.length === 2
@@ -2275,10 +2321,10 @@ export function verifyPiston3DHeadGeometry(params: PistonEngineParams): Piston3D
   const minValveBridgeMm = Math.min(minPairGapMm, minInExGapMm);
 
   const injectorBodyRMm = isDiesel
-    ? Math.min(nominalInjRMm, Math.max(1.8, minCenterToValveEdgeMm - 0.9))
+    ? Math.min(nominalInjRMm, Math.max(1.8, minInjObstructionClearMm - 0.9))
     : nominalInjRMm;
   const injectorClearanceMm = isDiesel
-    ? minCenterToValveEdgeMm - injectorBodyRMm
+    ? minInjObstructionClearMm - injectorBodyRMm
     : Math.max(0, minCenterToValveEdgeMm - nominalInjRMm);
   const allValvesInsideBore = maxRadialExtentRatio <= 0.9401 && minValveBridgeMm >= 1.5;
 
@@ -2308,6 +2354,7 @@ export function verifyPiston3DHeadGeometry(params: PistonEngineParams): Piston3D
     inValveOffsetsXMm,
     exValveOffsetsXMm,
     sohcLobeOffsetXMm,
+    ohvPedestalRMm,
     injectorBodyRMm,
     injectorClearanceMm,
     minValveBridgeMm,
@@ -2328,6 +2375,7 @@ export function verifyPiston3DHeadGeometry(params: PistonEngineParams): Piston3D
     inXOffsetsScene: inValveOffsetsXMm.map((v) => v * PISTON_MM_TO_SCENE),
     exXOffsetsScene: exValveOffsetsXMm.map((v) => v * PISTON_MM_TO_SCENE),
     sohcLobeOffsetXScene: sohcLobeOffsetXMm * PISTON_MM_TO_SCENE,
+    ohvPedestalRScene: ohvPedestalRMm * PISTON_MM_TO_SCENE,
     injectorBodyRScene: injectorBodyRMm * PISTON_MM_TO_SCENE,
   };
 }
