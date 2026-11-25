@@ -84,6 +84,8 @@ export interface CamshaftDesignParams {
   exhaustDurationAtCheckDegCA: number;
   checkingLiftMm: number;
   valveLashMm: number;
+  exhaustValveLashMm?: number;
+  closingDurationRatio?: number;
   rockerArmRatio: number;
 
   // Motion law & follower geometry
@@ -268,6 +270,128 @@ export interface CamDynamicsSummary {
   hollowWeightSavingsPct: number;
 }
 
+export type ValveTimingDetectionMode = 'seat' | 'checking_height' | 'custom_threshold';
+
+export type ValveTimingValidationStatus = 'Valid' | 'Warning' | 'Not Evaluated' | 'Invalid Input';
+
+export type FourStrokeName = 'Intake' | 'Compression' | 'Power' | 'Exhaust';
+
+export type ValveMechanicalState = 'Closed' | 'Opening Ramp' | 'Open' | 'Closing Ramp';
+
+export interface ValveTimingOptions {
+  detectionMode?: ValveTimingDetectionMode;
+  customThresholdMm?: number;
+}
+
+export interface ValveEventDetail {
+  id: 'IVO' | 'IVC' | 'EVO' | 'EVC';
+  available: boolean;
+  crankAngleDeg: number | null;
+  camAngleDeg: number | null;
+  referencePoint: 'TDC_OVERLAP' | 'BDC_INTAKE' | 'TDC_COMBUSTION' | 'BDC_POWER';
+  relativeDegCA: number | null;
+  relativeLabel: string;
+  thresholdMm: number;
+  detectionMode: ValveTimingDetectionMode;
+  crossingCount: number;
+  method: string;
+}
+
+export interface ValveCenterlineResult {
+  available: boolean;
+  iclDegCA: number | null;
+  eclDegCA: number | null;
+  iclCycleCrankDeg: number | null;
+  eclCycleCrankDeg: number | null;
+  lsaDegCam: number | null;
+  method: string;
+  isIntakeAsymmetric: boolean;
+  isExhaustAsymmetric: boolean;
+  intakeAsymmetryDegCA: number;
+  exhaustAsymmetryDegCA: number;
+}
+
+export interface ValveOverlapResult {
+  available: boolean;
+  hasOverlap: boolean;
+  overlapDegCA: number;
+  startCrankAngleDeg: number | null;
+  endCrankAngleDeg: number | null;
+  separationGapDegCA: number;
+  thresholdMm: number;
+  detectionMode: ValveTimingDetectionMode;
+  explanation: string;
+}
+
+export interface ValveTimingSnapshot {
+  events: {
+    ivo: ValveEventDetail;
+    ivc: ValveEventDetail;
+    evo: ValveEventDetail;
+    evc: ValveEventDetail;
+  };
+  intakeDurationDegCA: number | null;
+  intakeDurationDegCam: number | null;
+  exhaustDurationDegCA: number | null;
+  exhaustDurationDegCam: number | null;
+  overlap: ValveOverlapResult;
+  centerlines: ValveCenterlineResult;
+  intakePeakLiftMm: number;
+  intakePeakCrankAngleDeg: number | null;
+  exhaustPeakLiftMm: number;
+  exhaustPeakCrankAngleDeg: number | null;
+}
+
+export interface ValveTimingPhaseComparison {
+  phaseShiftDegCam: number;
+  phaseShiftDegCA: number;
+  installedAdvanceDegCam: number;
+  installedAdvanceDegCA: number;
+  direction: 'Straight-Up' | 'Advanced' | 'Retarded';
+  baseline: ValveTimingSnapshot;
+  adjusted: ValveTimingSnapshot;
+  baselineDcr: number;
+  adjustedDcr: number;
+  lobeShapePreserved: boolean;
+}
+
+export interface ValveTimingPointInspection {
+  crankAngleDeg: number;
+  camAngleDeg: number;
+  stroke: FourStrokeName;
+  intakeValveLiftMm: number;
+  exhaustValveLiftMm: number;
+  intakeCamLiftMm: number;
+  exhaustCamLiftMm: number;
+  intakeState: ValveMechanicalState;
+  exhaustState: ValveMechanicalState;
+  isOverlapNow: boolean;
+  activeThresholdMm: number;
+}
+
+export interface ValveTimingValidationIssue {
+  code: string;
+  status: ValveTimingValidationStatus;
+  message: string;
+}
+
+export interface ValveTimingAnalysis {
+  convention: {
+    crankCycleDeg: 720;
+    camCycleDeg: 360;
+    tdcOverlapDegCA: 0;
+    bdcIntakeDegCA: 180;
+    tdcCombustionDegCA: 360;
+    bdcPowerDegCA: 540;
+  };
+  detectionMode: ValveTimingDetectionMode;
+  thresholdMm: number;
+  validationStatus: ValveTimingValidationStatus;
+  issues: ValveTimingValidationIssue[];
+  snapshot: ValveTimingSnapshot;
+  phaseComparison: ValveTimingPhaseComparison;
+}
+
 export interface CamshaftAnalysisResult {
   timingCard: CamTimingCard;
   intakeProfile: CamProfileSample[];
@@ -275,6 +399,7 @@ export interface CamshaftAnalysisResult {
   cycleSeries720: CamCyclePoint720[];
   dynamics: CamDynamicsSummary;
   dangers: CamDangerReport;
+  valveTiming?: ValveTimingAnalysis;
 }
 
 export interface CamLobePlacement {

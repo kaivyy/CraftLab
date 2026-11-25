@@ -39,6 +39,7 @@ export interface IndonesiaTargetProfileShape {
   baseCircleDiameterMm: number;
   shaftDiameterMm: number;
   journalDiameterMm: number;
+  exhaustValveLashMm?: number;
   fuelType?: CamFuelTypeId;
   searchKeywords?: string[];
   sourceReference: string;
@@ -95,6 +96,7 @@ interface IndonesiaEngineSeed {
   intakeDurDegCA: number;
   exhaustDurDegCA: number;
   valveLashMm: number;
+  exhaustValveLashMm?: number;
   rockerArmRatio: number;
   motionLaw: CamMotionLawId;
   followerType: CamFollowerType;
@@ -168,6 +170,7 @@ const INDONESIA_ENGINE_SEEDS: IndonesiaEngineSeed[] = [
     intakeDurDegCA: 218,
     exhaustDurDegCA: 216,
     valveLashMm: 0.08,
+    exhaustValveLashMm: 0.24,
     rockerArmRatio: 1.05,
     motionLaw: 'polynomial_4567',
     followerType: 'rocker_arm',
@@ -223,6 +226,7 @@ const INDONESIA_ENGINE_SEEDS: IndonesiaEngineSeed[] = [
     intakeDurDegCA: 216,
     exhaustDurDegCA: 214,
     valveLashMm: 0.1,
+    exhaustValveLashMm: 0.17,
     rockerArmRatio: 1.05,
     motionLaw: 'polynomial_4567',
     followerType: 'rocker_arm',
@@ -278,6 +282,7 @@ const INDONESIA_ENGINE_SEEDS: IndonesiaEngineSeed[] = [
     intakeDurDegCA: 222,
     exhaustDurDegCA: 220,
     valveLashMm: 0.1,
+    exhaustValveLashMm: 0.24,
     rockerArmRatio: 1.08,
     motionLaw: 'polynomial_4567',
     followerType: 'rocker_arm',
@@ -498,6 +503,7 @@ const INDONESIA_ENGINE_SEEDS: IndonesiaEngineSeed[] = [
     intakeDurDegCA: 228,
     exhaustDurDegCA: 224,
     valveLashMm: 0.16,
+    exhaustValveLashMm: 0.25,
     rockerArmRatio: 1.25,
     motionLaw: 'polynomial_4567',
     followerType: 'rocker_arm',
@@ -608,6 +614,7 @@ const INDONESIA_ENGINE_SEEDS: IndonesiaEngineSeed[] = [
     intakeDurDegCA: 224,
     exhaustDurDegCA: 222,
     valveLashMm: 0.12,
+    exhaustValveLashMm: 0.22,
     rockerArmRatio: 1.15,
     motionLaw: 'polynomial_4567',
     followerType: 'rocker_arm',
@@ -718,6 +725,7 @@ const INDONESIA_ENGINE_SEEDS: IndonesiaEngineSeed[] = [
     intakeDurDegCA: 228,
     exhaustDurDegCA: 224,
     valveLashMm: 0.12,
+    exhaustValveLashMm: 0.23,
     rockerArmRatio: 1.18,
     motionLaw: 'polynomial_4567',
     followerType: 'rocker_arm',
@@ -773,6 +781,7 @@ const INDONESIA_ENGINE_SEEDS: IndonesiaEngineSeed[] = [
     intakeDurDegCA: 224,
     exhaustDurDegCA: 222,
     valveLashMm: 0.1,
+    exhaustValveLashMm: 0.24,
     rockerArmRatio: 1.12,
     motionLaw: 'polynomial_4567',
     followerType: 'rocker_arm',
@@ -938,6 +947,7 @@ const INDONESIA_ENGINE_SEEDS: IndonesiaEngineSeed[] = [
     intakeDurDegCA: 224,
     exhaustDurDegCA: 222,
     valveLashMm: 0.17,
+    exhaustValveLashMm: 0.2,
     rockerArmRatio: 1.25,
     motionLaw: 'polynomial_4567',
     followerType: 'rocker_arm',
@@ -1048,6 +1058,7 @@ const INDONESIA_ENGINE_SEEDS: IndonesiaEngineSeed[] = [
     intakeDurDegCA: 224,
     exhaustDurDegCA: 222,
     valveLashMm: 0.12,
+    exhaustValveLashMm: 0.23,
     rockerArmRatio: 1.2,
     motionLaw: 'polynomial_4567',
     followerType: 'rocker_arm',
@@ -1272,6 +1283,7 @@ const INDONESIA_ENGINE_SEEDS: IndonesiaEngineSeed[] = [
     intakeDurDegCA: 254,
     exhaustDurDegCA: 248,
     valveLashMm: 0.18,
+    exhaustValveLashMm: 0.25,
     rockerArmRatio: 1.35,
     motionLaw: 'polynomial_4567',
     followerType: 'finger_follower',
@@ -1386,6 +1398,7 @@ const INDONESIA_ENGINE_SEEDS: IndonesiaEngineSeed[] = [
     intakeDurDegCA: 228,
     exhaustDurDegCA: 224,
     valveLashMm: 0.17,
+    exhaustValveLashMm: 0.28,
     rockerArmRatio: 1.45,
     motionLaw: 'polynomial_4567',
     followerType: 'rocker_arm',
@@ -1496,6 +1509,7 @@ const INDONESIA_ENGINE_SEEDS: IndonesiaEngineSeed[] = [
     intakeDurDegCA: 230,
     exhaustDurDegCA: 226,
     valveLashMm: 0.18,
+    exhaustValveLashMm: 0.35,
     rockerArmRatio: 1.0,
     motionLaw: 'modified_sine',
     followerType: 'flat_tappet',
@@ -1881,6 +1895,7 @@ const INDONESIA_ENGINE_SEEDS: IndonesiaEngineSeed[] = [
     intakeDurDegCA: 228,
     exhaustDurDegCA: 224,
     valveLashMm: 0.21,
+    exhaustValveLashMm: 0.29,
     rockerArmRatio: 1.48,
     motionLaw: 'polynomial_4567',
     followerType: 'finger_follower',
@@ -2046,6 +2061,7 @@ const INDONESIA_ENGINE_SEEDS: IndonesiaEngineSeed[] = [
     intakeDurDegCA: 242,
     exhaustDurDegCA: 248,
     valveLashMm: 0.23,
+    exhaustValveLashMm: 0.27,
     rockerArmRatio: 1.5,
     motionLaw: 'polynomial_4567',
     followerType: 'finger_follower',
@@ -2211,6 +2227,7 @@ const INDONESIA_ENGINE_SEEDS: IndonesiaEngineSeed[] = [
     intakeDurDegCA: 256,
     exhaustDurDegCA: 248,
     valveLashMm: 0.2,
+    exhaustValveLashMm: 0.3,
     rockerArmRatio: 1.5,
     motionLaw: 'polynomial_4567',
     followerType: 'finger_follower',
@@ -2321,6 +2338,7 @@ const INDONESIA_ENGINE_SEEDS: IndonesiaEngineSeed[] = [
     intakeDurDegCA: 214,
     exhaustDurDegCA: 218,
     valveLashMm: 0.1,
+    exhaustValveLashMm: 0.15,
     rockerArmRatio: 1.5,
     motionLaw: 'cycloidal',
     followerType: 'rocker_arm',
@@ -2417,6 +2435,7 @@ export const INDONESIA_TARGET_ENGINE_PROFILES: IndonesiaTargetProfileShape[] =
     baseCircleDiameterMm: s.baseCircleDiameterMm,
     shaftDiameterMm: s.shaftDiameterMm,
     journalDiameterMm: s.journalDiameterMm,
+    exhaustValveLashMm: s.exhaustValveLashMm,
     fuelType: s.fuelType,
     searchKeywords: s.searchKeywords,
     sourceReference: s.sourceReference,
@@ -2465,6 +2484,7 @@ export const INDONESIA_CAMSHAFT_PRESETS: IndonesiaPresetShape[] =
       exhaustDurationAtCheckDegCA: s.exhaustDurDegCA,
       checkingLiftMm: 1.0,
       valveLashMm: s.valveLashMm,
+      exhaustValveLashMm: s.exhaustValveLashMm,
       rockerArmRatio: s.rockerArmRatio,
       motionLaw: s.motionLaw,
       followerType: s.followerType,
