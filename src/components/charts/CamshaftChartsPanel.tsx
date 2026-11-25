@@ -354,10 +354,11 @@ export function CamshaftChartsPanel({
           camDeg: Number(p.camAngleDeg.toFixed(1)),
           velMs: Number((p.valveVelMs * velScale).toFixed(3)),
           accelG: Number(p.valveAccelG.toFixed(1)),
-          jerkMs3: Number(p.valveJerkMs3.toFixed(0)),
+          jerkMs3: Number((p.valveJerkMs3 * velScale).toFixed(0)),
         })),
     [analysis.intakeProfile, velScale]
   );
+  const jerkUnit = isImp ? 'ft/s^3' : 'm/s^3';
 
   const cursorCa = Math.round((activeCrankDeg % 720) / 4) * 4;
 
@@ -423,7 +424,7 @@ export function CamshaftChartsPanel({
               Valve Lift ({lenUnit}) vs Crank Angle (0..720 degCA) | Overlap Highlight @ TDC 360 CA
             </span>
             <span className="font-mono-num text-[#00D9FF]">
-              Peak In {analysis.timingCard.intakePeakValveLiftMm.toFixed(2)} mm | Ex {analysis.timingCard.exhaustPeakValveLiftMm.toFixed(2)} mm
+              Peak In {(analysis.timingCard.intakePeakValveLiftMm * lenScale).toFixed(isImp ? 3 : 2)} {lenUnit} | Ex {(analysis.timingCard.exhaustPeakValveLiftMm * lenScale).toFixed(isImp ? 3 : 2)} {lenUnit}
             </span>
           </div>
           <div className="w-full h-[210px]">
@@ -518,7 +519,7 @@ export function CamshaftChartsPanel({
 
           <div className="border border-[#292929] bg-[#080808] rounded-[2px] p-2">
             <div className="text-[11px] font-medium text-[#FF9B45] mb-1">
-              Jerk vs Cam Angle (m/s^3)
+              Jerk vs Cam Angle ({jerkUnit})
             </div>
             <div className="w-full h-[185px]">
               <ResponsiveContainer width="100%" height="100%">
@@ -528,7 +529,7 @@ export function CamshaftChartsPanel({
                   <YAxis tick={{ fill: '#8A8A8A', fontSize: 10 }} stroke="#292929" width={46} />
                   <Tooltip contentStyle={{ backgroundColor: '#111111', borderColor: '#292929', fontSize: '11px' }} />
                   <ReferenceLine y={0} stroke="#333333" />
-                  <Line type="monotone" dataKey="jerkMs3" name="Valve Jerk (m/s^3)" stroke="#FF9B45" strokeWidth={2} dot={false} />
+                  <Line type="monotone" dataKey="jerkMs3" name={`Valve Jerk (${jerkUnit})`} stroke="#FF9B45" strokeWidth={2} dot={false} />
                 </LineChart>
               </ResponsiveContainer>
             </div>
@@ -591,7 +592,8 @@ export function CamshaftChartsPanel({
                     .map((p) => `${(cx + p.camYMm * sc).toFixed(1)},${(cy - p.camXMm * sc).toFixed(1)}`)
                     .join(' ');
                   const rBasePx = params.baseCircleDiameterMm * 0.5 * sc;
-                  const activeLocalCamDeg = ((((activeCrankDeg - (360 + analysis.timingCard.iclDegCA)) * 0.5 + 180) % 360) + 360) % 360;
+                  const trimCA = (params.lobeAngularTrimDegCam ?? 0) * 2;
+                  const activeLocalCamDeg = ((((activeCrankDeg - (360 + analysis.timingCard.iclDegCA + trimCA)) * 0.5 + 180) % 360) + 360) % 360;
                   const liveS = analysis.intakeProfile[Math.min(analysis.intakeProfile.length - 1, Math.round(activeLocalCamDeg))];
                   const lx = liveS ? cx + liveS.camYMm * sc : cx;
                   const ly = liveS ? cy - liveS.camXMm * sc : cy;
@@ -705,7 +707,9 @@ export function CamshaftChartsPanel({
                                   : 'text-[#28C78A]'
                             }`}
                           >
-                            {s.deltaRadiusMm >= 0 ? `+${s.deltaRadiusMm.toFixed(2)}` : s.deltaRadiusMm.toFixed(2)}
+                            {s.deltaRadiusMm >= 0
+                              ? `+${(s.deltaRadiusMm * lenScale).toFixed(isImp ? 3 : 2)}`
+                              : (s.deltaRadiusMm * lenScale).toFixed(isImp ? 3 : 2)}
                           </td>
                         </tr>
                       ))}

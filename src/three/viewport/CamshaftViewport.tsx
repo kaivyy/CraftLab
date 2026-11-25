@@ -1,7 +1,6 @@
 import React, { Component, useEffect, useRef, useState } from 'react';
 import { Canvas, useThree } from '@react-three/fiber';
 import {
-  ContactShadows,
   Environment,
   Grid,
   Lightformer,
@@ -164,7 +163,31 @@ export function CamshaftViewport({
   const isPageVisible = usePageVisibility();
 
   const explodePct = Math.round(viewport.assemblyProgress * 100);
-  const strokePhase = getFourStrokePhaseAtCrankDeg(manualCrankDeg, analysis);
+  const strokePhase = getFourStrokePhaseAtCrankDeg(
+    manualCrankDeg,
+    analysis,
+    params.lobeAngularTrimDegCam ?? 0
+  );
+  const bp = assembly.valvetrainBlueprint;
+  const isTwinDohc =
+    params.valvetrainArch === 'dohc' &&
+    (bp.rockerStyle === 'finger_follower' || bp.rockerStyle === 'direct_bucket');
+  const physicalLobeCount = assembly.shafts.reduce(
+    (sum, sh) =>
+      sum +
+      sh.lobes.reduce(
+        (acc, lb) =>
+          acc +
+          (isTwinDohc &&
+          (lb.kind === 'intake' ? bp.intakeValvesPerCyl : bp.exhaustValvesPerCyl) === 2
+            ? 2
+            : 1),
+        0
+      ),
+    0
+  );
+  const needsContinuousFrames =
+    isPageVisible && (viewport.engineRunning || analysis.dangers.severity === 'danger');
   const isImp = unitSystem === 'imperial';
   const lenScale = isImp ? 1 / 25.4 : 1;
   const lenUnit = unitSystem === 'imperial' ? 'in' : 'mm';
@@ -307,8 +330,7 @@ export function CamshaftViewport({
       >
         <CamWebGLErrorBoundary>
           <Canvas
-            frameloop={isPageVisible ? 'always' : 'demand'}
-            shadows
+            frameloop={needsContinuousFrames ? 'always' : 'demand'}
             dpr={[1, 1.5]}
             gl={{ antialias: true, localClippingEnabled: true, powerPreference: 'high-performance' }}
             onCreated={({ gl }) => attachWebGLContextRecovery(gl)}
@@ -319,16 +341,15 @@ export function CamshaftViewport({
             ) : (
               <OrthographicCamera makeDefault position={[-1.75, 1.05, 1.85]} zoom={230} near={-20} far={50} />
             )}
-            <ambientLight intensity={0.48} />
-            <directionalLight position={[4, 6, 4]} intensity={1.75} castShadow />
+            <ambientLight intensity={0.55} />
+            <directionalLight position={[4, 6, 4]} intensity={1.7} />
             <directionalLight position={[-4, 4, -3]} intensity={0.85} color="#BAE6FD" />
-            <hemisphereLight args={['#FFFFFF', '#CBD5E1', 0.55]} />
+            <hemisphereLight args={['#FFFFFF', '#CBD5E1', 0.58]} />
             <Environment resolution={256} frames={1}>
               <Lightformer form="rect" intensity={2.2} position={[0, 5, 0]} rotation={[Math.PI / 2, 0, 0]} scale={[8, 8, 1]} color="#FFFFFF" />
               <Lightformer form="rect" intensity={1.4} position={[5, 2, 3]} rotation={[0, -Math.PI / 2, 0]} scale={[6, 3, 1]} color="#FFF7ED" />
               <Lightformer form="rect" intensity={1.2} position={[-5, 2, -2]} rotation={[0, Math.PI / 2, 0]} scale={[6, 3, 1]} color="#E0F2FE" />
             </Environment>
-            <ContactShadows frames={1} resolution={256} position={[0, -0.58, 0]} opacity={0.35} scale={4.2} blur={2} />
             <Grid
               args={[8, 8]}
               cellSize={0.25}
@@ -364,7 +385,7 @@ export function CamshaftViewport({
         </CamWebGLErrorBoundary>
 
         <div className="pointer-events-none absolute top-2 left-2 bg-[#111111]/92 border border-[#292929] px-2 py-1 rounded-[2px] text-[10px] font-mono-num text-[#D4D4D4] z-10">
-          <strong className="text-[#00D9FF]">CAM CAD:</strong> {assembly.totalCamshaftCount}x Shaft | {assembly.totalLobeCount} Conjugate Lobes | {params.motionLaw.toUpperCase()} + {params.followerType.toUpperCase()}
+          <strong className="text-[#00D9FF]">CAM CAD:</strong> {assembly.totalCamshaftCount}x Shaft | {physicalLobeCount} Conjugate Lobes | {params.motionLaw.toUpperCase()} + {params.followerType.toUpperCase()}
         </div>
 
         {/* Physics-Driven Active Danger HUD Strip */}

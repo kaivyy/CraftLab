@@ -22,6 +22,7 @@ import {
 } from '@/modules/camshaft/camEngineLayout';
 import { evaluateCamshaftHealth } from '@/modules/camshaft/camValidation';
 import {
+  buildExportableCamshaftGroup,
   generateCamshaftCSV,
   generateCamshaftDXF,
   generateCamshaftGLBBuffer,
@@ -911,5 +912,70 @@ describe('CRAFTLAB Camshaft Designer & Valvetrain Engineering Module', () => {
     expect(zx25rAnalysis.dynamics.predictedValveFloatRpm).toBeLessThanOrEqual(19800);
     expect(zx25rAnalysis.dynamics.springSurgeNaturalHz).toBeGreaterThanOrEqual(900);
     expect(zx25rAnalysis.dynamics.springSurgeHarmonicOrder).toBeGreaterThanOrEqual(6.5);
+  });
+
+  it('passes full technical-audit regression suite (lash duration, oscillating followers, zero/NaN guards, twin-lobe CAD export)', () => {
+    // 1. Zero, negative, and NaN lift sanitization (no NaN propagation, 0 lift -> pure base circle)
+    for (const badLift of [0, -4, Number.NaN]) {
+      const p = { ...DEFAULT_CAMSHAFT_PARAMS, intakeCamLiftMm: badLift, exhaustCamLiftMm: badLift };
+      const res = computeCamshaftAnalysis(p);
+      expect(res.timingCard.intakePeakValveLiftMm).toBe(0);
+      expect(res.dynamics.peakHertzStressMPa).toBe(0);
+      expect(res.intakeProfile.every((s) => Number.isFinite(s.camXMm) && Number.isFinite(s.camYMm))).toBe(true);
+    }
+
+    // 2. Checking-lift duration accuracy with mechanical valve lash (drag_pro_v8_ohv, lash = 0.40 mm)
+    const ohvPreset = CAMSHAFT_PRESETS.find((x) => x.id === 'drag_pro_v8_ohv')!.params;
+    const ohvRes = computeCamshaftAnalysis(ohvPreset);
+    const measuredCheckDurCA =
+      ohvRes.cycleSeries720.filter((pt) => pt.intakeValveLiftMm >= ohvPreset.checkingLiftMm).length * 2;
+    expect(Math.abs(measuredCheckDurCA - ohvPreset.intakeDurationAtCheckDegCA)).toBeLessThanOrEqual(2.5);
+
+    // 3. Follower mathematical differentiation (flat vs mushroom on valid non-undercut cam, roller vs finger vs rocker)
+    const cbrFlat = CAMSHAFT_PRESETS.find((x) => x.id === 'honda_cbr250rr_mc51')!.params;
+    const flatRes = computeCamshaftAnalysis({ ...cbrFlat, followerType: 'flat_tappet' });
+    const mushRes = computeCamshaftAnalysis({ ...cbrFlat, followerType: 'mushroom_tappet' });
+    expect(mushRes.dynamics.peakHertzStressMPa).not.toBe(flatRes.dynamics.peakHertzStressMPa);
+
+    const rolRes = computeCamshaftAnalysis({ ...DEFAULT_CAMSHAFT_PARAMS, followerType: 'roller_follower', followerOffsetMm: 4 });
+    const fngRes = computeCamshaftAnalysis({ ...DEFAULT_CAMSHAFT_PARAMS, followerType: 'finger_follower', followerOffsetMm: 4 });
+    const rckRes = computeCamshaftAnalysis({ ...DEFAULT_CAMSHAFT_PARAMS, followerType: 'rocker_arm', followerOffsetMm: 4 });
+    expect(fngRes.dynamics.maxPressureAngleDeg).not.toBe(rolRes.dynamics.maxPressureAngleDeg);
+    expect(rckRes.dynamics.maxPressureAngleDeg).not.toBe(rolRes.dynamics.maxPressureAngleDeg);
+    expect(fngRes.dynamics.minCamCurvatureRadiusMm).not.toBe(rckRes.dynamics.minCamCurvatureRadiusMm);
+
+    // 4. Exhaust-governed Valve Float RPM check
+    const steepExhaust = computeCamshaftAnalysis({
+      ...DEFAULT_CAMSHAFT_PARAMS,
+      intakeCamLiftMm: 6.0,
+      intakeDurationAtCheckDegCA: 260,
+      exhaustCamLiftMm: 13.5,
+      exhaustDurationAtCheckDegCA: 205,
+    });
+    const mildExhaust = computeCamshaftAnalysis({
+      ...DEFAULT_CAMSHAFT_PARAMS,
+      intakeCamLiftMm: 6.0,
+      intakeDurationAtCheckDegCA: 260,
+      exhaustCamLiftMm: 6.0,
+      exhaustDurationAtCheckDegCA: 260,
+    });
+    expect(steepExhaust.dynamics.predictedValveFloatRpm).toBeLessThan(mildExhaust.dynamics.predictedValveFloatRpm);
+
+    // 5. Custom Hermite spline honestly reports boundary acceleration discontinuity when present
+    const customRes = computeCamshaftAnalysis({ ...DEFAULT_CAMSHAFT_PARAMS, motionLaw: 'custom_spline' });
+    expect(customRes.dynamics.hasAccelerationDiscontinuity).toBe(true);
+
+    // 6. 4V DOHC CAD export includes twin lobes (48 physical lobes on V12) & hollow shaft geometry
+    const v12 = CAMSHAFT_PRESETS.find((x) => x.id === 'v12_na_gt_dohc')!.params;
+    const v12Analysis = computeCamshaftAnalysis(v12);
+    const v12Asm = buildCamshaftAssemblySpec(v12);
+    const exportGrp = buildExportableCamshaftGroup(v12, v12Analysis, v12Asm);
+    let exportedLobeMeshes = 0;
+    exportGrp.traverse((obj) => {
+      if (obj.name.startsWith('dohc_b') && !obj.name.includes('_core') && !obj.name.includes('_journal')) {
+        exportedLobeMeshes += 1;
+      }
+    });
+    expect(exportedLobeMeshes).toBe(48);
   });
 });

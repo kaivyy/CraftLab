@@ -11,13 +11,13 @@ import type {
   CamUnitSystem,
 } from './types';
 
-/** Create an extruded 1:1 millimeter cam lobe BufferGeometry from exact (camXMm, camYMm) samples. */
+/** Create an extruded 1:1 millimeter cam lobe BufferGeometry from exact (camXMm, camYMm) samples (full 1-degCam resolution). */
 export function createMillimeterLobeGeometry(
   profile: CamProfileSample[],
   lobeWidthMm: number
 ): THREE.ExtrudeGeometry {
   const shape = new THREE.Shape();
-  for (let i = 0; i < profile.length; i += 2) {
+  for (let i = 0; i < profile.length; i++) {
     const pt = profile[i];
     if (i === 0) shape.moveTo(pt.camXMm, pt.camYMm);
     else shape.lineTo(pt.camXMm, pt.camYMm);
@@ -35,7 +35,33 @@ export function createMillimeterLobeGeometry(
   return geom;
 }
 
-/** Build a 1:1 millimeter THREE.Group containing every shaft, journal, flange & cam lobe for CAD export. */
+function createExportableShaftCoreGeometry(
+  outerRadiusMm: number,
+  innerRadiusMm: number,
+  lengthMm: number
+): THREE.BufferGeometry {
+  if (innerRadiusMm > 0.5 && innerRadiusMm < outerRadiusMm * 0.9) {
+    const s = new THREE.Shape();
+    s.absarc(0, 0, outerRadiusMm, 0, Math.PI * 2, false);
+    const hole = new THREE.Path();
+    hole.absarc(0, 0, innerRadiusMm, 0, Math.PI * 2, true);
+    s.holes.push(hole);
+    const g = new THREE.ExtrudeGeometry(s, {
+      depth: lengthMm,
+      bevelEnabled: false,
+      curveSegments: 24,
+    });
+    g.translate(0, 0, -lengthMm * 0.5);
+    g.rotateY(Math.PI / 2);
+    g.computeVertexNormals();
+    return g;
+  }
+  const cyl = new THREE.CylinderGeometry(outerRadiusMm, outerRadiusMm, lengthMm, 24);
+  cyl.rotateZ(Math.PI / 2);
+  return cyl;
+}
+
+/** Build a 1:1 millimeter THREE.Group containing every shaft (hollow if gun-drilled), journal & twin/single cam lobes for CAD export. */
 export function buildExportableCamshaftGroup(
   params: CamshaftDesignParams,
   analysis: CamshaftAnalysisResult,
@@ -50,6 +76,13 @@ export function buildExportableCamshaftGroup(
 
   const inLobeGeom = createMillimeterLobeGeometry(analysis.intakeProfile, params.lobeWidthMm);
   const exLobeGeom = createMillimeterLobeGeometry(analysis.exhaustProfile, params.lobeWidthMm);
+  const bp = assembly.valvetrainBlueprint;
+  const hg = bp.headGeometry;
+  const isTwinDohc =
+    params.valvetrainArch === 'dohc' &&
+    (bp.rockerStyle === 'finger_follower' || bp.rockerStyle === 'direct_bucket');
+  const outerR = params.shaftDiameterMm * 0.5;
+  const innerR = Math.max(0, Math.min(params.shaftDiameterMm - 2, params.shaftCoreBoreMm ?? 0)) * 0.5;
 
   for (const sh of assembly.shafts) {
     const shGrp = new THREE.Group();
@@ -58,17 +91,11 @@ export function buildExportableCamshaftGroup(
     shGrp.rotation.set(sh.bankAngleRad, 0, 0);
 
     const core = new THREE.Mesh(
-      new THREE.CylinderGeometry(
-        params.shaftDiameterMm * 0.5,
-        params.shaftDiameterMm * 0.5,
-        sh.lengthMm,
-        24
-      ),
+      createExportableShaftCoreGeometry(outerR, innerR, sh.lengthMm),
       matShaft
     );
     core.name = `${sh.id}_core`;
     core.position.x = (sh.xStartMm + sh.xEndMm) * 0.5;
-    core.rotation.z = Math.PI / 2;
     shGrp.add(core);
 
     sh.journalsXMm.forEach((jx, ji) => {
@@ -88,14 +115,21 @@ export function buildExportableCamshaftGroup(
     });
 
     for (const lb of sh.lobes) {
-      const lobeMesh = new THREE.Mesh(
-        lb.kind === 'intake' ? inLobeGeom : exLobeGeom,
-        lb.kind === 'intake' ? matIntake : matExhaust
-      );
-      lobeMesh.name = lb.id;
-      lobeMesh.position.x = lb.axialXMm;
-      lobeMesh.rotation.x = ((lb.camPhaseDeg + lb.contactAngleDeg) * Math.PI) / 180;
-      shGrp.add(lobeMesh);
+      const hasTwin =
+        isTwinDohc &&
+        (lb.kind === 'intake' ? bp.intakeValvesPerCyl : bp.exhaustValvesPerCyl) === 2;
+      const pairHalf = lb.kind === 'intake' ? hg.intakePairHalfXMm : hg.exhaustPairHalfXMm;
+      const xOffsets = hasTwin && pairHalf > 0 ? [-pairHalf, pairHalf] : [0];
+      xOffsets.forEach((dx, idx) => {
+        const lobeMesh = new THREE.Mesh(
+          lb.kind === 'intake' ? inLobeGeom : exLobeGeom,
+          lb.kind === 'intake' ? matIntake : matExhaust
+        );
+        lobeMesh.name = xOffsets.length === 2 ? `${lb.id}_${idx === 0 ? 'L' : 'R'}` : lb.id;
+        lobeMesh.position.x = lb.axialXMm + dx;
+        lobeMesh.rotation.x = ((lb.camPhaseDeg + lb.contactAngleDeg) * Math.PI) / 180;
+        shGrp.add(lobeMesh);
+      });
     }
 
     root.add(shGrp);
