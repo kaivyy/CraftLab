@@ -50,8 +50,10 @@ import { CamshaftChartsPanel } from '@/components/charts/CamshaftChartsPanel';
 import { CAM_TUNING_STAGES, applyCamStageTuning } from '@/modules/camshaft/stageTuning';
 import {
   computePistonEngineOperatingPoint,
+  computePistonPartDimensions,
   DEFAULT_PISTON_ENGINE_PARAMS,
   PISTON_ENGINE_PRESETS,
+  PISTON_MM_TO_SCENE,
   verifyPiston3DHeadGeometry,
 } from '@/modules/piston-engine/pistonEngine';
 import { useAppStore } from '@/stores/useAppStore';
@@ -1614,6 +1616,22 @@ describe('CRAFTLAB Camshaft Designer & Valvetrain Engineering Module', () => {
       exhaustValvesPerCyl: 2 as const,
       valvesPerCyl: 4,
     };
+    const diesel2gdSohc4v = {
+      ...diesel2gd,
+      valvetrainArchitecture: 'sohc' as const,
+    };
+    const diesel2gdSohc3v = {
+      ...diesel2gdSohc4v,
+      intakeValvesPerCyl: 2 as const,
+      exhaustValvesPerCyl: 1 as const,
+      valvesPerCyl: 3,
+    };
+    const diesel2gdSohc2v = {
+      ...diesel2gdSohc4v,
+      intakeValvesPerCyl: 1 as const,
+      exhaustValvesPerCyl: 1 as const,
+      valvesPerCyl: 2,
+    };
     for (const dCfg of [
       diesel2gd,
       diesel4n15,
@@ -1621,6 +1639,9 @@ describe('CRAFTLAB Camshaft Designer & Valvetrain Engineering Module', () => {
       v8OhvDiesel,
       singleOhvDiesel,
       v8Ohv4vDiesel,
+      diesel2gdSohc4v,
+      diesel2gdSohc3v,
+      diesel2gdSohc2v,
     ]) {
       const gDiesel = verifyPiston3DHeadGeometry(dCfg);
       expect(gDiesel.isDiesel).toBe(true);
@@ -1630,6 +1651,27 @@ describe('CRAFTLAB Camshaft Designer & Valvetrain Engineering Module', () => {
       expect(gDiesel.minValveBridgeMm).toBeGreaterThanOrEqual(1.5);
       if (gDiesel.valvetrainArch === 'ohv_pushrod') {
         expect(gDiesel.zSeatInMm).toBe(gDiesel.zSeatExMm);
+      }
+      if (gDiesel.valvetrainArch === 'sohc' && dCfg.boreMm >= 80) {
+        const d = computePistonPartDimensions(dCfg);
+        const s = PISTON_MM_TO_SCENE;
+        const headCastingH = Math.max(0.05, d.headHeightMm * s * 0.44);
+        const valveHalfRad = ((d.valveIncludedAngleDeg * 0.5) * Math.PI) / 180;
+        const valveLen = d.valveLengthMm * s;
+        const yTip = -headCastingH * 0.42 + valveLen * Math.cos(valveHalfRad);
+        const rCamBase = d.camBaseCircleDiaMm * 0.5 * s;
+        const camLobeLift = d.camLobeLiftMm * s;
+        const rRoller = d.rollerFollowerDiaMm * 0.5 * s;
+        const yCamSohc = yTip - (rRoller + rCamBase);
+        const rCamNose = rCamBase + camLobeLift;
+        const injTilt = 0.44;
+        const injBaseY = headCastingH * 0.14;
+        const injBaseZ = gDiesel.rBoreScene * 0.14;
+        const capY = injBaseY + (headCastingH * 0.26 + 0.011) * Math.cos(injTilt);
+        const capZ = injBaseZ + (headCastingH * 0.26 + 0.011) * Math.sin(injTilt);
+        const camSweepClearMm =
+          (Math.hypot(capY - yCamSohc, capZ) - rCamNose - gDiesel.injectorBodyRScene) / s;
+        expect(camSweepClearMm).toBeGreaterThan(2.0);
       }
     }
 

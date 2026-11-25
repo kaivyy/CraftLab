@@ -1086,6 +1086,17 @@ export function PistonEngineModel({
   const finOuterR = headGeo.finOuterRScene;
   const finOffsets = headGeo.finRelOffsets;
   const rInjector = headGeo.injectorBodyRScene;
+  const dieselInjBaseY = isDohc
+    ? headCastingH * 0.22
+    : isOhvValley
+      ? headCastingH * 0.26
+      : headCastingH * 0.14;
+  const dieselInjBarrelY = isSohc ? -headCastingH * 0.02 : 0;
+  const dieselInjBarrelH = isSohc ? headCastingH * 0.48 : headCastingH * 0.52;
+  const dieselInjCapY = isSohc ? headCastingH * 0.26 : headCastingH * 0.34;
+  const dieselInjNippleY = isSohc ? headCastingH * 0.3 : headCastingH * 0.38;
+  const dieselInjZFactor = isDohc ? 0 : isOhvValley ? 0.28 : 0.14;
+  const dieselInjTiltFactor = isDohc ? 0 : isOhvValley ? 0.16 : 0.44;
   const inPeakOffsetDeg = camAnalysis
     ? 360 +
       camshaftParams.intakeCenterlineDegCA +
@@ -3225,12 +3236,8 @@ export function PistonEngineModel({
                 <>
                   {/* Central Machined Common-Rail Piezo/Solenoid Diesel Fuel Injector */}
                   <group
-                    position={[
-                      0,
-                      isDohc ? headCastingH * 0.22 : headCastingH * 0.26,
-                      isDohc ? 0 : isOhvValley ? zS * rBore * 0.28 : -zS * rBore * 0.14,
-                    ]}
-                    rotation={[isDohc ? 0 : isOhvValley ? zS * 0.16 : -zS * 0.2, 0, 0]}
+                    position={[0, dieselInjBaseY, zS * rBore * dieselInjZFactor]}
+                    rotation={[zS * dieselInjTiltFactor, 0, 0]}
                   >
                     {/* Hardened Nozzle Tip penetrating combustion roof */}
                     <mesh position={[0, -headCastingH * 0.46, 0]}>
@@ -3243,16 +3250,16 @@ export function PistonEngineModel({
                       <meshStandardMaterial color="#D97706" metalness={0.92} roughness={0.2} />
                     </mesh>
                     {/* Machined Stainless Injector Barrel & Clamp Sleeve */}
-                    <mesh position={[0, 0, 0]}>
-                      <cylinderGeometry args={[rInjector * 0.86, rInjector * 0.68, headCastingH * 0.52, 16]} />
+                    <mesh position={[0, dieselInjBarrelY, 0]}>
+                      <cylinderGeometry args={[rInjector * 0.86, rInjector * 0.68, dieselInjBarrelH, 16]} />
                       <meshStandardMaterial color="#CBD5E1" metalness={0.92} roughness={0.18} />
                     </mesh>
                     {/* Piezo / Solenoid Actuator Cap + Brass HP Fuel Inlet Nipple */}
-                    <mesh position={[0, headCastingH * 0.34, 0]}>
+                    <mesh position={[0, dieselInjCapY, 0]}>
                       <cylinderGeometry args={[rInjector, rInjector * 0.92, 0.022, 16]} />
                       <meshStandardMaterial color="#0F172A" metalness={0.42} roughness={0.44} />
                     </mesh>
-                    <mesh position={[0, headCastingH * 0.38, zS * rInjector * 0.95]} rotation={[Math.PI / 2, 0, 0]}>
+                    <mesh position={[0, dieselInjNippleY, zS * rInjector * 0.95]} rotation={[Math.PI / 2, 0, 0]}>
                       <cylinderGeometry args={[rInjector * 0.28, rInjector * 0.28, rInjector * 0.85, 10]} />
                       <meshStandardMaterial color="#D97706" metalness={0.9} roughness={0.22} />
                     </mesh>
@@ -3757,8 +3764,8 @@ export function PistonEngineModel({
                       </mesh>
                       {kin.cylinders.map((c) => {
                         const lx = c.axialXMm * MM_TO_SCENE - camMidX;
-                        const inAng = Math.PI - (((c.firingPhaseDeg + inPeakOffsetDeg) * 0.5) * Math.PI) / 180;
-                        const exAng = Math.PI - (((c.firingPhaseDeg + exPeakOffsetDeg) * 0.5) * Math.PI) / 180;
+                        const inAng = c.bankAngleRad - (((c.firingPhaseDeg + inPeakOffsetDeg) * 0.5) * Math.PI) / 180;
+                        const exAng = c.bankAngleRad - (((c.firingPhaseDeg + exPeakOffsetDeg) * 0.5) * Math.PI) / 180;
                         return (
                           <React.Fragment key={`ohv_lobe_${c.index}`}>
                             <mesh
@@ -3923,8 +3930,8 @@ export function PistonEngineModel({
                           </mesh>
                           {b.cylinders.map((c) => {
                             const lx = c.axialXMm * MM_TO_SCENE - camMidX;
-                            const inAng = Math.PI - (((c.firingPhaseDeg + inPeakOffsetDeg) * 0.5) * Math.PI) / 180;
-                            const exAng = Math.PI - (((c.firingPhaseDeg + exPeakOffsetDeg) * 0.5) * Math.PI) / 180;
+                            const inAng = -(((c.firingPhaseDeg + inPeakOffsetDeg) * 0.5) * Math.PI) / 180;
+                            const exAng = -(((c.firingPhaseDeg + exPeakOffsetDeg) * 0.5) * Math.PI) / 180;
                             return (
                               <React.Fragment key={`sohc_lobe_${c.index}`}>
                                 <mesh
@@ -4725,10 +4732,10 @@ export function PistonEngineModel({
                     </mesh>
                   )}
                   {(() => {
-                    const injTilt = isDohc ? 0 : isOhvValley ? zS * 0.16 : -zS * 0.2;
-                    const injBaseY = headDist + (isDohc ? headCastingH * 0.22 : headCastingH * 0.26);
-                    const injBaseZ = isDohc ? 0 : isOhvValley ? zS * rBore * 0.28 : -zS * rBore * 0.14;
-                    const nippleLocalY = headCastingH * 0.38;
+                    const injTilt = zS * dieselInjTiltFactor;
+                    const injBaseY = headDist + dieselInjBaseY;
+                    const injBaseZ = zS * rBore * dieselInjZFactor;
+                    const nippleLocalY = dieselInjNippleY;
                     const nippleLocalZ = zS * rInjector * 0.95;
                     const inletY = isDohc
                       ? headDist + coverBaseHeadY + coverHeight * 0.58 + 0.025

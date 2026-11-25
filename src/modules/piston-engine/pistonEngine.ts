@@ -2084,7 +2084,7 @@ export function verifyPiston3DHeadGeometry(params: PistonEngineParams): Piston3D
   const ohvPedestalRMm = isOhvValley
     ? Math.min(rBoreMm * 0.11, dims.rollerFollowerDiaMm * 0.5 * 0.52)
     : 0;
-  const injectorZMm = isDohc ? 0 : isOhvValley ? rBoreMm * 0.28 : -rBoreMm * 0.14;
+  const injectorZMm = isDohc ? 0 : isOhvValley ? rBoreMm * 0.28 : rBoreMm * 0.14;
   const nominalInjRMm = isDiesel
     ? Math.max(3.2, Math.min(7.5, bore * 0.072))
     : isDohc
