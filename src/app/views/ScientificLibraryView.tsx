@@ -8,6 +8,7 @@ import { FORMULA_CATALOG, searchFormulas } from '@/core/engineering/formula-engi
 import { CONSTANT_LIST } from '@/core/engineering/constants';
 import { useAppStore } from '@/stores/useAppStore';
 import { Panel, ProvenanceTag } from '@/components/ui/CadPrimitives';
+import { formatUnitLabel, MathFormula, MathSymbol, RichMathText, SciValue } from '@/components/ui/MathFormula';
 
 export function ScientificLibraryView() {
   const { setRoute } = useAppStore();
@@ -48,10 +49,10 @@ export function ScientificLibraryView() {
             <tbody className="divide-y divide-[#292929]">
               {CONSTANT_LIST.map((c) => (
                 <tr key={c.id} className="hover:bg-[#171717]">
-                  <td className="py-1.5 px-3 font-mono-num text-[#00D9FF] font-semibold">{c.symbol}</td>
+                  <td className="py-1.5 px-3 font-mono-num text-[#00D9FF] font-semibold"><MathSymbol symbol={c.symbol} /></td>
                   <td className="py-1.5 px-2 text-[#F5F5F5]">{c.name}</td>
-                  <td className="py-1.5 px-2 font-mono-num text-[#F5F5F5]">{c.value}</td>
-                  <td className="py-1.5 px-2 font-mono-num text-[#A1A1AA]">{c.unit}</td>
+                  <td className="py-1.5 px-2 font-mono-num text-[#F5F5F5]"><SciValue value={c.value} /></td>
+                  <td className="py-1.5 px-2 font-mono-num text-[#A1A1AA]">{formatUnitLabel(c.unit)}</td>
                   <td className="py-1.5 px-2 text-[#D4D4D4]">{c.source}</td>
                   <td className="py-1.5 px-3">
                     <ProvenanceTag provenance={c.provenance} compact />
@@ -105,16 +106,16 @@ export function ScientificLibraryView() {
             subtitle={`${SCIENTIFIC_DOMAIN_LABELS[f.domain]} | ID: ${f.id}`}
             action={<ProvenanceTag provenance={f.provenance} compact />}
           >
-            <div className="font-mono-num text-sm text-[#00D9FF] bg-[#080808] border border-[#292929] px-2.5 py-2 rounded-[2px] mb-2">
-              {f.expression}
+            <div className="font-mono-num text-sm text-[#00D9FF] bg-[#080808] border border-[#292929] px-2.5 py-2 rounded-[2px] mb-2 overflow-x-auto">
+              <MathFormula expr={f.expression} variant="display" />
             </div>
-            <p className="text-xs text-[#D4D4D4]">{f.description}</p>
+            <p className="text-xs text-[#D4D4D4]"><RichMathText text={f.description} /></p>
             <div className="mt-2 pt-2 border-t border-[#292929] text-caption space-y-1 text-[#A1A1AA]">
               <div>
-                <strong className="text-[#D4D4D4]">Validity:</strong> {f.validityConditions.join('; ')}
+                <strong className="text-[#D4D4D4]">Validity:</strong> <RichMathText text={f.validityConditions.join('; ')} />
               </div>
               <div>
-                <strong className="text-[#D4D4D4]">Assumptions:</strong> {f.assumptions.join('; ')}
+                <strong className="text-[#D4D4D4]">Assumptions:</strong> <RichMathText text={f.assumptions.join('; ')} />
               </div>
               <div>
                 <strong className="text-[#D4D4D4]">Reference:</strong> {f.reference}

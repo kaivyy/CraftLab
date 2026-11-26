@@ -12,6 +12,7 @@ import {
   Panel,
   ProvenanceTag,
 } from '@/components/ui/CadPrimitives';
+import { formatUnitLabel } from '@/components/ui/MathFormula';
 
 export function MaterialDatabaseView() {
   const { materials, addCustomMaterial, deleteCustomMaterial } = useAppStore();
@@ -160,7 +161,7 @@ export function MaterialDatabaseView() {
                       </div>
                     </div>
                     <div className="font-mono-num text-caption text-right shrink-0">
-                      <div className="text-[#00D9FF]">{m.properties.densityKgM3.value} kg/m^3</div>
+                      <div className="text-[#00D9FF]">{m.properties.densityKgM3.value} kg/m³</div>
                       <div className="text-[#A1A1AA]">E: {m.properties.youngsModulusGPa.value} GPa</div>
                     </div>
                   </button>
@@ -218,7 +219,7 @@ export function MaterialDatabaseView() {
                       <tr key={label}>
                         <td className="py-2 pr-2 text-[#F5F5F5] font-medium">{label}</td>
                         <td className="py-2 px-2 font-mono-num text-[#00D9FF]">
-                          {rec.value} {rec.unit}
+                          {rec.value} {formatUnitLabel(rec.unit)}
                         </td>
                         <td className="py-2 px-2 text-[#A1A1AA]">{rec.source}</td>
                         <td className="py-2 pl-2">
@@ -255,15 +256,15 @@ export function MaterialDatabaseView() {
             </select>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            <div><label htmlFor="m-rho" className="block text-[#A1A1AA] mb-1">Density (kg/m^3)</label><input id="m-rho" type="number" step="any" value={density} onChange={(e) => setDensity(Number(e.target.value))} className="w-full bg-[#080808] border border-[#292929] px-2 py-1 font-mono-num text-[#F5F5F5]" /></div>
+            <div><label htmlFor="m-rho" className="block text-[#A1A1AA] mb-1">Density (kg/m³)</label><input id="m-rho" type="number" step="any" value={density} onChange={(e) => setDensity(Number(e.target.value))} className="w-full bg-[#080808] border border-[#292929] px-2 py-1 font-mono-num text-[#F5F5F5]" /></div>
             <div><label htmlFor="m-e" className="block text-[#A1A1AA] mb-1">Young E (GPa)</label><input id="m-e" type="number" step="any" value={modulus} onChange={(e) => setModulus(Number(e.target.value))} className="w-full bg-[#080808] border border-[#292929] px-2 py-1 font-mono-num text-[#F5F5F5]" /></div>
             <div><label htmlFor="m-uts" className="block text-[#A1A1AA] mb-1">Tensile (MPa)</label><input id="m-uts" type="number" step="any" value={tensile} onChange={(e) => setTensile(Number(e.target.value))} className="w-full bg-[#080808] border border-[#292929] px-2 py-1 font-mono-num text-[#F5F5F5]" /></div>
             <div><label htmlFor="m-comp" className="block text-[#A1A1AA] mb-1">Compressive (MPa)</label><input id="m-comp" type="number" step="any" value={compressive} onChange={(e) => setCompressive(Number(e.target.value))} className="w-full bg-[#080808] border border-[#292929] px-2 py-1 font-mono-num text-[#F5F5F5]" /></div>
           </div>
           <div className="grid grid-cols-3 gap-2">
-            <div><label htmlFor="m-k" className="block text-[#A1A1AA] mb-1">k (W/m*K)</label><input id="m-k" type="number" step="any" value={kCond} onChange={(e) => setKCond(Number(e.target.value))} className="w-full bg-[#080808] border border-[#292929] px-2 py-1 font-mono-num text-[#F5F5F5]" /></div>
-            <div><label htmlFor="m-cp" className="block text-[#A1A1AA] mb-1">c_p (J/kg*K)</label><input id="m-cp" type="number" step="any" value={cp} onChange={(e) => setCp(Number(e.target.value))} className="w-full bg-[#080808] border border-[#292929] px-2 py-1 font-mono-num text-[#F5F5F5]" /></div>
-            <div><label htmlFor="m-cte" className="block text-[#A1A1AA] mb-1">CTE (um/m*K)</label><input id="m-cte" type="number" step="any" value={cte} onChange={(e) => setCte(Number(e.target.value))} className="w-full bg-[#080808] border border-[#292929] px-2 py-1 font-mono-num text-[#F5F5F5]" /></div>
+            <div><label htmlFor="m-k" className="block text-[#A1A1AA] mb-1">k (W/(m·K))</label><input id="m-k" type="number" step="any" value={kCond} onChange={(e) => setKCond(Number(e.target.value))} className="w-full bg-[#080808] border border-[#292929] px-2 py-1 font-mono-num text-[#F5F5F5]" /></div>
+            <div><label htmlFor="m-cp" className="block text-[#A1A1AA] mb-1">cₚ (J/(kg·K))</label><input id="m-cp" type="number" step="any" value={cp} onChange={(e) => setCp(Number(e.target.value))} className="w-full bg-[#080808] border border-[#292929] px-2 py-1 font-mono-num text-[#F5F5F5]" /></div>
+            <div><label htmlFor="m-cte" className="block text-[#A1A1AA] mb-1">CTE (μm/(m·K))</label><input id="m-cte" type="number" step="any" value={cte} onChange={(e) => setCte(Number(e.target.value))} className="w-full bg-[#080808] border border-[#292929] px-2 py-1 font-mono-num text-[#F5F5F5]" /></div>
           </div>
           <div>
             <label htmlFor="m-src" className="block text-[#D4D4D4] mb-1">Reference / Datasheet Source</label>

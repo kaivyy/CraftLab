@@ -21,6 +21,7 @@ import {
   ProvenanceTag,
   ResetButton,
 } from '@/components/ui/CadPrimitives';
+import { formatUnitLabel, MathFormula, MathSymbol, RichMathText } from '@/components/ui/MathFormula';
 
 export function CalculatorView() {
   const { calcHistory, recordCalculation, preferences, activeProjectId } = useAppStore();
@@ -242,7 +243,7 @@ export function CalculatorView() {
                     >
                       <div className="font-medium truncate">{f.name}</div>
                       <div className="font-mono-num text-caption text-[#00D9FF] mt-0.5 truncate">
-                        {f.expression}
+                        <MathFormula expr={f.expression} variant="inline" />
                       </div>
                     </button>
                   </li>
@@ -274,10 +275,12 @@ export function CalculatorView() {
             {/* Equation Banner */}
             <div className="bg-[#080808] border border-[#292929] rounded-[2px] px-3 py-2.5 mb-3">
               <div className="text-caption text-[#A1A1AA] mb-1">Governing Equation</div>
-              <div className="font-mono-num text-base text-[#00D9FF] font-semibold">
-                {formula.expression}
+              <div className="font-mono-num text-base sm:text-lg text-[#00D9FF] font-semibold overflow-x-auto py-1">
+                <MathFormula expr={formula.expression} variant="display" />
               </div>
-              <p className="text-xs text-[#D4D4D4] mt-1.5">{formula.description}</p>
+              <p className="text-xs text-[#D4D4D4] mt-1.5">
+                <RichMathText text={formula.description} />
+              </p>
             </div>
 
             {/* Variable Inputs with Unit Selectors & Live Validity Fit Badges */}
@@ -306,7 +309,7 @@ export function CalculatorView() {
                     <div className="sm:col-span-6 min-w-0">
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <label htmlFor={`var-${v.key}`} className="text-xs font-medium text-[#F5F5F5]">
-                          <span className="font-mono-num text-[#00D9FF] mr-1.5">{v.symbol}</span>
+                          <span className="font-mono-num text-[#00D9FF] mr-1.5"><MathSymbol symbol={v.symbol} /></span>
                           {v.name}
                         </label>
                         <FitStatusBadge status={varHealth.status} text={varHealth.badgeText} />
@@ -345,7 +348,7 @@ export function CalculatorView() {
                       >
                         {availUnits.map((u) => (
                           <option key={u.id} value={u.id}>
-                            {u.symbol} ({u.name})
+                            {formatUnitLabel(u.symbol)} ({u.name})
                           </option>
                         ))}
                       </select>
@@ -361,7 +364,7 @@ export function CalculatorView() {
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
                     <div className="text-caption text-[#A1A1AA]">
-                      {formula.output.name} ({formula.output.symbol})
+                      {formula.output.name} (<MathSymbol symbol={formula.output.symbol} />)
                     </div>
                     <div className="flex items-baseline gap-2 mt-0.5">
                       <span className="font-mono-num text-2xl font-semibold text-[#00D9FF]">
@@ -375,7 +378,7 @@ export function CalculatorView() {
                       >
                         {outputUnits.map((u) => (
                           <option key={u.id} value={u.id}>
-                            {u.symbol}
+                            {formatUnitLabel(u.symbol)}
                           </option>
                         ))}
                       </select>
@@ -386,7 +389,7 @@ export function CalculatorView() {
                         rule: preferences.roundingRule,
                         precision: preferences.precisionDigits,
                       })}{' '}
-                      {evalOutput.res.siUnit}
+                      {formatUnitLabel(evalOutput.res.siUnit)}
                     </div>
                   </div>
 
@@ -438,7 +441,7 @@ export function CalculatorView() {
                 <div className="font-semibold text-[#F5F5F5] mb-1">Validity Conditions</div>
                 <ul className="list-disc list-inside space-y-0.5 text-[#D4D4D4]">
                   {formula.validityConditions.map((c, i) => (
-                    <li key={i}>{c}</li>
+                    <li key={i}><RichMathText text={c} /></li>
                   ))}
                 </ul>
               </div>
@@ -446,7 +449,7 @@ export function CalculatorView() {
                 <div className="font-semibold text-[#F5F5F5] mb-1">Model Assumptions</div>
                 <ul className="list-disc list-inside space-y-0.5 text-[#D4D4D4]">
                   {formula.assumptions.map((a, i) => (
-                    <li key={i}>{a}</li>
+                    <li key={i}><RichMathText text={a} /></li>
                   ))}
                 </ul>
               </div>
@@ -475,14 +478,22 @@ export function CalculatorView() {
                   type="text"
                   value={customExpr}
                   onChange={(e) => setCustomExpr(e.target.value)}
+                  placeholder="e.g. 2^2, sqrt(u_1^2 + u_2^2), 0.5 * rho * v^2 * S * CL"
                   className="w-full bg-[#080808] border border-[#292929] rounded-[2px] px-3 py-2 font-mono-num text-xs text-[#00D9FF]"
                 />
+                <div
+                  data-testid="custom-expr-preview"
+                  aria-label="Formatted expression preview"
+                  className="mt-1.5 bg-[#080808] border border-[#292929] rounded-[2px] px-3 py-2 font-mono-num text-base text-[#00D9FF] overflow-x-auto min-h-[40px]"
+                >
+                  <MathFormula expr={customExpr} variant="display" />
+                </div>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {customVars.map((cv, idx) => (
                   <div key={idx} className="bg-[#171717] border border-[#292929] p-2 rounded-[2px]">
                     <label htmlFor={`cvar-${idx}`} className="block font-mono-num text-caption text-[#A1A1AA] mb-1">
-                      {cv.name}
+                      <MathSymbol symbol={cv.name} />
                     </label>
                     <input
                       id={`cvar-${idx}`}
@@ -548,7 +559,7 @@ export function CalculatorView() {
                             rule: preferences.roundingRule,
                             precision: preferences.precisionDigits,
                           })}{' '}
-                          {item.resultUnit}
+                          {formatUnitLabel(item.resultUnit)}
                         </td>
                         <td className="py-1.5 px-2">
                           <ProvenanceTag provenance={item.provenance} compact />

@@ -186,11 +186,11 @@ export function PistonEngineViewport() {
     []
   );
 
-  const coverModes: Array<{ id: EngineCoverMode; label: string }> = [
-    { id: 'full_cover', label: 'Full Assembly' },
-    { id: 'ghost_cover', label: 'Ghost Block' },
-    { id: 'half_cutaway', label: 'Half Cutaway' },
-    { id: 'no_cover', label: 'Internal Only' },
+  const coverModes: Array<{ id: EngineCoverMode; label: string; shortLabel: string }> = [
+    { id: 'full_cover', label: 'Full Assembly', shortLabel: 'Full' },
+    { id: 'ghost_cover', label: 'Ghost Block', shortLabel: 'Ghost' },
+    { id: 'half_cutaway', label: 'Half Cutaway', shortLabel: 'Cutaway' },
+    { id: 'no_cover', label: 'Internal Only', shortLabel: 'Internal' },
   ];
 
   const resetView = () => {
@@ -351,60 +351,75 @@ export function PistonEngineViewport() {
           </div>
         </div>
 
-        {/* Band 2: Camera / View / Cover / Component (Left) | FX / Grid / Labels / Reset / Full (Right) */}
+        {/* Band 2: Camera / Mode / View / Komponen (Left, 1 row on mobile) | FX / Grid / Labels / Reset / Full (Right) */}
         <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-1.5 w-full">
-          <div className="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-1 w-full sm:w-auto">
-            <CadDropdown
-              ariaLabel="Piston Camera Angle"
-              prefix="Cam"
-              value={viewport.cameraPreset === 'reset' ? 'isometric' : viewport.cameraPreset}
-              options={CAMERA_VIEWS.map((v) => ({
-                value: v.id,
-                label: v.label,
-                shortLabel: v.label,
-              }))}
-              onChange={(val) => triggerCameraPreset(val)}
-              className="w-full sm:w-[88px] [&>button]:min-h-[36px] sm:[&>button]:min-h-[28px] [&>button]:px-1.5 [&>button]:text-2xs sm:[&>button]:text-caption"
-            />
+          <div
+            className={`grid ${
+              showingRealCad ? 'grid-cols-3' : 'grid-cols-4'
+            } sm:flex sm:flex-wrap sm:items-center gap-1 w-full sm:w-auto`}
+          >
+            {(() => {
+              const compactDropdownCls =
+                'min-w-0 w-full [&>button]:min-h-[36px] sm:[&>button]:min-h-[28px] [&>button]:px-1 sm:[&>button]:px-1.5 [&>button]:gap-0.5 sm:[&>button]:gap-1.5 [&>button]:text-2xs sm:[&>button]:text-caption [&_svg]:w-3 [&_svg]:h-3 sm:[&_svg]:w-3.5 sm:[&_svg]:h-3.5';
+              return (
+                <>
+                  <CadDropdown
+                    ariaLabel="Piston Camera Angle"
+                    prefix="Cam"
+                    value={viewport.cameraPreset === 'reset' ? 'isometric' : viewport.cameraPreset}
+                    options={CAMERA_VIEWS.map((v) => ({
+                      value: v.id,
+                      label: v.label,
+                      shortLabel: v.label,
+                    }))}
+                    onChange={(val) => triggerCameraPreset(val)}
+                    className={`${compactDropdownCls} sm:w-[88px]`}
+                  />
 
-            <CadDropdown
-              ariaLabel="Piston Visualization Mode"
-              prefix="Mode"
-              value={viewport.visualizationMode}
-              options={VIZ_MODES.map((m) => ({ value: m.id, label: m.label }))}
-              onChange={(val) => setViewport({ visualizationMode: val })}
-              className="w-full sm:w-[100px] [&>button]:min-h-[36px] sm:[&>button]:min-h-[28px] [&>button]:px-1.5 [&>button]:text-2xs sm:[&>button]:text-caption"
-            />
+                  <CadDropdown
+                    ariaLabel="Piston Visualization Mode"
+                    prefix="Mode"
+                    value={viewport.visualizationMode}
+                    options={VIZ_MODES.map((m) => ({ value: m.id, label: m.label }))}
+                    onChange={(val) => setViewport({ visualizationMode: val })}
+                    className={`${compactDropdownCls} sm:w-[100px]`}
+                  />
 
-            <CadDropdown
-              ariaLabel="Piston Cover Cutaway Mode"
-              value={viewport.engineCoverMode}
-              options={coverModes.map((cm) => ({ value: cm.id, label: cm.label }))}
-              onChange={(val) => setViewport({ engineCoverMode: val })}
-              className={`${
-                showingRealCad ? 'col-span-2 sm:col-span-1' : ''
-              } w-full sm:w-[116px] [&>button]:min-h-[36px] sm:[&>button]:min-h-[28px] [&>button]:px-1.5 [&>button]:text-2xs sm:[&>button]:text-caption`}
-            />
+                  <CadDropdown
+                    ariaLabel="Piston Cover Cutaway Mode"
+                    prefix="View"
+                    value={viewport.engineCoverMode}
+                    options={coverModes.map((cm) => ({
+                      value: cm.id,
+                      label: cm.label,
+                      shortLabel: cm.shortLabel,
+                    }))}
+                    onChange={(val) => setViewport({ engineCoverMode: val })}
+                    className={`${compactDropdownCls} sm:w-[116px]`}
+                  />
 
-            {!showingRealCad && (
-              <CadDropdown
-                ariaLabel="Pilih Komponen Mesin"
-                prefix="Komponen"
-                searchable
-                searchPlaceholder="Cari komponen..."
-                value={viewport.selectedPartId ?? ''}
-                options={[
-                  { value: '', label: 'Semua Komponen (Full)', shortLabel: 'Semua' },
-                  ...Object.values(PISTON_ENGINE_PARTS).map((pt) => ({
-                    value: pt.id,
-                    label: pt.label,
-                    shortLabel: pt.label.split(',')[0].split('&')[0].trim(),
-                  })),
-                ]}
-                onChange={(val) => setViewport({ selectedPartId: val || null })}
-                className="w-full sm:w-[132px] [&>button]:min-h-[36px] sm:[&>button]:min-h-[28px] [&>button]:px-1.5 [&>button]:text-2xs sm:[&>button]:text-caption"
-              />
-            )}
+                  {!showingRealCad && (
+                    <CadDropdown
+                      ariaLabel="Pilih Komponen Mesin"
+                      prefix="Komponen"
+                      searchable
+                      searchPlaceholder="Cari komponen..."
+                      value={viewport.selectedPartId ?? ''}
+                      options={[
+                        { value: '', label: 'Semua Komponen (Full)', shortLabel: 'Semua' },
+                        ...Object.values(PISTON_ENGINE_PARTS).map((pt) => ({
+                          value: pt.id,
+                          label: pt.label,
+                          shortLabel: pt.label.split(',')[0].split('&')[0].trim(),
+                        })),
+                      ]}
+                      onChange={(val) => setViewport({ selectedPartId: val || null })}
+                      className={`${compactDropdownCls} sm:w-[132px]`}
+                    />
+                  )}
+                </>
+              );
+            })()}
           </div>
 
           <div

@@ -414,8 +414,11 @@ test.describe('CRAFTLAB Desktop, Tablet & Mobile Verification', () => {
     await page.getByRole('button', { name: 'Electric Motors', exact: true }).click();
     await expect(page.getByText(/Live Electric Motor Electromagnetics/)).toBeVisible();
     await expect(page.getByRole('tab', { name: 'Weight & Balance' })).toHaveCount(0);
-    const motorGroup = page.getByRole('group', { name: 'Electric Motor Preset Selector' });
-    await motorGroup.getByRole('button', { name: /BLDC 5065/ }).click();
+    await page.getByRole('button', { name: /^Motor:/ }).click();
+    await page
+      .getByRole('listbox', { name: 'Electric Motor Preset Selector' })
+      .getByRole('option', { name: /BLDC Outrunner 5065/ })
+      .click();
     await expect(page.getByText('Animated BLDC Outrunner Motor (Rotor & Copper Stator)').first()).toBeVisible();
     await page.getByRole('button', { name: 'Start Motor' }).click();
     await expect(page.getByRole('button', { name: 'Stop Motor' })).toBeVisible();
@@ -784,7 +787,7 @@ test.describe('CRAFTLAB Desktop, Tablet & Mobile Verification', () => {
     await page.getByRole('button', { name: 'Projects', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Projects Registry' })).toBeVisible();
 
-    await page.getByRole('button', { name: 'Create Project' }).click();
+    await page.getByRole('button', { name: 'Create Project', exact: true }).click();
     await page.locator('#p-new-name').fill('Vespa 150 Stage 2 Workshop');
     await page.locator('#p-new-cat').selectOption('motorcycle_engine');
     await page.locator('#p-new-desc').fill('3V SOHC ported cylinder head build');

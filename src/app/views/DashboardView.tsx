@@ -289,7 +289,7 @@ export function DashboardView() {
       icon: Zap,
       accentClass: 'text-[#F2B84B]',
       summary: `${electricMotorParams.statorSlots}s${electricMotorParams.poleCount}p | ${electricMotorParams.busVoltageV} V | Kv ${electricMotorParams.kvRpmPerVolt}`,
-      detail: 'Slot/pole cogging LCM, Steinmetz core losses, I2R copper thermal load, and rotor speed.',
+      detail: 'Slot/pole cogging LCM, Steinmetz core losses, I²R copper thermal load, and rotor speed.',
       buttonLabel: 'Open Motor Studio',
     },
   ];

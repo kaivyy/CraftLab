@@ -909,7 +909,7 @@ export function CamshaftChartsPanel({
     },
     [analysis.intakeProfile, analysis.exhaustProfile, kinematicsLobe, velScale]
   );
-  const jerkUnit = isImp ? 'ft/s^3' : 'm/s^3';
+  const jerkUnit = isImp ? 'ft/s³' : 'm/s³';
 
   const snap = effectiveValveTiming.snapshot;
 
@@ -1468,7 +1468,7 @@ export function CamshaftChartsPanel({
                 Mechanic Workshop Lobe Curvature &amp; OEM Regrind (Papas) Blueprint
               </div>
               <div className="text-caption text-[#94A3B8] text-justify leading-relaxed">
-                Overlay compares Modified Lobe vs OEM Blank curvature radius rho_cam and dial-indicator lift table.
+                Overlay compares Modified Lobe vs OEM Blank curvature radius ρ<sub>cam</sub> and dial-indicator lift table.
               </div>
             </div>
             <div
@@ -1581,7 +1581,7 @@ export function CamshaftChartsPanel({
                         Wall: {analysis.dynamics.shaftWallThicknessMm.toFixed(1)} mm | Twist: {analysis.dynamics.shaftTwistDeg.toFixed(3)} deg
                       </div>
                       <div className="text-[#94A3B8] truncate">
-                        Torque: {analysis.dynamics.peakCamTorqueNm.toFixed(1)} Nm | J: {analysis.dynamics.shaftPolarMomentMm4.toLocaleString()} mm^4
+                        Torque: {analysis.dynamics.peakCamTorqueNm.toFixed(1)} Nm | J: {analysis.dynamics.shaftPolarMomentMm4.toLocaleString()} mm⁴
                       </div>
                     </button>
                   );

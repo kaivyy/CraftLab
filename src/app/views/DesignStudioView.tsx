@@ -1153,7 +1153,7 @@ export function DesignStudioView() {
               </span>
             </div>
             <div className="bg-[#171717] border border-[#292929] p-1.5 rounded-[2px] min-w-0">
-              <span className="block text-2xs text-[#A1A1AA] font-sans truncate">Turbine AN^2</span>
+              <span className="block text-2xs text-[#A1A1AA] font-sans truncate">Turbine AN²</span>
               <span
                 className={
                   activeCycle.turbineAn2 <= 5e7
@@ -2478,7 +2478,7 @@ export function DesignStudioView() {
                   : 'DESIGN OPTIMAL'
             }
           />
-          <span>Area: {aero.wingAreaDm2.toFixed(1)} dm^2</span>
+          <span>Area: {aero.wingAreaDm2.toFixed(1)} dm²</span>
           <span>|</span>
           <span>AR: {aero.aspectRatio.toFixed(2)}</span>
           <span>|</span>

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { formatUnitLabel } from '@/components/ui/MathFormula';
 import {
   AlertTriangle,
   Check,
@@ -539,7 +540,7 @@ export function MetricCell({
         <span className={`font-mono-num text-base font-semibold truncate ${valueColor}`}>
           {value}
         </span>
-        {unit && <span className="font-mono-num text-xs text-[#A1A1AA] shrink-0">{unit}</span>}
+        {unit && <span className="font-mono-num text-xs text-[#A1A1AA] shrink-0">{formatUnitLabel(unit)}</span>}
       </div>
       {subtext && <div className="text-caption text-[#A1A1AA] mt-0.5 truncate">{subtext}</div>}
     </div>
@@ -928,7 +929,7 @@ export function NumberInputRow({
             onWheel={(e) => e.currentTarget.blur()}
             className={`w-20 sm:w-24 bg-[#080808] border ${inputBorder} rounded-[2px] px-2 py-1.5 text-right font-mono-num text-xs text-[#F5F5F5] focus:border-[#00D9FF] disabled:opacity-50`}
           />
-          <span className="font-mono-num text-caption text-[#A1A1AA] w-8">{unit}</span>
+          <span className="font-mono-num text-caption text-[#A1A1AA] w-8">{formatUnitLabel(unit)}</span>
         </div>
       </div>
       {inputError && (

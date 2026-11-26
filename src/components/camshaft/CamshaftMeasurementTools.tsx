@@ -27,6 +27,7 @@ import {
 } from '@/modules/camshaft/camMetrology';
 import type { CamshaftDesignParams, CamUnitSystem } from '@/modules/camshaft/types';
 import { AlertBanner, CadDropdown, Modal } from '@/components/ui/CadPrimitives';
+import { MathFormula, MathSymbol } from '@/components/ui/MathFormula';
 import { CamReferenceDiagram } from './CamshaftReferenceDiagrams';
 
 export function MetrologyTooltipButton({
@@ -361,7 +362,7 @@ export function CamshaftMetrologyGuideModal({
                     Kalkulator Ketidakpastian Pengukuran GUM (JCGM 100:2008 Sec. 4.3.7)
                   </h3>
                   <p className="text-caption text-[#A1A1AA]">
-                    Evaluasi Tipe B distribusi segiempat u = a / sqrt(3) untuk pengurangan dua titik Cam Lift = H_total - D_base.
+                    Evaluasi Tipe B distribusi segiempat <MathFormula expr="u = a / sqrt(3)" variant="inline" /> untuk pengurangan dua titik Cam Lift = <MathFormula expr="H_total - D_base" variant="inline" />.
                   </p>
                 </div>
                 <CadDropdown
@@ -380,23 +381,23 @@ export function CamshaftMetrologyGuideModal({
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono-num text-caption">
                 <div className="bg-[#141414] border border-[#292929] p-2 rounded-[2px]">
-                  <span className="block text-2xs text-[#A1A1AA] font-sans">u_spec (MPE/sqrt3)</span>
+                  <span className="block text-2xs text-[#A1A1AA] font-sans"><MathSymbol symbol="u_spec" /> (MPE/√3)</span>
                   <span className="text-[#F5F5F5]">{gum.uSpecMm.toFixed(4)} mm</span>
                 </div>
                 <div className="bg-[#141414] border border-[#292929] p-2 rounded-[2px]">
-                  <span className="block text-2xs text-[#A1A1AA] font-sans">u_res + Parallax</span>
+                  <span className="block text-2xs text-[#A1A1AA] font-sans"><MathSymbol symbol="u_res" /> + Parallax</span>
                   <span className="text-[#F5F5F5]">
                     {Math.hypot(gum.uResolutionMm, gum.uParallaxMm).toFixed(4)} mm
                   </span>
                 </div>
                 <div className="bg-[#141414] border border-[#292929] p-2 rounded-[2px]">
-                  <span className="block text-2xs text-[#A1A1AA] font-sans">u_c(Lift = H - B)</span>
+                  <span className="block text-2xs text-[#A1A1AA] font-sans"><MathSymbol symbol="u_c" />(Lift = H − B)</span>
                   <span className="text-[#00D9FF]">{gum.uCombinedLiftMm.toFixed(4)} mm</span>
                 </div>
                 <div className="bg-[#141414] border border-[#292929] p-2 rounded-[2px]">
                   <span className="block text-2xs text-[#A1A1AA] font-sans">Expanded U95 (k=2)</span>
                   <span className={gum.suitableForOemWearLimit ? 'text-[#28C78A]' : 'text-[#F2B84B]'}>
-                    +/-{gum.expandedU95LiftMm.toFixed(3)} mm
+                    ±{gum.expandedU95LiftMm.toFixed(3)} mm
                   </span>
                 </div>
               </div>
@@ -417,7 +418,7 @@ export function CamshaftMetrologyGuideModal({
                 <span>Kalkulator True TDC Biseksi Piston Stop (A. Graham Bell / COMP Cams)</span>
               </div>
               <p className="text-caption text-[#A1A1AA] text-justify leading-relaxed">
-                Jangan andalkan tanda spul/magnet standar pabrik saat dial cam. Gunakan baut piston stop di lubang busi, putar kruk as searah jarum jam hingga mentok (Deg_1), lalu putar balik berlawanan arah hingga mentok (Deg_2).
+                Jangan andalkan tanda spul/magnet standar pabrik saat dial cam. Gunakan baut piston stop di lubang busi, putar kruk as searah jarum jam hingga mentok (Deg<sub>1</sub>), lalu putar balik berlawanan arah hingga mentok (Deg<sub>2</sub>).
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 items-end font-mono-num">
                 <label className="block text-caption">

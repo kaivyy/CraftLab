@@ -702,7 +702,7 @@ export function FuelSystemSubPanel({ aircraft }: { aircraft: AircraftDesignState
                 <div className="text-xs font-mono-num text-[#A1A1AA] pt-1 border-t border-[#292929] flex justify-between">
                   <span>Dry: {tank.dryMassGrams} g</span>
                   <span className="text-[#00D9FF]">Fluid Mass: {fluidMass.toFixed(0)} g</span>
-                  <span>Density: {tank.fluidDensityKgM3} kg/m^3</span>
+                  <span>Density: {tank.fluidDensityKgM3} kg/m³</span>
                 </div>
               </div>
             </Panel>

@@ -56,6 +56,7 @@ import {
   ResetButton,
   StudioInspectorSidebar,
 } from '@/components/ui/CadPrimitives';
+import { MathFormula } from '@/components/ui/MathFormula';
 
 const CAMSHAFT_UI_STORAGE_KEY = 'craftlab.camshaftUi.v1';
 
@@ -1760,15 +1761,25 @@ export function CamshaftStudioView() {
             title="Theoretical Equations, Assumptions & Experimental Separation"
             message="Analytical motion laws (Cycloidal, SHM, Modified Sine SCCA, 3-4-5 & 4-5-6-7 Polynomials, Monotone Hermite Spline), conjugate cam surfaces (Norton Eq. 8.21-8.35), Hertzian line contact stress, Dowson-Higginson isothermal EHL film, Heywood trapped DCR, Taylor Inlet Mach Index Z, and Blair Specific Time-Area (STA) provide theoretical sizing. Experimental bench verification (spintron, dyno, piston-to-valve clay check) is mandatory prior to machining."
           />
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-2 font-mono-num text-2xs text-[#D4D4D4] text-justify leading-relaxed">
-            <div className="bg-[#111111] border border-[#292929] p-1.5 rounded-[2px]">
-              Timing Conversions: 1 degCam = 2 degCA | 0/720 TDC OVL, 180 BDC In, 360 TDC Fire, 540 BDC Pwr | ECL = 2*LSA - ICL
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-2 font-mono-num text-caption text-[#D4D4D4] text-left leading-relaxed">
+            <div className="bg-[#111111] border border-[#292929] p-2 rounded-[2px] space-y-1.5">
+              <div>Timing Conversions: 1° cam = 2° CA | 0/720 TDC OVL, 180 BDC In, 360 TDC Fire, 540 BDC Pwr</div>
+              <MathFormula expr="ECL = 2 * LSA - ICL" variant="inline" className="text-[#00D9FF]" />
             </div>
-            <div className="bg-[#111111] border border-[#292929] p-1.5 rounded-[2px]">
-              Curvature &amp; Undercut: Flat rho_cam = R_b + s + a_th &gt; 0 | Roller rho_pitch = [(R_0+s)^2+v^2]^1.5 / [(R_0+s)^2+2v^2-(R_0+s)a] &gt; R_r
+            <div className="bg-[#111111] border border-[#292929] p-2 rounded-[2px] space-y-1.5 overflow-x-auto">
+              <div>Curvature &amp; Undercut</div>
+              <MathFormula expr="rho_cam = R_b + s + a_th > 0" variant="inline" className="text-[#00D9FF]" />
+              <MathFormula
+                expr="rho_pitch = [(R_0 + s)^2 + v^2]^1.5 / [(R_0 + s)^2 + 2 * v^2 - (R_0 + s) * a] > R_r"
+                variant="display"
+                className="text-[#00D9FF]"
+              />
             </div>
-            <div className="bg-[#111111] border border-[#292929] p-1.5 rounded-[2px]">
-              Dynamics &amp; Torsion: sigma_H = sqrt((F*E&apos;)/(pi*L*R_eq)) | Float omega = sqrt(F_s/(m_eq*|a_neg|)) | theta_twist = T*L/(G*pi/32*(D^4-d^4))
+            <div className="bg-[#111111] border border-[#292929] p-2 rounded-[2px] space-y-1.5 overflow-x-auto">
+              <div>Dynamics &amp; Torsion</div>
+              <MathFormula expr="sigma_H = sqrt((F * E') / (pi * L * R_eq))" variant="display" className="text-[#00D9FF]" />
+              <MathFormula expr="omega = sqrt(F_s / (m_eq * |a_neg|))" variant="display" className="text-[#00D9FF]" />
+              <MathFormula expr="theta_twist = (T * L) / ((G * pi / 32) * (D^4 - d^4))" variant="display" className="text-[#00D9FF]" />
             </div>
             <div className="bg-[#111111] border border-[#292929] p-1.5 rounded-[2px]">
               OEM Motorcycle Manuals: Honda K0J/K1A BeAT (47x63.1, 24.3/19.5 mm, 0.08 lash), K60 Vario 125 (52.4x57.9, 25.5/21.0 mm, CR 11.0:1), K2S Vario 160 (60x55.5, 4V 20.5/16.5 mm), MC51 CBR250RR (62x41.4, Direct Bucket 14731-MY9-751), Suzuki FU150SC (62x48.8, 24/21 mm), Kawasaki EX250P (62x41.2, 249.0cc).

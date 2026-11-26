@@ -734,3 +734,24 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* Violet accent contrast per theme */
+:root[data-theme="soft_dark"] .text-\[\#A78BFA\] {
+  color: #B7A0FF;
+}
+
+:root[data-theme="light"] .text-\[\#A78BFA\] {
+  color: #6D28D9;
+}
+
+:root[data-theme="light"] .bg-\[\#A78BFA\] {
+  background-color: #6D28D9;
+}
+
+:root[data-theme="light"] .bg-\[\#A78BFA\]\/10 {
+  background-color: rgba(109, 40, 217, 0.08);
+}
+
+:root[data-theme="light"] .border-\[\#A78BFA\]\/40 {
+  border-color: rgba(109, 40, 217, 0.35);
+}

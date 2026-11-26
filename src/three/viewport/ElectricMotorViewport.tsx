@@ -157,11 +157,11 @@ export function ElectricMotorViewport() {
     ? ELECTRIC_MOTOR_PARTS[viewport.selectedPartId]?.label ?? viewport.selectedPartId
     : null;
 
-  const coverModes: Array<{ id: EngineCoverMode; label: string }> = [
-    { id: 'no_cover', label: 'Stator / Rotor Bare' },
-    { id: 'half_cutaway', label: 'Half Cutaway' },
-    { id: 'ghost_cover', label: 'Ghost Housing' },
-    { id: 'full_cover', label: 'Full Housing' },
+  const coverModes: Array<{ id: EngineCoverMode; label: string; shortLabel: string }> = [
+    { id: 'no_cover', label: 'Stator / Rotor Bare', shortLabel: 'Bare' },
+    { id: 'half_cutaway', label: 'Half Cutaway', shortLabel: 'Cutaway' },
+    { id: 'ghost_cover', label: 'Ghost Housing', shortLabel: 'Ghost' },
+    { id: 'full_cover', label: 'Full Housing', shortLabel: 'Full' },
   ];
 
   const isPageVisible = usePageVisibility();
@@ -195,119 +195,125 @@ export function ElectricMotorViewport() {
       } bg-[#F4F6F9] flex flex-col`}
     >
       <div className="shrink-0 bg-[#0D0D0D] border-b border-[#292929] px-2 py-1.5 space-y-1.5 z-30">
-        <div className="flex flex-wrap items-center justify-between gap-1.5">
-          <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Electric Motor Preset Selector">
-            {ELECTRIC_MOTOR_PRESETS.map((p) => {
-              const active = electricMotorParams.presetId === p.id;
-              const hasRealCad = Boolean(MOTOR_REAL_CAD_ASSETS[p.id]);
-              return (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => {
-                    applyElectricMotorPreset(p.params);
-                    setViewport({
-                      selectedPartId: null,
-                      motorViewMode: hasRealCad ? 'real_cad' : 'electromagnetic',
-                      engineCoverMode: hasRealCad ? 'full_cover' : 'no_cover',
-                    });
-                  }}
-                  aria-pressed={active}
-                  className={`min-h-[30px] px-2.5 py-0.5 text-caption rounded-[2px] border inline-flex items-center gap-1 ${
-                    active
-                      ? 'bg-[#00D9FF] text-[#080808] border-[#00D9FF] font-semibold'
-                      : 'bg-[#141414] text-[#D4D4D4] border-[#292929] hover:border-[#00D9FF]/60'
-                  }`}
-                >
-                  <span>{p.shortLabel}</span>
-                  {hasRealCad && (
-                    <span
-                      className={`text-micro px-1 rounded-[1px] font-mono-num ${
-                        active ? 'bg-[#080808]/20 text-[#080808]' : 'bg-[#28C78A]/15 text-[#28C78A]'
-                      }`}
-                    >
-                      3D
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 w-full">
+          <CadDropdown
+            ariaLabel="Electric Motor Preset Selector"
+            prefix="Motor"
+            searchable
+            searchPlaceholder="Cari motor (PMSM, BLDC, Hub, Axial)..."
+            value={electricMotorParams.presetId}
+            options={ELECTRIC_MOTOR_PRESETS.map((p) => ({
+              value: p.id,
+              label: p.label,
+              shortLabel: p.shortLabel,
+              badge: MOTOR_REAL_CAD_ASSETS[p.id] ? '3D' : 'EM',
+              keywords: [p.shortLabel, p.reference, p.params.topology],
+            }))}
+            onChange={(val) => {
+              const found = ELECTRIC_MOTOR_PRESETS.find((p) => p.id === val);
+              if (!found) return;
+              const hasRealCad = Boolean(MOTOR_REAL_CAD_ASSETS[found.id]);
+              applyElectricMotorPreset(found.params);
+              setViewport({
+                selectedPartId: null,
+                motorViewMode: hasRealCad ? 'real_cad' : 'electromagnetic',
+                engineCoverMode: hasRealCad ? 'full_cover' : 'no_cover',
+              });
+            }}
+            className="w-full sm:w-[240px] xl:w-[270px] [&>button]:min-h-[36px] sm:[&>button]:min-h-[28px] [&>button]:px-2"
+          />
 
-          <div className="inline-flex rounded-[2px] border border-[#292929] overflow-hidden shrink-0">
+          <div
+            className="grid grid-cols-2 w-full sm:w-auto sm:inline-flex rounded-[2px] border border-[#292929] overflow-hidden shrink-0"
+            role="group"
+            aria-label="Electric Motor 3D View Mode"
+          >
             <button
               type="button"
               disabled={!realCadAsset}
+              aria-pressed={showingRealCad}
               onClick={() => setViewport({ motorViewMode: 'real_cad', selectedPartId: null })}
-              className={`min-h-[30px] px-2.5 text-caption font-medium transition-colors ${
+              className={`min-h-[36px] sm:min-h-[28px] px-2.5 text-caption font-medium transition-colors whitespace-nowrap inline-flex items-center justify-center ${
                 showingRealCad
-                  ? 'bg-[#28C78A] text-[#080808] font-semibold'
+                  ? 'bg-[#28C78A] text-[#080808] font-semibold cursor-pointer'
                   : realCadAsset
-                    ? 'bg-[#111111] text-[#D4D4D4] hover:text-[#F5F5F5]'
+                    ? 'bg-[#111111] text-[#D4D4D4] hover:text-[#F5F5F5] cursor-pointer'
                     : 'bg-[#0D0D0D] text-[#555555] cursor-not-allowed'
               }`}
             >
-              Real 3D CAD (GLB)
+              Real 3D CAD
             </button>
             <button
               type="button"
+              aria-pressed={!showingRealCad}
               onClick={() => setViewport({ motorViewMode: 'electromagnetic', selectedPartId: null })}
-              className={`min-h-[30px] px-2.5 text-caption font-medium transition-colors ${
+              className={`min-h-[36px] sm:min-h-[28px] px-2.5 text-caption font-medium transition-colors whitespace-nowrap inline-flex items-center justify-center cursor-pointer ${
                 !showingRealCad
-                  ? 'bg-[#A78BFA] text-[#080808] font-semibold'
+                  ? 'bg-[#00D9FF] text-[#080808] font-semibold'
                   : 'bg-[#111111] text-[#D4D4D4] hover:text-[#F5F5F5]'
               }`}
             >
-              Live EM Flux 3D
+              Live EM Flux
             </button>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-1.5">
-          <div className="flex flex-wrap items-center gap-1">
-            {CAMERA_VIEWS.map((v) => (
-              <button
-                key={v.id}
-                type="button"
-                onClick={() => triggerCameraPreset(v.id)}
-                className={`min-h-[28px] px-1.5 text-caption rounded-[2px] border ${
-                  viewport.cameraPreset === v.id
-                    ? 'bg-[#171717] border-[#00D9FF]/60 text-[#00D9FF]'
-                    : 'bg-[#111111] border-[#292929] text-[#D4D4D4]'
-                }`}
-              >
-                {v.label}
-              </button>
-            ))}
-            <CadDropdown
-              ariaLabel="Motor Visualization Mode"
-              prefix="Mode"
-              value={viewport.visualizationMode}
-              options={VIZ_MODES.map((m) => ({ value: m.id, label: m.label }))}
-              onChange={(val) => setViewport({ visualizationMode: val })}
-              className="w-[125px]"
-            />
-            <CadDropdown
-              ariaLabel="Motor Housing Mode"
-              value={viewport.engineCoverMode}
-              options={coverModes.map((cm) => ({ value: cm.id, label: cm.label }))}
-              onChange={(val) => setViewport({ engineCoverMode: val })}
-              className="w-[135px]"
-            />
+        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-1.5 w-full">
+          <div className="grid grid-cols-3 sm:flex sm:flex-wrap sm:items-center gap-1 w-full sm:w-auto">
+            {(() => {
+              const compactDropdownCls =
+                'min-w-0 w-full [&>button]:min-h-[36px] sm:[&>button]:min-h-[28px] [&>button]:px-1 sm:[&>button]:px-1.5 [&>button]:gap-0.5 sm:[&>button]:gap-1.5 [&>button]:text-2xs sm:[&>button]:text-caption [&_svg]:w-3 [&_svg]:h-3 sm:[&_svg]:w-3.5 sm:[&_svg]:h-3.5';
+              return (
+                <>
+                  <CadDropdown
+                    ariaLabel="Motor Camera Angle"
+                    prefix="Cam"
+                    value={viewport.cameraPreset === 'reset' ? 'isometric' : viewport.cameraPreset}
+                    options={CAMERA_VIEWS.map((v) => ({ value: v.id, label: v.label, shortLabel: v.label }))}
+                    onChange={(val) => triggerCameraPreset(val)}
+                    className={`${compactDropdownCls} sm:w-[90px]`}
+                  />
+                  <CadDropdown
+                    ariaLabel="Motor Visualization Mode"
+                    prefix="Mode"
+                    value={viewport.visualizationMode}
+                    options={VIZ_MODES.map((m) => ({ value: m.id, label: m.label }))}
+                    onChange={(val) => setViewport({ visualizationMode: val })}
+                    className={`${compactDropdownCls} sm:w-[104px]`}
+                  />
+                  <CadDropdown
+                    ariaLabel="Motor Housing Mode"
+                    prefix="View"
+                    value={viewport.engineCoverMode}
+                    options={coverModes.map((cm) => ({
+                      value: cm.id,
+                      label: cm.label,
+                      shortLabel: cm.shortLabel,
+                    }))}
+                    onChange={(val) => setViewport({ engineCoverMode: val })}
+                    className={`${compactDropdownCls} sm:w-[116px]`}
+                  />
+                </>
+              );
+            })()}
           </div>
 
-          <div className="flex items-center gap-1">
+          <div
+            className={`grid ${
+              showingRealCad ? 'grid-cols-3' : 'grid-cols-4'
+            } sm:flex sm:items-center gap-1 w-full sm:w-auto sm:ml-auto shrink-0`}
+          >
             <button
               type="button"
               onClick={() => setViewport({ showGrid: !viewport.showGrid })}
               aria-pressed={viewport.showGrid}
-              className={`min-h-[28px] inline-flex items-center gap-1 px-2 text-caption rounded-[2px] border cursor-pointer ${
+              className={`w-full sm:w-auto justify-center min-h-[36px] sm:min-h-[28px] inline-flex items-center gap-1 px-1.5 sm:px-2 text-2xs sm:text-caption rounded-[2px] border cursor-pointer whitespace-nowrap transition-[color,background-color,border-color,transform] duration-150 active:scale-95 ${
                 viewport.showGrid
                   ? 'border-[#00D9FF]/60 bg-[#171717] text-[#00D9FF]'
                   : 'border-[#292929] bg-[#111111] text-[#A1A1AA]'
               }`}
             >
-              <Grid3X3 className="w-3.5 h-3.5" aria-hidden="true" />
+              <Grid3X3 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>Grid</span>
             </button>
             {!showingRealCad && (
@@ -315,32 +321,33 @@ export function ElectricMotorViewport() {
                 type="button"
                 onClick={() => setViewport({ showLabels: !viewport.showLabels })}
                 aria-pressed={viewport.showLabels}
-                className={`min-h-[28px] inline-flex items-center gap-1 px-2 text-caption rounded-[2px] border cursor-pointer ${
+                className={`w-full sm:w-auto justify-center min-h-[36px] sm:min-h-[28px] inline-flex items-center gap-1 px-1.5 sm:px-2 text-2xs sm:text-caption rounded-[2px] border cursor-pointer whitespace-nowrap transition-[color,background-color,border-color,transform] duration-150 active:scale-95 ${
                   viewport.showLabels
                     ? 'border-[#00D9FF]/60 bg-[#171717] text-[#00D9FF]'
                     : 'border-[#292929] bg-[#111111] text-[#A1A1AA]'
                 }`}
               >
-                <Tag className="w-3.5 h-3.5" aria-hidden="true" />
+                <Tag className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 <span>Labels</span>
               </button>
             )}
             <button
               type="button"
               onClick={resetView}
-              className="min-h-[28px] px-2 text-caption rounded-[2px] border border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF]"
+              title="Reset 3D View & Controls"
+              className="w-full sm:w-auto justify-center min-h-[36px] sm:min-h-[28px] inline-flex items-center px-1.5 sm:px-2 text-2xs sm:text-caption rounded-[2px] border border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF] cursor-pointer whitespace-nowrap transition-[color,background-color,border-color,transform] duration-150 active:scale-95"
             >
-              Reset 3D
+              Reset
             </button>
             <button
               type="button"
               onClick={() => setCssFullscreen(!cssFullscreen)}
-              className="min-h-[28px] inline-flex items-center gap-1 px-2 text-caption rounded-[2px] border border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF]"
+              className="w-full sm:w-auto justify-center min-h-[36px] sm:min-h-[28px] inline-flex items-center gap-1 px-1.5 sm:px-2 text-2xs sm:text-caption rounded-[2px] border border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF] cursor-pointer whitespace-nowrap transition-[color,background-color,border-color,transform] duration-150 active:scale-95"
             >
               {cssFullscreen ? (
-                <Minimize className="w-3.5 h-3.5" aria-hidden="true" />
+                <Minimize className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               ) : (
-                <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
+                <Maximize2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               )}
               <span>{cssFullscreen ? 'Exit' : 'Full'}</span>
             </button>
@@ -353,7 +360,7 @@ export function ElectricMotorViewport() {
         className={
           cssFullscreen
             ? 'relative flex-1 min-h-0 overflow-hidden'
-            : 'relative w-full h-[280px] sm:h-[320px] lg:h-[clamp(260px,44dvh,440px)] overflow-hidden'
+            : 'relative w-full h-[290px] sm:h-[360px] lg:h-[clamp(290px,49dvh,520px)] overflow-hidden'
         }
       >
         <MotorWebGLErrorBoundary>
@@ -461,7 +468,7 @@ export function ElectricMotorViewport() {
             </span>
           ) : (
             <span>
-              <strong className="text-[#A78BFA]">EM MODEL:</strong> {electricMotorParams.topology.toUpperCase()} ({electricMotorParams.statorSlots}s{electricMotorParams.poleCount}p)
+              <strong className="text-[#00D9FF]">EM MODEL:</strong> {electricMotorParams.topology.toUpperCase()} ({electricMotorParams.statorSlots}s{electricMotorParams.poleCount}p)
             </span>
           )}
         </div>
@@ -481,13 +488,13 @@ export function ElectricMotorViewport() {
         )}
       </div>
 
-      <div className="shrink-0 bg-[#111111] border-t border-[#292929] px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs z-20">
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="shrink-0 bg-[#111111] border-t border-[#292929] px-2.5 sm:px-3 py-2 flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2 text-xs z-20">
+        <div className="flex items-center gap-2 w-full sm:w-auto">
           <button
             type="button"
             onClick={toggleEngine}
             aria-pressed={viewport.engineRunning}
-            className={`min-h-[34px] inline-flex items-center gap-1.5 px-3 py-1 rounded-[2px] border font-medium ${
+            className={`shrink-0 min-h-[36px] sm:min-h-[34px] cursor-pointer inline-flex items-center gap-1.5 px-3 py-1 rounded-[2px] border font-medium whitespace-nowrap ${
               viewport.engineRunning
                 ? 'bg-[#28C78A] text-[#080808] border-[#28C78A] font-semibold'
                 : 'bg-[#171717] text-[#F5F5F5] border-[#292929] hover:border-[#28C78A]'
@@ -501,8 +508,8 @@ export function ElectricMotorViewport() {
             <span>{viewport.engineRunning ? 'Stop Motor' : 'Start Motor'}</span>
           </button>
 
-          <div className="flex items-center gap-1.5 bg-[#0D0D0D] border border-[#292929] rounded-[2px] px-2 py-1 min-h-[34px]">
-            <label htmlFor="em-throttle-slider" className="text-caption text-[#A1A1AA]">
+          <div className="flex-1 sm:flex-initial min-w-0 flex items-center gap-1.5 bg-[#0D0D0D] border border-[#292929] rounded-[2px] px-2 py-1 min-h-[36px] sm:min-h-[34px]">
+            <label htmlFor="em-throttle-slider" className="text-caption text-[#A1A1AA] shrink-0">
               Duty
             </label>
             <SafeRangeSlider
@@ -512,16 +519,16 @@ export function ElectricMotorViewport() {
               step={5}
               value={viewport.engineThrottlePct}
               onChange={(val) => setViewport({ engineThrottlePct: val })}
-              className="w-24 h-1.5 bg-[#292929] accent-[#28C78A]"
+              className="flex-1 sm:flex-none sm:w-24 min-w-[60px] h-1.5 bg-[#292929] accent-[#28C78A]"
             />
-            <span className="font-mono-num text-caption text-[#28C78A] w-8 text-right">
+            <span className="font-mono-num text-caption text-[#28C78A] w-8 text-right shrink-0">
               {viewport.engineThrottlePct}%
             </span>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 bg-[#0D0D0D] border border-[#292929] rounded-[2px] px-2.5 py-1 min-h-[34px]">
-          <label htmlFor="em-explode-slider" className="text-caption text-[#A1A1AA]">
+        <div className="w-full sm:w-auto flex items-center gap-2 bg-[#0D0D0D] border border-[#292929] rounded-[2px] px-2.5 py-1 min-h-[36px] sm:min-h-[34px]">
+          <label htmlFor="em-explode-slider" className="text-caption text-[#A1A1AA] shrink-0">
             Explode Assembly
           </label>
           <SafeRangeSlider
@@ -535,9 +542,9 @@ export function ElectricMotorViewport() {
               animationRuntime.assemblyProgress = p;
               setAssemblyProgress(p);
             }}
-            className="w-28 h-1.5 bg-[#292929] accent-[#00D9FF]"
+            className="flex-1 sm:flex-none sm:w-28 min-w-[80px] h-1.5 bg-[#292929] accent-[#00D9FF]"
           />
-          <span className="font-mono-num text-caption text-[#00D9FF] w-9 text-right">
+          <span className="font-mono-num text-caption text-[#00D9FF] w-9 text-right shrink-0">
             {explodePct}%
           </span>
         </div>

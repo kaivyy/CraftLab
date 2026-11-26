@@ -212,7 +212,7 @@ export function ElectricMotorStudioView() {
 
       <Panel
         title="Electromagnetic & Winding Parameters"
-        subtitle="Hanselman Kt = 30 / (pi * Kv) & Steinmetz Loss"
+        subtitle="Hanselman Kt = 30 / (π · Kv) & Steinmetz Loss"
         action={<ResetButton title="Reset motor parameters" onClick={resetElectricMotorParams} />}
       >
         <div className="space-y-2.5">
@@ -357,7 +357,7 @@ export function ElectricMotorStudioView() {
               />
               <MetricCell
                 label="Winding Temp (Class H)"
-                value={`${activeCycle.windingTempC.toFixed(0)} C`}
+                value={`${activeCycle.windingTempC.toFixed(0)} °C`}
                 subtext={`Cu ${activeCycle.copperLossW.toFixed(0)} W | Fe ${activeCycle.coreLossW.toFixed(0)} W`}
                 status={activeCycle.windingTempC <= 155 ? 'ok' : 'warning'}
               />
@@ -400,7 +400,7 @@ export function ElectricMotorStudioView() {
               type="button"
               onClick={() => setMobileSheetExpanded(!mobileSheetExpanded)}
               aria-expanded={mobileSheetExpanded}
-              className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between text-xs font-semibold text-[#F5F5F5] bg-[#141414] transition-colors"
+              className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between text-xs font-semibold text-[#F5F5F5] bg-[#141414] transition-colors cursor-pointer"
             >
               <span className="inline-flex items-center gap-2">
                 <Sliders className="w-4 h-4 text-[#00D9FF]" aria-hidden="true" />
