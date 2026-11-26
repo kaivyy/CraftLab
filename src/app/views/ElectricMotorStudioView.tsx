@@ -301,24 +301,9 @@ export function ElectricMotorStudioView() {
 
   return (
     <div className="flex-1 flex flex-col min-h-0 lg:h-full lg:overflow-hidden">
-      <div className="shrink-0 bg-[#0D0D0D] border-b border-[#292929] px-3 py-2 flex items-center justify-between gap-2">
-        <div className="min-w-0">
-          <h1 className="text-xs sm:text-sm font-semibold text-[#F5F5F5] truncate">
-            Electric Motor CAD &amp; Electromagnetics Studio ({activePreset.label})
-          </h1>
-          <p className="text-caption text-[#A1A1AA] truncate">
-            Dedicated Drivetrain Workspace: EV IPM PMSM, BLDC Outrunner 3D CAD, Direct-Drive Hub &amp; Axial-Flux
-          </p>
-        </div>
-        <div className="hidden sm:flex items-center gap-2 shrink-0 text-caption font-mono-num">
-          <span className="border border-[#292929] bg-[#141414] px-2 py-0.5 rounded-[2px] text-[#00D9FF]">
-            {electricMotorParams.statorSlots}s{electricMotorParams.poleCount}p
-          </span>
-          <span className="border border-[#292929] bg-[#141414] px-2 py-0.5 rounded-[2px] text-[#28C78A]">
-            {electricMotorParams.busVoltageV} V | Kv {electricMotorParams.kvRpmPerVolt}
-          </span>
-        </div>
-      </div>
+      <h1 className="sr-only">
+        Electric Motor CAD &amp; Electromagnetics Studio ({activePreset.label})
+      </h1>
 
       <div className="flex-1 flex flex-col lg:flex-row min-h-0 lg:overflow-hidden">
         <div className="flex-1 flex flex-col min-w-0 min-h-0 lg:overflow-y-auto lg:overscroll-contain">

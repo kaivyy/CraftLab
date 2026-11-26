@@ -1077,3 +1077,164 @@ export function StudioInspectorSidebar({
     </aside>
   );
 }
+
+let infoTipCounter = 0;
+
+export const CREATE_PROJECT_TOOLTIP_CONTENT = {
+  title: 'Tentang Create Project',
+  items: [
+    'Menyimpan proyek terpisah di IndexedDB browser: parameter Aircraft, Piston ICE, Camshaft, Electric Motor, Micro-Jet, dan Turbofan tidak saling menimpa.',
+    'Kategori proyek menentukan studio 3D yang terbuka otomatis (Motorcycle ke Camshaft, Automotive ke Piston ICE, Electrical ke Motor, Aircraft/Jet ke Design Studio).',
+    'Setiap edit parameter tersimpan otomatis ke proyek aktif dan bisa dicatat sebagai Snapshot versi di halaman Projects.',
+  ],
+  footer: 'Tips: gunakan Export JSON di Settings untuk backup lokal antar perangkat.',
+};
+
+/** Accessible interactive tooltip with hover preview, click/tap pin, Escape close, and viewport clamping. */
+export function InfoTooltipButton({
+  label,
+  title,
+  items,
+  footer,
+}: {
+  label: string;
+  title: string;
+  items: string[];
+  footer?: string;
+}) {
+  const [tooltipId] = useState(() => `craftlab-info-tip-${++infoTipCounter}`);
+  const [hoverOpen, setHoverOpen] = useState(false);
+  const [pinnedOpen, setPinnedOpen] = useState(false);
+  const [pos, setPos] = useState<{ top: number; left: number; width: number } | null>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
+
+  const open = hoverOpen || pinnedOpen;
+
+  const updatePos = useCallback(() => {
+    const btn = triggerRef.current;
+    if (!btn) return;
+    const rect = btn.getBoundingClientRect();
+    const width = Math.min(330, Math.max(240, window.innerWidth - 24));
+    const popH = popoverRef.current?.offsetHeight ?? 210;
+    const margin = 12;
+    let left = rect.left + rect.width / 2 - width / 2;
+    left = Math.max(margin, Math.min(left, window.innerWidth - width - margin));
+    const fitsBelow = rect.bottom + 8 + popH <= window.innerHeight - margin;
+    const top = fitsBelow
+      ? rect.bottom + 8
+      : Math.max(margin, rect.top - 8 - popH);
+    setPos({ top: Math.round(top), left: Math.round(left), width });
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    updatePos();
+    const raf = requestAnimationFrame(updatePos);
+    return () => cancelAnimationFrame(raf);
+  }, [open, updatePos]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setHoverOpen(false);
+        setPinnedOpen(false);
+      }
+    };
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as Node;
+      if (
+        triggerRef.current?.contains(target) ||
+        popoverRef.current?.contains(target)
+      ) {
+        return;
+      }
+      setHoverOpen(false);
+      setPinnedOpen(false);
+    };
+    const onResize = () => updatePos();
+    window.addEventListener('keydown', onKeyDown);
+    document.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('resize', onResize);
+    window.addEventListener('scroll', onResize, true);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('scroll', onResize, true);
+    };
+  }, [open, updatePos]);
+
+  const popover =
+    open && typeof document !== 'undefined'
+      ? createPortal(
+          <div
+            ref={popoverRef}
+            id={tooltipId}
+            role="tooltip"
+            style={
+              pos
+                ? { top: pos.top, left: pos.left, width: pos.width }
+                : { top: -9999, left: -9999, width: 320 }
+            }
+            className="animate-craftlab-dropdown-down fixed z-[80] bg-[#111111] border border-[#00D9FF]/60 rounded-[3px] p-3 shadow-2xl text-left space-y-2"
+          >
+            <div className="flex items-center justify-between gap-2 border-b border-[#292929] pb-1.5">
+              <span className="text-xs font-semibold text-[#F5F5F5]">{title}</span>
+              {pinnedOpen && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPinnedOpen(false);
+                    setHoverOpen(false);
+                  }}
+                  aria-label={`Close ${title}`}
+                  className="cursor-pointer p-1 -m-1 rounded-[2px] text-[#A1A1AA] hover:text-[#F5F5F5]"
+                >
+                  <X className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+              )}
+            </div>
+            <ul className="space-y-1.5 text-caption text-[#D4D4D4] leading-relaxed list-disc pl-4">
+              {items.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+            {footer && (
+              <p className="text-2xs text-[#A1A1AA] border-t border-[#292929] pt-1.5 leading-relaxed">
+                {footer}
+              </p>
+            )}
+          </div>,
+          document.body
+        )
+      : null;
+
+  return (
+    <>
+      <button
+        ref={triggerRef}
+        type="button"
+        onClick={() => {
+          setPinnedOpen((prev) => !prev);
+          setHoverOpen(false);
+        }}
+        onMouseEnter={() => setHoverOpen(true)}
+        onMouseLeave={() => setHoverOpen(false)}
+        aria-label={label}
+        aria-expanded={open}
+        aria-describedby={open ? tooltipId : undefined}
+        title={title}
+        className={`cursor-pointer min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-[2px] border transition-colors ${
+          open
+            ? 'bg-[#171717] border-[#00D9FF] text-[#00D9FF]'
+            : 'bg-[#171717] border-[#292929] text-[#A1A1AA] hover:text-[#00D9FF] hover:border-[#00D9FF]/60'
+        }`}
+      >
+        <Info className="w-4 h-4" aria-hidden="true" />
+      </button>
+      {popover}
+    </>
+  );
+}

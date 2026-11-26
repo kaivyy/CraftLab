@@ -320,12 +320,12 @@ test.describe('CRAFTLAB Desktop, Tablet & Mobile Verification', () => {
     const studioSwitcher = page.getByRole('navigation', { name: 'Mobile 3D Studio Switcher' });
     await expect(studioSwitcher).toBeVisible();
     await studioSwitcher.getByRole('button', { name: 'Piston ICE' }).click();
-    await expect(page.getByText(/Piston Engine CAD & Thermodynamics Studio/)).toBeVisible();
+    await expect(page.getByText(/Live Piston ICE Kinematics & Thermodynamics/)).toBeVisible();
     await expect(mobileNav.getByRole('button', { name: 'Design' })).toHaveAttribute('aria-current', 'page');
     await expect(mobileNav.getByRole('button', { name: 'Tools' })).not.toHaveAttribute('aria-current', 'page');
 
     await studioSwitcher.getByRole('button', { name: 'Motors' }).click();
-    await expect(page.getByText(/Electric Motor CAD & Electromagnetics Studio/)).toBeVisible();
+    await expect(page.getByText(/Live Electric Motor Electromagnetics/)).toBeVisible();
     await expect(mobileNav.getByRole('button', { name: 'Design' })).toHaveAttribute('aria-current', 'page');
     await expect(mobileNav.getByRole('button', { name: 'Tools' })).not.toHaveAttribute('aria-current', 'page');
 
@@ -384,7 +384,7 @@ test.describe('CRAFTLAB Desktop, Tablet & Mobile Verification', () => {
 
     // Navigate to dedicated Piston Engines studio page (completely separate from F-22)
     await page.getByRole('button', { name: 'Piston Engines', exact: true }).click();
-    await expect(page.getByText(/Piston Engine CAD & Thermodynamics Studio/)).toBeVisible();
+    await expect(page.getByText(/Live Piston ICE Kinematics & Thermodynamics/)).toBeVisible();
     await expect(page.getByRole('tab', { name: 'Weight & Balance' })).toHaveCount(0);
 
     // Default mode opens in Live Kinematics with a single unified searchable engine dropdown
@@ -412,7 +412,7 @@ test.describe('CRAFTLAB Desktop, Tablet & Mobile Verification', () => {
 
     // Navigate to dedicated Electric Motors studio page
     await page.getByRole('button', { name: 'Electric Motors', exact: true }).click();
-    await expect(page.getByText(/Electric Motor CAD & Electromagnetics Studio/)).toBeVisible();
+    await expect(page.getByText(/Live Electric Motor Electromagnetics/)).toBeVisible();
     await expect(page.getByRole('tab', { name: 'Weight & Balance' })).toHaveCount(0);
     const motorGroup = page.getByRole('group', { name: 'Electric Motor Preset Selector' });
     await motorGroup.getByRole('button', { name: /BLDC 5065/ }).click();
@@ -444,7 +444,7 @@ test.describe('CRAFTLAB Desktop, Tablet & Mobile Verification', () => {
 
     // Navigate via Desktop sidebar button
     await page.getByRole('button', { name: 'Camshaft Designer', exact: true }).click();
-    await expect(page.getByText(/Camshaft Designer & Valvetrain Engineering/)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Sync to Piston ICE' })).toBeVisible();
     await expect(page.getByText(/Camshaft Kinematic & Dynamic Health/)).toBeVisible();
 
     // Search Indonesian car preset ("Avanza") INSIDE Camshaft Workshop Preset dropdown
@@ -717,7 +717,7 @@ test.describe('CRAFTLAB Desktop, Tablet & Mobile Verification', () => {
 
     // 1. Camshaft Studio: select Vespa 3V SOHC -> apply Stage 2 -> verify Print Job Sheet & Job Sheet export option
     await page.getByRole('button', { name: 'Camshaft Designer', exact: true }).click();
-    await expect(page.getByText(/Camshaft Designer & Valvetrain Engineering/)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Sync to Piston ICE' })).toBeVisible();
 
     await page.locator('button[title="Camshaft Workshop Preset"]').click();
     await page.getByLabel('Cari Camshaft Workshop Preset').fill('Vespa');
@@ -774,7 +774,7 @@ test.describe('CRAFTLAB Desktop, Tablet & Mobile Verification', () => {
 
     // 2. Sync to Piston ICE: lands in Piston Studio with Linked Camshaft badge & 3V/Air-Cooled/Horizontal Scooter spec
     await page.getByRole('button', { name: /Sync to Piston ICE/i }).click();
-    await expect(page.getByText(/Piston Engine CAD & Thermodynamics Studio/)).toBeVisible();
+    await expect(page.getByText(/Live Piston ICE Kinematics & Thermodynamics/)).toBeVisible();
     await expect(page.getByText('Linked to Camshaft Studio', { exact: true })).toBeVisible();
     await expect(page.locator('button[title="Valve Count"]')).toContainText('3V');
     await expect(page.locator('button[title="Cooling Architecture"]')).toContainText('Air-Cooled Fins');
@@ -817,8 +817,8 @@ test.describe('CRAFTLAB Desktop, Tablet & Mobile Verification', () => {
     // Open Workspace routes directly back into Camshaft Designer studio
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.getByRole('button', { name: 'Open Workspace' }).first().click();
-    await expect(page.getByText(/Camshaft Designer & Valvetrain Engineering/)).toBeVisible();
-    await expect(page.getByRole('heading', { name: /Vespa Sprint/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Sync to Piston ICE' })).toBeVisible();
+    await expect(page.getByText(/Vespa Sprint/i).first()).toBeVisible();
 
     for (const vp of [
       { width: 820, height: 1024 },

@@ -1693,22 +1693,17 @@ export function CamshaftStudioView() {
 
   return (
     <div className="flex-1 flex flex-col min-h-0 lg:h-full lg:overflow-hidden">
-      {/* Header Bar with Metric / Imperial Unit Toggle & Cross-Link to Piston Studio */}
-      <div className="shrink-0 bg-[#0D0D0D] border-b border-[#292929] px-3 py-2 flex flex-wrap items-center justify-between gap-2">
-        <div className="min-w-0">
-          <h1 className="text-xs sm:text-sm font-semibold text-[#F5F5F5] truncate">
-            Camshaft Designer &amp; Valvetrain Engineering (
-            {camshaftParams.presetId === 'custom_measured'
-              ? 'Custom Ukur Bengkel'
-              : activePreset.label}
-            )
-          </h1>
-          <p className="text-caption text-[#A1A1AA] truncate">
-            Conjugate Profile Synthesis, Drag/Race Cam Cards, Hertz Contact &amp; Spring Float Solver
-          </p>
-        </div>
+      <h1 className="sr-only">
+        Camshaft Designer &amp; Valvetrain Engineering (
+        {camshaftParams.presetId === 'custom_measured'
+          ? 'Custom Ukur Bengkel'
+          : activePreset.label}
+        )
+      </h1>
 
-        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-1.5 w-full sm:w-auto">
+      {/* Compact Action Strip (Sync to Piston, Print Job Sheet, Metrology Guide & Equations) */}
+      <div className="shrink-0 bg-[#0D0D0D] border-b border-[#292929] px-2.5 py-1.5 flex items-center justify-end">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center sm:justify-end gap-1.5 w-full">
           <button
             type="button"
             onClick={() => {

@@ -144,6 +144,10 @@ export function PistonEngineViewport() {
   const {
     viewport,
     pistonEngineParams,
+    linkedCamToPiston,
+    setLinkedCamToPiston,
+    syncCamshaftFromPistonEngine,
+    setRoute,
     applyPistonPreset,
     setViewport,
     triggerCameraPreset,
@@ -210,60 +214,97 @@ export function PistonEngineViewport() {
           : 'relative w-full'
       } bg-[#F4F6F9] flex flex-col`}
     >
-      {/* Top Unified Camshaft-Style Viewport Control Bar */}
-      <div className="shrink-0 bg-[#0D0D0D] border-b border-[#292929] px-2 py-1.5 flex flex-wrap items-center justify-between gap-1.5 z-30">
-        <div className="flex flex-wrap items-center gap-1 min-w-0 flex-1">
-          <CadDropdown
-            ariaLabel="Piston Engine Architecture Selector"
-            prefix="Engine"
-            searchable
-            searchPlaceholder="Cari mesin (2JZ, I4, V8, V12, Boxer...)"
-            categories={[
-              { id: 'all', label: 'Semua' },
-              { id: 'inline', label: 'Single / Inline' },
-              { id: 'v_angle', label: 'V-Engine' },
-              { id: 'specialty', label: 'Boxer / Radial' },
-            ]}
-            value={pistonEngineParams.presetId}
-            options={PISTON_ENGINE_PRESETS.map((p) => {
-              const hasRealCad = Boolean(PISTON_REAL_CAD_ASSETS[p.id]);
-              const category =
-                p.params.layout === 'single' || p.params.layout === 'inline'
-                  ? 'inline'
-                  : p.params.layout === 'v_angle'
-                    ? 'v_angle'
-                    : 'specialty';
-              return {
-                value: p.id,
-                label: p.label,
-                shortLabel: p.shortLabel,
-                badge: hasRealCad ? '3D' : 'Kin',
-                category,
-                keywords: [
-                  p.shortLabel,
-                  p.reference,
-                  p.params.layout,
-                  hasRealCad ? 'glb 3d cad' : 'kinematics',
-                ],
-              };
-            })}
-            onChange={(val) => {
-              const found = PISTON_ENGINE_PRESETS.find((p) => p.id === val);
-              if (!found) return;
-              const hasRealCad = Boolean(PISTON_REAL_CAD_ASSETS[found.id]);
-              const keepRealCad = viewport.pistonViewMode === 'real_cad' && hasRealCad;
-              applyPistonPreset(found.params);
-              setViewport({
-                selectedPartId: null,
-                pistonViewMode: keepRealCad ? 'real_cad' : 'cutaway_kinematics',
-                engineCoverMode: keepRealCad ? 'full_cover' : 'no_cover',
-              });
-            }}
-            className="w-full sm:w-[195px] xl:w-[215px] [&>button]:min-h-[34px] sm:[&>button]:min-h-[28px] [&>button]:px-2"
-          />
+      {/* Top Unified Camshaft-Style Viewport Control Bar (2 Clean Bands) */}
+      <div className="shrink-0 bg-[#0D0D0D] border-b border-[#292929] px-2 py-1.5 flex flex-col gap-1.5 z-30">
+        {/* Band 1: Engine Selector (Left) | Mode Toggle (Center) | Camshaft Link (Right) */}
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] sm:flex sm:flex-wrap sm:items-center sm:justify-between gap-1.5 w-full">
+          <div className="min-w-0 sm:order-1">
+            <CadDropdown
+              ariaLabel="Piston Engine Architecture Selector"
+              prefix="Engine"
+              searchable
+              searchPlaceholder="Cari mesin (2JZ, I4, V8, V12, Boxer...)"
+              categories={[
+                { id: 'all', label: 'Semua' },
+                { id: 'inline', label: 'Single / Inline' },
+                { id: 'v_angle', label: 'V-Engine' },
+                { id: 'specialty', label: 'Boxer / Radial' },
+              ]}
+              value={pistonEngineParams.presetId}
+              options={PISTON_ENGINE_PRESETS.map((p) => {
+                const hasRealCad = Boolean(PISTON_REAL_CAD_ASSETS[p.id]);
+                const category =
+                  p.params.layout === 'single' || p.params.layout === 'inline'
+                    ? 'inline'
+                    : p.params.layout === 'v_angle'
+                      ? 'v_angle'
+                      : 'specialty';
+                return {
+                  value: p.id,
+                  label: p.label,
+                  shortLabel: p.shortLabel,
+                  badge: hasRealCad ? '3D' : 'Kin',
+                  category,
+                  keywords: [
+                    p.shortLabel,
+                    p.reference,
+                    p.params.layout,
+                    hasRealCad ? 'glb 3d cad' : 'kinematics',
+                  ],
+                };
+              })}
+              onChange={(val) => {
+                const found = PISTON_ENGINE_PRESETS.find((p) => p.id === val);
+                if (!found) return;
+                const hasRealCad = Boolean(PISTON_REAL_CAD_ASSETS[found.id]);
+                const keepRealCad = viewport.pistonViewMode === 'real_cad' && hasRealCad;
+                applyPistonPreset(found.params);
+                setViewport({
+                  selectedPartId: null,
+                  pistonViewMode: keepRealCad ? 'real_cad' : 'cutaway_kinematics',
+                  engineCoverMode: keepRealCad ? 'full_cover' : 'no_cover',
+                });
+              }}
+              className="w-full sm:w-[215px] xl:w-[240px] [&>button]:min-h-[36px] sm:[&>button]:min-h-[28px] [&>button]:px-2"
+            />
+          </div>
+
+          <div className="flex items-center gap-1 shrink-0 sm:order-3 sm:ml-auto">
+            {linkedCamToPiston && (
+              <>
+                <span className="hidden md:inline-flex items-center px-1.5 py-0.5 text-2xs font-mono-num rounded-[2px] border border-[#28C78A]/60 bg-[#28C78A]/15 text-[#28C78A] whitespace-nowrap">
+                  Linked to Camshaft Studio
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setLinkedCamToPiston(false)}
+                  className="min-h-[36px] sm:min-h-[28px] cursor-pointer px-2 py-0.5 text-2xs sm:text-caption font-sans rounded-[2px] border border-[#292929] bg-[#141414] text-[#CBD5E1] hover:border-[#F2B84B]/60 hover:text-[#F2B84B] whitespace-nowrap transition-colors"
+                >
+                  Unlink Cam
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                if (!linkedCamToPiston) {
+                  syncCamshaftFromPistonEngine();
+                }
+                setRoute('camshaft_studio');
+              }}
+              title={
+                linkedCamToPiston
+                  ? 'Back to Camshaft Studio'
+                  : 'Open Camshaft Designer Studio'
+              }
+              className="min-h-[36px] sm:min-h-[28px] cursor-pointer inline-flex items-center justify-center px-2 sm:px-2.5 py-0.5 text-2xs sm:text-caption font-medium rounded-[2px] border border-[#00D9FF]/60 bg-[#00D9FF]/12 text-[#00D9FF] hover:bg-[#00D9FF]/22 whitespace-nowrap transition-colors"
+            >
+              {linkedCamToPiston ? 'Back to Camshaft Studio' : 'Camshaft Designer'}
+            </button>
+          </div>
 
           <div
-            className="inline-flex rounded-[2px] border border-[#292929] overflow-hidden shrink-0"
+            className="col-span-2 sm:order-2 grid grid-cols-2 w-full sm:w-auto sm:inline-flex rounded-[2px] border border-[#292929] overflow-hidden shrink-0"
             role="group"
             aria-label="Piston 3D View Mode"
           >
@@ -273,7 +314,7 @@ export function PistonEngineViewport() {
               onClick={() =>
                 setViewport({ pistonViewMode: 'cutaway_kinematics', selectedPartId: null })
               }
-              className={`min-h-[34px] sm:min-h-[28px] px-2 text-caption font-medium transition-colors whitespace-nowrap ${
+              className={`min-h-[36px] sm:min-h-[28px] px-2 text-caption font-medium transition-colors whitespace-nowrap inline-flex items-center justify-center cursor-pointer ${
                 !showingRealCad
                   ? 'bg-[#FF9B45] text-[#080808] font-semibold'
                   : 'bg-[#111111] text-[#D4D4D4] hover:text-[#F5F5F5]'
@@ -292,11 +333,11 @@ export function PistonEngineViewport() {
                   selectedPartId: null,
                 })
               }
-              className={`min-h-[34px] sm:min-h-[28px] px-2 text-caption font-medium transition-colors whitespace-nowrap ${
+              className={`min-h-[36px] sm:min-h-[28px] px-2 text-caption font-medium transition-colors whitespace-nowrap inline-flex items-center justify-center ${
                 showingRealCad
-                  ? 'bg-[#28C78A] text-[#080808] font-semibold'
+                  ? 'bg-[#28C78A] text-[#080808] font-semibold cursor-pointer'
                   : realCadAsset
-                    ? 'bg-[#111111] text-[#D4D4D4] hover:text-[#F5F5F5]'
+                    ? 'bg-[#111111] text-[#D4D4D4] hover:text-[#F5F5F5] cursor-pointer'
                     : 'bg-[#0D0D0D] text-[#555555] cursor-not-allowed'
               }`}
               title={
@@ -308,124 +349,135 @@ export function PistonEngineViewport() {
               Real 3D CAD
             </button>
           </div>
-
-          <CadDropdown
-            ariaLabel="Piston Camera Angle"
-            prefix="Cam"
-            value={viewport.cameraPreset === 'reset' ? 'isometric' : viewport.cameraPreset}
-            options={CAMERA_VIEWS.map((v) => ({
-              value: v.id,
-              label: v.label,
-              shortLabel: v.label,
-            }))}
-            onChange={(val) => triggerCameraPreset(val)}
-            className="w-[88px] [&>button]:min-h-[34px] sm:[&>button]:min-h-[28px] [&>button]:px-1.5 [&>button]:text-2xs sm:[&>button]:text-caption"
-          />
-
-          <CadDropdown
-            ariaLabel="Piston Visualization Mode"
-            prefix="Mode"
-            value={viewport.visualizationMode}
-            options={VIZ_MODES.map((m) => ({ value: m.id, label: m.label }))}
-            onChange={(val) => setViewport({ visualizationMode: val })}
-            className="w-[100px] [&>button]:min-h-[34px] sm:[&>button]:min-h-[28px] [&>button]:px-1.5 [&>button]:text-2xs sm:[&>button]:text-caption"
-          />
-
-          <CadDropdown
-            ariaLabel="Piston Cover Cutaway Mode"
-            value={viewport.engineCoverMode}
-            options={coverModes.map((cm) => ({ value: cm.id, label: cm.label }))}
-            onChange={(val) => setViewport({ engineCoverMode: val })}
-            className="w-[116px] [&>button]:min-h-[34px] sm:[&>button]:min-h-[28px] [&>button]:px-1.5 [&>button]:text-2xs sm:[&>button]:text-caption"
-          />
-
-          {!showingRealCad && (
-            <CadDropdown
-              ariaLabel="Pilih Komponen Mesin"
-              prefix="Komponen"
-              searchable
-              searchPlaceholder="Cari komponen..."
-              value={viewport.selectedPartId ?? ''}
-              options={[
-                { value: '', label: 'Semua Komponen (Full)', shortLabel: 'Semua' },
-                ...Object.values(PISTON_ENGINE_PARTS).map((pt) => ({
-                  value: pt.id,
-                  label: pt.label,
-                  shortLabel: pt.label.split(',')[0].split('&')[0].trim(),
-                })),
-              ]}
-              onChange={(val) => setViewport({ selectedPartId: val || null })}
-              className="w-[132px] [&>button]:min-h-[34px] sm:[&>button]:min-h-[28px] [&>button]:px-1.5 [&>button]:text-2xs sm:[&>button]:text-caption"
-            />
-          )}
         </div>
 
-        <div className="flex items-center gap-1 sm:ml-auto shrink-0">
-          <button
-            type="button"
-            onClick={() => setShowCombustionFx(!showCombustionFx)}
-            aria-pressed={showCombustionFx}
-            aria-label="Toggle Combustion & Airflow FX"
-            title="Toggle 3D Combustion Flame, Spark Ignition, Intake Air & Exhaust Plume FX"
-            className={`min-h-[34px] sm:min-h-[28px] inline-flex items-center gap-1 px-2 text-caption rounded-[2px] border transition-[color,background-color,border-color,transform] duration-150 active:scale-95 ${
-              showCombustionFx
-                ? 'border-[#FF9B45]/70 bg-[#FF9B45]/15 text-[#FF9B45] font-medium'
-                : 'border-[#292929] bg-[#111111] text-[#A1A1AA]'
-            }`}
+        {/* Band 2: Camera / View / Cover / Component (Left) | FX / Grid / Labels / Reset / Full (Right) */}
+        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-1.5 w-full">
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-1 w-full sm:w-auto">
+            <CadDropdown
+              ariaLabel="Piston Camera Angle"
+              prefix="Cam"
+              value={viewport.cameraPreset === 'reset' ? 'isometric' : viewport.cameraPreset}
+              options={CAMERA_VIEWS.map((v) => ({
+                value: v.id,
+                label: v.label,
+                shortLabel: v.label,
+              }))}
+              onChange={(val) => triggerCameraPreset(val)}
+              className="w-full sm:w-[88px] [&>button]:min-h-[36px] sm:[&>button]:min-h-[28px] [&>button]:px-1.5 [&>button]:text-2xs sm:[&>button]:text-caption"
+            />
+
+            <CadDropdown
+              ariaLabel="Piston Visualization Mode"
+              prefix="Mode"
+              value={viewport.visualizationMode}
+              options={VIZ_MODES.map((m) => ({ value: m.id, label: m.label }))}
+              onChange={(val) => setViewport({ visualizationMode: val })}
+              className="w-full sm:w-[100px] [&>button]:min-h-[36px] sm:[&>button]:min-h-[28px] [&>button]:px-1.5 [&>button]:text-2xs sm:[&>button]:text-caption"
+            />
+
+            <CadDropdown
+              ariaLabel="Piston Cover Cutaway Mode"
+              value={viewport.engineCoverMode}
+              options={coverModes.map((cm) => ({ value: cm.id, label: cm.label }))}
+              onChange={(val) => setViewport({ engineCoverMode: val })}
+              className={`${
+                showingRealCad ? 'col-span-2 sm:col-span-1' : ''
+              } w-full sm:w-[116px] [&>button]:min-h-[36px] sm:[&>button]:min-h-[28px] [&>button]:px-1.5 [&>button]:text-2xs sm:[&>button]:text-caption`}
+            />
+
+            {!showingRealCad && (
+              <CadDropdown
+                ariaLabel="Pilih Komponen Mesin"
+                prefix="Komponen"
+                searchable
+                searchPlaceholder="Cari komponen..."
+                value={viewport.selectedPartId ?? ''}
+                options={[
+                  { value: '', label: 'Semua Komponen (Full)', shortLabel: 'Semua' },
+                  ...Object.values(PISTON_ENGINE_PARTS).map((pt) => ({
+                    value: pt.id,
+                    label: pt.label,
+                    shortLabel: pt.label.split(',')[0].split('&')[0].trim(),
+                  })),
+                ]}
+                onChange={(val) => setViewport({ selectedPartId: val || null })}
+                className="w-full sm:w-[132px] [&>button]:min-h-[36px] sm:[&>button]:min-h-[28px] [&>button]:px-1.5 [&>button]:text-2xs sm:[&>button]:text-caption"
+              />
+            )}
+          </div>
+
+          <div
+            className={`grid ${
+              showingRealCad ? 'grid-cols-4' : 'grid-cols-5'
+            } sm:flex sm:items-center gap-1 w-full sm:w-auto sm:ml-auto shrink-0`}
           >
-            <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-            <span>FX</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setViewport({ showGrid: !viewport.showGrid })}
-            aria-pressed={viewport.showGrid}
-            className={`min-h-[34px] sm:min-h-[28px] inline-flex items-center gap-1 px-2 text-caption rounded-[2px] border cursor-pointer transition-[color,background-color,border-color,transform] duration-150 active:scale-95 ${
-              viewport.showGrid
-                ? 'border-[#00D9FF]/60 bg-[#171717] text-[#00D9FF]'
-                : 'border-[#292929] bg-[#111111] text-[#A1A1AA]'
-            }`}
-          >
-            <Grid3X3 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-            <span>Grid</span>
-          </button>
-          {!showingRealCad && (
             <button
               type="button"
-              onClick={() => setViewport({ showLabels: !viewport.showLabels })}
-              aria-pressed={viewport.showLabels}
-              className={`min-h-[34px] sm:min-h-[28px] inline-flex items-center gap-1 px-2 text-caption rounded-[2px] border cursor-pointer transition-[color,background-color,border-color,transform] duration-150 active:scale-95 ${
-                viewport.showLabels
+              onClick={() => setShowCombustionFx(!showCombustionFx)}
+              aria-pressed={showCombustionFx}
+              aria-label="Toggle Combustion & Airflow FX"
+              title="Toggle 3D Combustion Flame, Spark Ignition, Intake Air & Exhaust Plume FX"
+              className={`w-full sm:w-auto justify-center min-h-[36px] sm:min-h-[28px] inline-flex items-center gap-1 px-1 sm:px-2 text-2xs sm:text-caption rounded-[2px] border cursor-pointer transition-[color,background-color,border-color,transform] duration-150 active:scale-95 whitespace-nowrap ${
+                showCombustionFx
+                  ? 'border-[#FF9B45]/70 bg-[#FF9B45]/15 text-[#FF9B45] font-medium'
+                  : 'border-[#292929] bg-[#111111] text-[#A1A1AA]'
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>FX</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewport({ showGrid: !viewport.showGrid })}
+              aria-pressed={viewport.showGrid}
+              className={`w-full sm:w-auto justify-center min-h-[36px] sm:min-h-[28px] inline-flex items-center gap-1 px-1 sm:px-2 text-2xs sm:text-caption rounded-[2px] border cursor-pointer transition-[color,background-color,border-color,transform] duration-150 active:scale-95 whitespace-nowrap ${
+                viewport.showGrid
                   ? 'border-[#00D9FF]/60 bg-[#171717] text-[#00D9FF]'
                   : 'border-[#292929] bg-[#111111] text-[#A1A1AA]'
               }`}
             >
-              <Tag className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span>Labels</span>
+              <Grid3X3 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>Grid</span>
             </button>
-          )}
-          <button
-            type="button"
-            onClick={resetView}
-            aria-label="Reset 3D"
-            title="Reset 3D camera, cover & throttle"
-            className="min-h-[34px] sm:min-h-[28px] inline-flex items-center gap-1 px-2 text-caption rounded-[2px] border border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF] transition-[color,background-color,border-color,transform] duration-150 active:scale-95 whitespace-nowrap"
-          >
-            <RotateCcw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-            <span>Reset</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setCssFullscreen(!cssFullscreen)}
-            className="min-h-[34px] sm:min-h-[28px] inline-flex items-center gap-1 px-2 text-caption rounded-[2px] border border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF] transition-[color,background-color,border-color,transform] duration-150 active:scale-95 whitespace-nowrap"
-          >
-            {cssFullscreen ? (
-              <Minimize className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-            ) : (
-              <Maximize2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            {!showingRealCad && (
+              <button
+                type="button"
+                onClick={() => setViewport({ showLabels: !viewport.showLabels })}
+                aria-pressed={viewport.showLabels}
+                className={`w-full sm:w-auto justify-center min-h-[36px] sm:min-h-[28px] inline-flex items-center gap-1 px-1 sm:px-2 text-2xs sm:text-caption rounded-[2px] border cursor-pointer transition-[color,background-color,border-color,transform] duration-150 active:scale-95 whitespace-nowrap ${
+                  viewport.showLabels
+                    ? 'border-[#00D9FF]/60 bg-[#171717] text-[#00D9FF]'
+                    : 'border-[#292929] bg-[#111111] text-[#A1A1AA]'
+                }`}
+              >
+                <Tag className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>Labels</span>
+              </button>
             )}
-            <span>{cssFullscreen ? 'Exit' : 'Full'}</span>
-          </button>
+            <button
+              type="button"
+              onClick={resetView}
+              aria-label="Reset 3D"
+              title="Reset 3D camera, cover & throttle"
+              className="w-full sm:w-auto justify-center min-h-[36px] sm:min-h-[28px] inline-flex items-center gap-1 px-1 sm:px-2 text-2xs sm:text-caption rounded-[2px] border border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF] cursor-pointer transition-[color,background-color,border-color,transform] duration-150 active:scale-95 whitespace-nowrap"
+            >
+              <RotateCcw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>Reset</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setCssFullscreen(!cssFullscreen)}
+              className="w-full sm:w-auto justify-center min-h-[36px] sm:min-h-[28px] inline-flex items-center gap-1 px-1 sm:px-2 text-2xs sm:text-caption rounded-[2px] border border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF] cursor-pointer transition-[color,background-color,border-color,transform] duration-150 active:scale-95 whitespace-nowrap"
+            >
+              {cssFullscreen ? (
+                <Minimize className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              ) : (
+                <Maximize2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              )}
+              <span>{cssFullscreen ? 'Exit' : 'Full'}</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -567,13 +619,13 @@ export function PistonEngineViewport() {
       </div>
 
       {/* Bottom Engine Test-Bench Control Dock */}
-      <div className="shrink-0 bg-[#111111] border-t border-[#292929] px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs z-20">
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="shrink-0 bg-[#111111] border-t border-[#292929] px-2.5 sm:px-3 py-2 flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2 text-xs z-20">
+        <div className="flex items-center gap-2 w-full sm:w-auto">
           <button
             type="button"
             onClick={toggleEngine}
             aria-pressed={viewport.engineRunning}
-            className={`min-h-[34px] inline-flex items-center gap-1.5 px-3 py-1 rounded-[2px] border font-medium ${
+            className={`shrink-0 min-h-[36px] sm:min-h-[34px] cursor-pointer inline-flex items-center gap-1.5 px-3 py-1 rounded-[2px] border font-medium whitespace-nowrap ${
               viewport.engineRunning
                 ? 'bg-[#FF9B45] text-[#080808] border-[#FF9B45] font-semibold'
                 : 'bg-[#171717] text-[#F5F5F5] border-[#292929] hover:border-[#FF9B45]'
@@ -587,8 +639,8 @@ export function PistonEngineViewport() {
             <span>{viewport.engineRunning ? 'Stop Engine' : 'Start Engine'}</span>
           </button>
 
-          <div className="flex items-center gap-1.5 bg-[#0D0D0D] border border-[#292929] rounded-[2px] px-2 py-1 min-h-[34px]">
-            <label htmlFor="ice-throttle-slider" className="text-caption text-[#A1A1AA]">
+          <div className="flex-1 sm:flex-initial min-w-0 flex items-center gap-1.5 bg-[#0D0D0D] border border-[#292929] rounded-[2px] px-2 py-1 min-h-[36px] sm:min-h-[34px]">
+            <label htmlFor="ice-throttle-slider" className="text-caption text-[#A1A1AA] shrink-0">
               Throttle
             </label>
             <SafeRangeSlider
@@ -598,16 +650,16 @@ export function PistonEngineViewport() {
               step={5}
               value={viewport.engineThrottlePct}
               onChange={(val) => setViewport({ engineThrottlePct: val })}
-              className="w-24 h-1.5 bg-[#292929] accent-[#FF9B45]"
+              className="flex-1 sm:flex-none sm:w-24 min-w-[60px] h-1.5 bg-[#292929] accent-[#FF9B45]"
             />
-            <span className="font-mono-num text-caption text-[#FF9B45] w-8 text-right">
+            <span className="font-mono-num text-caption text-[#FF9B45] w-8 text-right shrink-0">
               {viewport.engineThrottlePct}%
             </span>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 bg-[#0D0D0D] border border-[#292929] rounded-[2px] px-2.5 py-1 min-h-[34px]">
-          <label htmlFor="ice-explode-slider" className="text-caption text-[#A1A1AA]">
+        <div className="w-full sm:w-auto flex items-center gap-2 bg-[#0D0D0D] border border-[#292929] rounded-[2px] px-2.5 py-1 min-h-[36px] sm:min-h-[34px]">
+          <label htmlFor="ice-explode-slider" className="text-caption text-[#A1A1AA] shrink-0">
             Explode Assembly
           </label>
           <SafeRangeSlider
@@ -621,9 +673,9 @@ export function PistonEngineViewport() {
               animationRuntime.assemblyProgress = p;
               setAssemblyProgress(p);
             }}
-            className="w-28 h-1.5 bg-[#292929] accent-[#00D9FF]"
+            className="flex-1 sm:flex-none sm:w-28 min-w-[80px] h-1.5 bg-[#292929] accent-[#00D9FF]"
           />
-          <span className="font-mono-num text-caption text-[#00D9FF] w-9 text-right">
+          <span className="font-mono-num text-caption text-[#00D9FF] w-9 text-right shrink-0">
             {explodePct}%
           </span>
         </div>

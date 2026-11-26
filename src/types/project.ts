@@ -1,6 +1,9 @@
 import type { AircraftDesignState } from './aircraft';
 import type { PistonEngineParams } from '@/modules/piston-engine/pistonEngine';
 import type { CamshaftDesignParams } from '@/modules/camshaft/types';
+import type { ElectricMotorParams } from '@/modules/electric-motor/electricMotor';
+import type { JetEngineDesignParams } from '@/modules/jet-engine/parametricEngine';
+import type { TurbofanDesignParams } from '@/modules/jet-engine/turbofanEngine';
 
 export type ProjectCategory =
   | 'rc_aircraft'
@@ -33,6 +36,9 @@ export interface ProjectVersionSnapshot {
   aircraftData?: AircraftDesignState;
   pistonEngineData?: PistonEngineParams;
   camshaftData?: CamshaftDesignParams;
+  electricMotorData?: ElectricMotorParams;
+  jetEngineData?: JetEngineDesignParams;
+  turbofanData?: TurbofanDesignParams;
   linkedCamToPiston?: boolean;
 }
 
@@ -58,6 +64,9 @@ export interface ProjectRecord {
   aircraftData?: AircraftDesignState;
   pistonEngineData?: PistonEngineParams;
   camshaftData?: CamshaftDesignParams;
+  electricMotorData?: ElectricMotorParams;
+  jetEngineData?: JetEngineDesignParams;
+  turbofanData?: TurbofanDesignParams;
   linkedCamToPiston?: boolean;
   customParameters?: Record<string, number | string>;
   versions: ProjectVersionSnapshot[];

@@ -11,7 +11,6 @@ import {
   FileText,
   FolderKanban,
   Home,
-  Layers,
   Menu,
   Moon,
   PanelLeft,
@@ -75,6 +74,31 @@ const TEXT_SCALE_PERCENT: Record<'compact' | 'comfortable' | 'large', string> = 
   large: '114%',
 };
 
+function CraftlabBrandIcon() {
+  return (
+    <svg
+      data-testid="craftlab-brand-favicon"
+      viewBox="0 0 32 32"
+      className="w-7 h-7 shrink-0"
+      aria-hidden="true"
+    >
+      <rect
+        x="1"
+        y="1"
+        width="30"
+        height="30"
+        rx="4"
+        fill="#111111"
+        stroke="#00D9FF"
+        strokeWidth="2"
+      />
+      <path d="M16 6L26 11L16 16L6 11Z" fill="none" stroke="#00D9FF" strokeWidth="2" />
+      <path d="M6 16L16 21L26 16" fill="none" stroke="#F5F5F5" strokeWidth="2" />
+      <path d="M6 21L16 26L26 21" fill="none" stroke="#8A8A8A" strokeWidth="2" />
+    </svg>
+  );
+}
+
 export function AppShell({ children }: { children: React.ReactNode }) {
   const {
     activeRoute,
@@ -109,7 +133,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (typeof document === 'undefined') return;
     const scale = preferences.uiTextScale ?? 'compact';
-    const theme = preferences.uiTheme ?? 'dark';
+    const theme = preferences.uiTheme ?? 'soft_dark';
     const root = document.documentElement;
     root.style.fontSize = TEXT_SCALE_PERCENT[scale] ?? '100%';
     root.dataset.textScale = scale;
@@ -244,12 +268,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <button
             type="button"
             onClick={() => setRoute('dashboard')}
-            className="flex items-center gap-2 text-left rounded-[2px] py-1 min-w-0"
+            className="flex items-center gap-2 text-left rounded-[2px] py-1 min-w-0 cursor-pointer"
             aria-label="CRAFTLAB Home"
           >
-            <div className="w-7 h-7 bg-[#171717] border border-[#00D9FF]/60 rounded-[2px] flex items-center justify-center shrink-0">
-              <Layers className="w-4 h-4 text-[#00D9FF]" aria-hidden="true" />
-            </div>
+            <CraftlabBrandIcon />
             <div className="leading-none">
               <span className="block text-xs font-bold tracking-[0.14em] text-[#F5F5F5]">
                 CRAFTLAB
@@ -514,9 +536,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         >
           <div className="h-12 px-3 border-b border-[#292929] flex items-center justify-between gap-2 shrink-0">
             <div className="flex items-center gap-2 min-w-0">
-              <div className="w-7 h-7 bg-[#171717] border border-[#00D9FF]/60 rounded-[2px] flex items-center justify-center shrink-0">
-                <Layers className="w-4 h-4 text-[#00D9FF]" aria-hidden="true" />
-              </div>
+              <CraftlabBrandIcon />
               <div className="leading-none">
                 <span className="block text-xs font-bold tracking-[0.14em] text-[#F5F5F5]">
                   CRAFTLAB

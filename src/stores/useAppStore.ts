@@ -264,6 +264,56 @@ function persistActiveWorkshopBuildIfApplicable(
   return state.projects.map((p) => (p.id === updated.id ? updated : p));
 }
 
+function persistActiveDomainDataIfApplicable(
+  state: AppStoreState,
+  patch: {
+    electricMotorData?: ElectricMotorParams;
+    jetEngineData?: JetEngineDesignParams;
+    turbofanData?: TurbofanDesignParams;
+  }
+): ProjectRecord[] | undefined {
+  const target = state.projects.find((p) => p.id === state.activeProjectId);
+  if (!target || target.isExample) return undefined;
+
+  const updates: Partial<ProjectRecord> = {};
+  if (
+    patch.electricMotorData !== undefined &&
+    (target.electricMotorData !== undefined ||
+      target.category === 'electrical_system' ||
+      target.category === 'custom_diy' ||
+      target.customParameters?.modelSource === 'electric_motor')
+  ) {
+    updates.electricMotorData = structuredClone(patch.electricMotorData);
+  }
+  if (
+    patch.jetEngineData !== undefined &&
+    (target.jetEngineData !== undefined ||
+      target.category === 'jet_propulsion' ||
+      target.category === 'rc_aircraft' ||
+      target.category === 'custom_diy')
+  ) {
+    updates.jetEngineData = structuredClone(patch.jetEngineData);
+  }
+  if (
+    patch.turbofanData !== undefined &&
+    (target.turbofanData !== undefined ||
+      target.category === 'jet_propulsion' ||
+      target.category === 'rc_aircraft' ||
+      target.category === 'custom_diy')
+  ) {
+    updates.turbofanData = structuredClone(patch.turbofanData);
+  }
+
+  if (Object.keys(updates).length === 0) return undefined;
+  const updated: ProjectRecord = {
+    ...target,
+    ...updates,
+    updatedAt: new Date().toISOString(),
+  };
+  void craftlabRepository.saveProject(updated);
+  return state.projects.map((p) => (p.id === updated.id ? updated : p));
+}
+
 export type AppRoute =
   | 'dashboard'
   | 'projects'
@@ -306,6 +356,8 @@ export type DesignSubTab =
   | 'fuel'
   | 'electrical'
   | 'structures';
+
+export type ProjectsSubTab = 'my_projects' | 'templates';
 
 export type ModelSourceId =
   | 'real_f22'
@@ -369,6 +421,7 @@ interface AppStoreState {
   mobileToolsOpen: boolean;
   mobileSidebarOpen: boolean;
   designSubTab: DesignSubTab;
+  projectsSubTab: ProjectsSubTab;
 
   preferences: UserPreferences;
   projects: ProjectRecord[];
@@ -393,6 +446,7 @@ interface AppStoreState {
   setMobileToolsOpen: (open: boolean) => void;
   setMobileSidebarOpen: (open: boolean) => void;
   setDesignSubTab: (tab: DesignSubTab) => void;
+  setProjectsSubTab: (tab: ProjectsSubTab) => void;
   updatePreferences: (patch: Partial<UserPreferences>) => void;
   resetPreferences: () => void;
 
@@ -487,6 +541,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   mobileToolsOpen: false,
   mobileSidebarOpen: false,
   designSubTab: 'geometry',
+  projectsSubTab: 'my_projects',
 
   preferences: loadPreferences(),
   projects: [],
@@ -565,6 +620,34 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       const activeProject =
         restoredProject ?? projects.find((p) => !p.archived) ?? projects[0] ?? null;
 
+      const domainHydration: Partial<AppStoreState> = {};
+      if (activeProject?.camshaftData) {
+        const restoredCam = structuredClone(activeProject.camshaftData);
+        saveCamshaftParams(restoredCam);
+        domainHydration.camshaftParams = restoredCam;
+      }
+      if (activeProject?.pistonEngineData) {
+        const restoredPiston = structuredClone(activeProject.pistonEngineData);
+        savePistonParams(restoredPiston);
+        domainHydration.pistonEngineParams = restoredPiston;
+        domainHydration.linkedCamToPiston = Boolean(activeProject.linkedCamToPiston);
+      }
+      if (activeProject?.electricMotorData) {
+        const restoredMotor = structuredClone(activeProject.electricMotorData);
+        saveMotorParams(restoredMotor);
+        domainHydration.electricMotorParams = restoredMotor;
+      }
+      if (activeProject?.jetEngineData) {
+        const restoredJet = structuredClone(activeProject.jetEngineData);
+        saveJetEngineParams(restoredJet);
+        domainHydration.jetEngineParams = restoredJet;
+      }
+      if (activeProject?.turbofanData) {
+        const restoredTurbofan = structuredClone(activeProject.turbofanData);
+        saveTurbofanParams(restoredTurbofan);
+        domainHydration.turbofanParams = restoredTurbofan;
+      }
+
       set({
         initialized: true,
         loading: false,
@@ -575,6 +658,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
         materials: [...DEFAULT_MATERIALS, ...customMats],
         components: [...DEFAULT_LIBRARY_COMPONENTS, ...customComps],
         calcHistory,
+        ...domainHydration,
         viewport: {
           ...get().viewport,
           showGrid: prefs.showGridByDefault,
@@ -593,11 +677,17 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
 
   setRoute: (route) => {
     saveSessionUi({ activeRoute: route });
-    set({ activeRoute: route, mobileToolsOpen: false, mobileSidebarOpen: false });
+    set((s) => ({
+      activeRoute: route,
+      projectsSubTab: route === 'projects' ? s.projectsSubTab : 'my_projects',
+      mobileToolsOpen: false,
+      mobileSidebarOpen: false,
+    }));
   },
   setMobileToolsOpen: (open) => set({ mobileToolsOpen: open, mobileSidebarOpen: false }),
   setMobileSidebarOpen: (open) => set({ mobileSidebarOpen: open, mobileToolsOpen: false }),
   setDesignSubTab: (tab) => set({ designSubTab: tab }),
+  setProjectsSubTab: (tab) => set({ projectsSubTab: tab }),
 
   updatePreferences: (patch) => {
     const next = { ...get().preferences, ...patch };
@@ -653,6 +743,21 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       nextPatch.pistonEngineParams = restoredPiston;
       nextPatch.linkedCamToPiston = Boolean(proj.linkedCamToPiston);
     }
+    if (proj?.electricMotorData) {
+      const restoredMotor = structuredClone(proj.electricMotorData);
+      saveMotorParams(restoredMotor);
+      nextPatch.electricMotorParams = restoredMotor;
+    }
+    if (proj?.jetEngineData) {
+      const restoredJet = structuredClone(proj.jetEngineData);
+      saveJetEngineParams(restoredJet);
+      nextPatch.jetEngineParams = restoredJet;
+    }
+    if (proj?.turbofanData) {
+      const restoredTurbofan = structuredClone(proj.turbofanData);
+      saveTurbofanParams(restoredTurbofan);
+      nextPatch.turbofanParams = restoredTurbofan;
+    }
 
     if (targetSource) {
       const isAircraft = targetSource === 'real_f22' || targetSource === 'parametric_cad';
@@ -664,13 +769,13 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
         cameraPreset: 'isometric',
         cameraRequestNonce: state.viewport.cameraRequestNonce + 1,
       };
-      if (targetSource === 'simple_microjet' && presetId) {
+      if (targetSource === 'simple_microjet' && !proj?.jetEngineData && presetId) {
         const found = MICROJET_PRESETS.find((p) => p.id === presetId);
         if (found) {
           saveJetEngineParams(found.params);
           nextPatch.jetEngineParams = { ...found.params };
         }
-      } else if (targetSource === 'f110_turbofan' && presetId) {
+      } else if (targetSource === 'f110_turbofan' && !proj?.turbofanData && presetId) {
         const found = TURBOFAN_PRESETS.find((p) => p.id === presetId);
         if (found) {
           saveTurbofanParams(found.params);
@@ -686,11 +791,13 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
           }
         }
         nextPatch.viewport.pistonViewMode = 'cutaway_kinematics';
-      } else if (targetSource === 'electric_motor' && presetId) {
-        const found = ELECTRIC_MOTOR_PRESETS.find((p) => p.id === presetId);
-        if (found) {
-          saveMotorParams(found.params);
-          nextPatch.electricMotorParams = { ...found.params };
+      } else if (targetSource === 'electric_motor') {
+        if (!proj?.electricMotorData && presetId) {
+          const found = ELECTRIC_MOTOR_PRESETS.find((p) => p.id === presetId);
+          if (found) {
+            saveMotorParams(found.params);
+            nextPatch.electricMotorParams = { ...found.params };
+          }
         }
         nextPatch.viewport.motorViewMode = 'real_cad';
       }
@@ -715,18 +822,31 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       category === 'motorcycle_engine' ||
       category === 'automotive_engine' ||
       category === 'custom_diy';
+    const isMotorCat = category === 'electrical_system' || category === 'custom_diy';
+    const isAeroJetCat =
+      category === 'jet_propulsion' ||
+      category === 'rc_aircraft' ||
+      category === 'custom_diy';
     const camSnap = isWorkshopCat ? structuredClone(state.camshaftParams) : undefined;
     const pistonSnap = isWorkshopCat ? structuredClone(state.pistonEngineParams) : undefined;
+    const motorSnap = isMotorCat ? structuredClone(state.electricMotorParams) : undefined;
+    const jetSnap = isAeroJetCat ? structuredClone(state.jetEngineParams) : undefined;
+    const turbofanSnap = isAeroJetCat ? structuredClone(state.turbofanParams) : undefined;
     const linked = isWorkshopCat ? state.linkedCamToPiston : undefined;
     const customParameters =
       category === 'motorcycle_engine'
         ? { ...baseProj.customParameters, modelSource: 'camshaft' }
-        : baseProj.customParameters;
+        : category === 'electrical_system'
+          ? { ...baseProj.customParameters, modelSource: 'electric_motor' }
+          : baseProj.customParameters;
     const proj: ProjectRecord = {
       ...baseProj,
       customParameters,
       camshaftData: camSnap,
       pistonEngineData: pistonSnap,
+      electricMotorData: motorSnap,
+      jetEngineData: jetSnap,
+      turbofanData: turbofanSnap,
       linkedCamToPiston: linked,
       versions: baseProj.versions.map((v, idx) =>
         idx === 0
@@ -734,6 +854,9 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
               ...v,
               camshaftData: camSnap ? structuredClone(camSnap) : undefined,
               pistonEngineData: pistonSnap ? structuredClone(pistonSnap) : undefined,
+              electricMotorData: motorSnap ? structuredClone(motorSnap) : undefined,
+              jetEngineData: jetSnap ? structuredClone(jetSnap) : undefined,
+              turbofanData: turbofanSnap ? structuredClone(turbofanSnap) : undefined,
               linkedCamToPiston: linked,
             }
           : v
@@ -919,6 +1042,20 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     if (!target) return;
     const now = new Date().toISOString();
     const captureLiveWorkshop = target.id === state.activeProjectId && isWorkshopBuildProject(target);
+    const isActiveEditable = target.id === state.activeProjectId && !target.isExample;
+    const captureMotor =
+      isActiveEditable &&
+      (target.electricMotorData !== undefined ||
+        target.category === 'electrical_system' ||
+        target.category === 'custom_diy' ||
+        target.customParameters?.modelSource === 'electric_motor');
+    const captureAeroJet =
+      isActiveEditable &&
+      (target.jetEngineData !== undefined ||
+        target.turbofanData !== undefined ||
+        target.category === 'jet_propulsion' ||
+        target.category === 'rc_aircraft' ||
+        target.category === 'custom_diy');
     const camSnap = captureLiveWorkshop
       ? structuredClone(state.camshaftParams)
       : target.camshaftData
@@ -929,6 +1066,21 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       : target.pistonEngineData
         ? structuredClone(target.pistonEngineData)
         : undefined;
+    const motorSnap = captureMotor
+      ? structuredClone(state.electricMotorParams)
+      : target.electricMotorData
+        ? structuredClone(target.electricMotorData)
+        : undefined;
+    const jetSnap = captureAeroJet
+      ? structuredClone(state.jetEngineParams)
+      : target.jetEngineData
+        ? structuredClone(target.jetEngineData)
+        : undefined;
+    const turbofanSnap = captureAeroJet
+      ? structuredClone(state.turbofanParams)
+      : target.turbofanData
+        ? structuredClone(target.turbofanData)
+        : undefined;
     const linkedSnap = captureLiveWorkshop ? state.linkedCamToPiston : target.linkedCamToPiston;
     const snap = {
       id: `ver_${Date.now()}`,
@@ -938,12 +1090,18 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       aircraftData: target.aircraftData ? structuredClone(target.aircraftData) : undefined,
       camshaftData: camSnap ? structuredClone(camSnap) : undefined,
       pistonEngineData: pistonSnap ? structuredClone(pistonSnap) : undefined,
+      electricMotorData: motorSnap ? structuredClone(motorSnap) : undefined,
+      jetEngineData: jetSnap ? structuredClone(jetSnap) : undefined,
+      turbofanData: turbofanSnap ? structuredClone(turbofanSnap) : undefined,
       linkedCamToPiston: linkedSnap,
     };
     const updated: ProjectRecord = {
       ...target,
       camshaftData: camSnap ?? target.camshaftData,
       pistonEngineData: pistonSnap ?? target.pistonEngineData,
+      electricMotorData: motorSnap ?? target.electricMotorData,
+      jetEngineData: jetSnap ?? target.jetEngineData,
+      turbofanData: turbofanSnap ?? target.turbofanData,
       linkedCamToPiston: linkedSnap ?? target.linkedCamToPiston,
       updatedAt: now,
       versions: [snap, ...target.versions],
@@ -1093,14 +1251,16 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     set((s) => {
       const next = { ...s.jetEngineParams, [key]: value };
       saveJetEngineParams(next);
-      return { jetEngineParams: next };
+      const projectsPatch = persistActiveDomainDataIfApplicable(s, { jetEngineData: next });
+      return { jetEngineParams: next, ...(projectsPatch ? { projects: projectsPatch } : {}) };
     }),
 
   applyJetEnginePreset: (presetParams) =>
-    set(() => {
+    set((s) => {
       const next = { ...presetParams };
       saveJetEngineParams(next);
-      return { jetEngineParams: next };
+      const projectsPatch = persistActiveDomainDataIfApplicable(s, { jetEngineData: next });
+      return { jetEngineParams: next, ...(projectsPatch ? { projects: projectsPatch } : {}) };
     }),
 
   resetJetEngineParams: (group = 'all') =>
@@ -1163,21 +1323,24 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
         };
       }
       saveJetEngineParams(next);
-      return { jetEngineParams: next };
+      const projectsPatch = persistActiveDomainDataIfApplicable(s, { jetEngineData: next });
+      return { jetEngineParams: next, ...(projectsPatch ? { projects: projectsPatch } : {}) };
     }),
 
   updateTurbofanParam: (key, value) =>
     set((s) => {
       const next = { ...s.turbofanParams, [key]: value };
       saveTurbofanParams(next);
-      return { turbofanParams: next };
+      const projectsPatch = persistActiveDomainDataIfApplicable(s, { turbofanData: next });
+      return { turbofanParams: next, ...(projectsPatch ? { projects: projectsPatch } : {}) };
     }),
 
   applyTurbofanPreset: (params) =>
-    set(() => {
+    set((s) => {
       const next = { ...params };
       saveTurbofanParams(next);
-      return { turbofanParams: next };
+      const projectsPatch = persistActiveDomainDataIfApplicable(s, { turbofanData: next });
+      return { turbofanParams: next, ...(projectsPatch ? { projects: projectsPatch } : {}) };
     }),
 
   resetTurbofanParams: () =>
@@ -1185,7 +1348,8 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       const matched = TURBOFAN_PRESETS.find((p) => p.id === s.turbofanParams.presetId)?.params;
       const next = { ...(matched ?? DEFAULT_TURBOFAN_PARAMS) };
       saveTurbofanParams(next);
-      return { turbofanParams: next };
+      const projectsPatch = persistActiveDomainDataIfApplicable(s, { turbofanData: next });
+      return { turbofanParams: next, ...(projectsPatch ? { projects: projectsPatch } : {}) };
     }),
 
   updatePistonEngineParam: (key, value) =>
@@ -1464,14 +1628,16 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     set((s) => {
       const next = { ...s.electricMotorParams, [key]: value };
       saveMotorParams(next);
-      return { electricMotorParams: next };
+      const projectsPatch = persistActiveDomainDataIfApplicable(s, { electricMotorData: next });
+      return { electricMotorParams: next, ...(projectsPatch ? { projects: projectsPatch } : {}) };
     }),
 
   applyElectricMotorPreset: (params) =>
-    set(() => {
+    set((s) => {
       const next = { ...params };
       saveMotorParams(next);
-      return { electricMotorParams: next };
+      const projectsPatch = persistActiveDomainDataIfApplicable(s, { electricMotorData: next });
+      return { electricMotorParams: next, ...(projectsPatch ? { projects: projectsPatch } : {}) };
     }),
 
   resetElectricMotorParams: () =>
@@ -1479,7 +1645,8 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       const matched = ELECTRIC_MOTOR_PRESETS.find((p) => p.id === s.electricMotorParams.presetId)?.params;
       const next = { ...(matched ?? DEFAULT_ELECTRIC_MOTOR_PARAMS) };
       saveMotorParams(next);
-      return { electricMotorParams: next };
+      const projectsPatch = persistActiveDomainDataIfApplicable(s, { electricMotorData: next });
+      return { electricMotorParams: next, ...(projectsPatch ? { projects: projectsPatch } : {}) };
     }),
 
   triggerCameraPreset: (preset) =>

@@ -65,7 +65,7 @@ export function ExampleProjectsGallery({
               key={f.id}
               type="button"
               onClick={() => setGroupFilter(f.id)}
-              className={`min-h-[32px] px-2.5 py-1 text-caption font-medium rounded-[2px] border transition-colors ${
+              className={`min-h-[36px] px-2.5 py-1 text-caption font-medium rounded-[2px] border cursor-pointer transition-colors ${
                 active
                   ? 'bg-[#00D9FF] text-[#080808] border-[#00D9FF] font-semibold'
                   : 'bg-[#171717] text-[#D4D4D4] border-[#292929] hover:border-[#00D9FF]/50'
@@ -122,7 +122,7 @@ export function ExampleProjectsGallery({
                 <button
                   type="button"
                   onClick={() => void openExampleTemplate(tpl.id)}
-                  className="shrink-0 min-h-[32px] inline-flex items-center gap-1 px-2.5 py-1 bg-[#0D0D0D] border border-[#00D9FF]/60 text-[#00D9FF] hover:bg-[#00D9FF] hover:text-[#080808] text-caption font-semibold rounded-[2px] transition-colors"
+                  className="shrink-0 min-h-[36px] inline-flex items-center gap-1 px-2.5 py-1 bg-[#0D0D0D] border border-[#00D9FF]/60 text-[#00D9FF] hover:bg-[#00D9FF] hover:text-[#080808] text-caption font-semibold rounded-[2px] cursor-pointer transition-colors"
                 >
                   <Compass className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>

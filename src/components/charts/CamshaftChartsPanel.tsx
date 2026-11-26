@@ -657,7 +657,7 @@ export function CamshaftChartsPanel({
   onChangePhaseTrimDegCam,
   onExportTimingReport,
 }: CamshaftChartsPanelProps) {
-  const uiTheme = useAppStore((s) => s.preferences.uiTheme ?? 'dark');
+  const uiTheme = useAppStore((s) => s.preferences.uiTheme ?? 'soft_dark');
   const uiTextScale = useAppStore((s) => s.preferences.uiTextScale ?? 'compact');
   const axisFont = uiTextScale === 'large' ? 12 : uiTextScale === 'comfortable' ? 11 : 10;
   const refFont = uiTextScale === 'large' ? 11 : uiTextScale === 'comfortable' ? 10 : 9;

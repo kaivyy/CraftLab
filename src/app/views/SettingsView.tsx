@@ -17,6 +17,12 @@ export function SettingsView() {
     resetPreferences,
     projects,
     jetEngineParams,
+    turbofanParams,
+    pistonEngineParams,
+    camshaftParams,
+    electricMotorParams,
+    activity,
+    calcHistory,
     resetAllLocalData,
     setViewport,
   } = useAppStore();
@@ -28,7 +34,13 @@ export function SettingsView() {
       platform: 'CRAFTLAB',
       preferences,
       jetEngineParams,
+      turbofanParams,
+      pistonEngineParams,
+      camshaftParams,
+      electricMotorParams,
       projects,
+      activity,
+      calcHistory,
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -82,12 +94,12 @@ export function SettingsView() {
             >
               {(
                 [
-                  { id: 'dark', label: 'Dark CAD' },
                   { id: 'soft_dark', label: 'Soft Dark (Anti-Silinder)' },
+                  { id: 'dark', label: 'Dark CAD' },
                   { id: 'light', label: 'Light Mode' },
                 ] as const
               ).map((opt) => {
-                const active = (preferences.uiTheme ?? 'dark') === opt.id;
+                const active = (preferences.uiTheme ?? 'soft_dark') === opt.id;
                 return (
                   <button
                     key={opt.id}

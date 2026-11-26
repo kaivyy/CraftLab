@@ -15,7 +15,6 @@ import {
 import { CAMSHAFT_PRESETS } from '@/modules/camshaft/presets';
 import { animationRuntime } from '@/three/animationRuntime';
 import { PistonEngineViewport } from '@/three/viewport/PistonEngineViewport';
-import { MetrologyTooltipButton } from '@/components/camshaft/CamshaftMeasurementTools';
 import {
   CadDropdown,
   FitStatusBadge,
@@ -38,9 +37,6 @@ export function PistonEngineStudioView() {
     applyPistonPreset,
     resetPistonEngineParams,
     setViewport,
-    syncCamshaftFromPistonEngine,
-    setLinkedCamToPiston,
-    setRoute,
   } = useAppStore();
 
   const [mobileSheetExpanded, setMobileSheetExpanded] = useState(false);
@@ -735,79 +731,10 @@ export function PistonEngineStudioView() {
 
   return (
     <div className="flex-1 flex flex-col min-h-0 lg:h-full lg:overflow-hidden">
-      <div className="shrink-0 bg-[#0D0D0D] border-b border-[#292929] px-3 py-2 flex flex-wrap items-center justify-between gap-2">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-xs sm:text-sm font-semibold text-[#F5F5F5] truncate">
-              Piston Engine CAD &amp; Thermodynamics Studio (
-              {linkedCamPreset ? linkedCamPreset.shortLabel : activePreset.label})
-            </h1>
-            <span
-              className={`px-1.5 py-0.5 text-2xs font-mono-num rounded-[2px] border shrink-0 ${
-                linkedCamToPiston
-                  ? 'border-[#28C78A]/60 bg-[#28C78A]/15 text-[#28C78A]'
-                  : 'border-[#334155] bg-[#141414] text-[#94A3B8]'
-              }`}
-            >
-              {linkedCamToPiston ? 'Linked to Camshaft Studio' : 'Standalone Parametric Mode'}
-            </span>
-            <MetrologyTooltipButton
-              title="Sinkronisasi Langsung Camshaft Studio <-> Piston ICE"
-              summary="Saat mode Linked aktif, perubahan profil cam (durasi, lift, LSA, ICL, trim gigi sentrik) otomatis menyinkronkan animasi bukaan katup 3D Piston ICE dan perhitungan efisiensi volumetrik (VE)."
-              diagramId="piston_cam_live_link"
-              recommendedTool="Tab Sync to Piston ICE + Dial Gauge + Busur Derajat untuk verifikasi fase aktual di mesin."
-              howToUse="Edit profil di Camshaft Studio untuk melihat efeknya langsung ke torsi/daya Piston ICE, atau klik Unlink Cam jika ingin mengatur parameter Piston ICE secara mandiri (Standalone Parametric Mode)."
-              implementationSteps={[
-                'Mulai dari Camshaft Studio lalu tekan Sync to Piston ICE agar rasio klep, sudut V-valve, dan timing card terbawa otomatis.',
-                'Pastikan indikator biru-hijau Linked to Camshaft Studio aktif bila sedang menguji pengaruh durasi atau overlap cam terhadap tenaga.',
-                'Tekan Unlink Cam bila ingin membandingkan mesin dasar tanpa perubahan dari modul Camshaft.',
-              ]}
-              fallbackSingleTool="Tanpa dyno fisik: gunakan perbandingan VE & powerband di grafik sebagai tren relatif sebelum uji coba jetting/AFR di mesin."
-              sourceCitation="Heywood ICE Fundamentals Ch. 2 & 6, SAE J604 Valve Timing"
-            />
-          </div>
-          <p className="text-caption text-[#A1A1AA] truncate">
-            Dedicated Internal Combustion Workspace: 1-Cyl, Inline-2/4/6 (2JZ-GTE), V2-V12, Boxer &amp; Radial
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2 shrink-0 text-caption font-mono-num">
-          <span className="hidden sm:inline border border-[#292929] bg-[#141414] px-2 py-0.5 rounded-[2px] text-[#00D9FF]">
-            {activeCycle.displacementCc.toFixed(0)} cc
-          </span>
-          {linkedCamToPiston && pistonEngineParams.camCoupling ? (
-            <span className="hidden sm:inline border border-[#292929] bg-[#141414] px-2 py-0.5 rounded-[2px] text-[#28C78A]">
-              Cam {pistonEngineParams.camCoupling.intakeDurationDegCA.toFixed(0)}/
-              {pistonEngineParams.camCoupling.exhaustDurationDegCA.toFixed(0)} deg | OVL{' '}
-              {pistonEngineParams.camCoupling.overlapDegCA.toFixed(1)}
-            </span>
-          ) : (
-            <span className="hidden sm:inline border border-[#292929] bg-[#141414] px-2 py-0.5 rounded-[2px] text-[#28C78A]">
-              Published: {activePreset.publishedPowerHp} hp / {activePreset.publishedTorqueNm} Nm
-            </span>
-          )}
-          {linkedCamToPiston && (
-            <button
-              type="button"
-              onClick={() => setLinkedCamToPiston(false)}
-              className="min-h-[34px] sm:min-h-[26px] px-2 py-0.5 text-caption font-sans rounded-[2px] border border-[#292929] bg-[#141414] text-[#CBD5E1] hover:border-[#F2B84B]/60 hover:text-[#F2B84B]"
-            >
-              Unlink Cam
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => {
-              if (!linkedCamToPiston) {
-                syncCamshaftFromPistonEngine();
-              }
-              setRoute('camshaft_studio');
-            }}
-            className="min-h-[34px] sm:min-h-[26px] px-2 py-0.5 text-caption font-sans rounded-[2px] border border-[#00D9FF]/60 bg-[#00D9FF]/12 text-[#00D9FF] hover:bg-[#00D9FF]/22"
-          >
-            {linkedCamToPiston ? 'Back to Camshaft Studio' : 'Camshaft Designer'}
-          </button>
-        </div>
-      </div>
+      <h1 className="sr-only">
+        Piston Engine CAD &amp; Thermodynamics Studio (
+        {linkedCamPreset ? linkedCamPreset.shortLabel : activePreset.label})
+      </h1>
 
       <div className="flex-1 flex flex-col lg:flex-row min-h-0 lg:overflow-hidden">
         <div className="flex-1 flex flex-col min-w-0 min-h-0 lg:overflow-y-auto lg:overscroll-contain">

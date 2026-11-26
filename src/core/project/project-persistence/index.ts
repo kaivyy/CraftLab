@@ -32,7 +32,7 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   showCenterlineByDefault: true,
   sidebarCollapsed: false,
   uiTextScale: 'compact',
-  uiTheme: 'dark',
+  uiTheme: 'soft_dark',
   inspectorWidth: 'standard',
   inspectorCollapsed: false,
 };

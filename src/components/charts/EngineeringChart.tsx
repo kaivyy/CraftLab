@@ -37,7 +37,7 @@ export function EngineeringChart({
   y2Label?: string;
   height?: number;
 }) {
-  const uiTheme = useAppStore((s) => s.preferences.uiTheme ?? 'dark');
+  const uiTheme = useAppStore((s) => s.preferences.uiTheme ?? 'soft_dark');
   const uiTextScale = useAppStore((s) => s.preferences.uiTextScale ?? 'compact');
 
   const axisFontSize = uiTextScale === 'large' ? 13 : uiTextScale === 'comfortable' ? 12 : 11;

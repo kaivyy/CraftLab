@@ -3,7 +3,9 @@ import {
   Archive,
   Copy,
   Edit3,
+  FolderKanban,
   GitBranch,
+  Layers,
   Plus,
   RotateCcw,
   Search,
@@ -16,18 +18,26 @@ import {
   type ProjectCategory,
   type ProjectRecord,
 } from '@/types/project';
+import { EXAMPLE_PROJECT_TEMPLATES } from '@/core/project/project-manager/defaults';
 import { computeEngineDisplacementCc } from '@/modules/camshaft/camEngineLayout';
-import { EmptyState, Modal, Panel } from '@/components/ui/CadPrimitives';
+import {
+  CREATE_PROJECT_TOOLTIP_CONTENT,
+  EmptyState,
+  InfoTooltipButton,
+  Modal,
+  Panel,
+} from '@/components/ui/CadPrimitives';
 import { ExampleProjectsGallery } from '@/components/ExampleProjectsGallery';
 
 export function ProjectsView() {
   const {
     projects,
     activeProjectId,
+    projectsSubTab,
+    setProjectsSubTab,
     selectProject,
     setRoute,
     createProject,
-    loadExampleProject,
     renameProject,
     duplicateProject,
     toggleArchiveProject,
@@ -52,6 +62,8 @@ export function ProjectsView() {
   const [versionLabel, setVersionLabel] = useState('');
   const [versionNotes, setVersionNotes] = useState('');
 
+  const archivedCount = projects.filter((p) => p.archived).length;
+
   const filtered = projects.filter((p) => {
     if (!showArchived && p.archived) return false;
     if (categoryFilter !== 'all' && p.category !== categoryFilter) return false;
@@ -75,6 +87,20 @@ export function ProjectsView() {
     setNewName('');
     setNewDesc('');
     setCreateOpen(false);
+    setProjectsSubTab('my_projects');
+  };
+
+  const handleTabKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+      e.preventDefault();
+      setProjectsSubTab(projectsSubTab === 'my_projects' ? 'templates' : 'my_projects');
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      setProjectsSubTab('my_projects');
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      setProjectsSubTab('templates');
+    }
   };
 
   return (
@@ -83,279 +109,420 @@ export function ProjectsView() {
         <div>
           <h1 className="text-lg sm:text-xl font-semibold text-[#F5F5F5]">Projects Registry</h1>
           <p className="text-xs text-[#A1A1AA] mt-0.5">
-            Create, version, duplicate, archive, and organize engineering projects stored in IndexedDB.
+            Manage IndexedDB projects, snapshots, archives, and launch standalone 3D scientific templates.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => void loadExampleProject()}
-            className="min-h-[38px] px-3 py-1.5 bg-[#171717] border border-[#292929] text-xs text-[#F5F5F5] rounded-[2px] hover:border-[#F2B84B]"
-          >
-            Load F-22 Example
-          </button>
-          <button
-            type="button"
-            onClick={() => setCreateOpen(true)}
-            className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#00D9FF] text-[#080808] font-semibold text-xs rounded-[2px]"
-          >
-            <Plus className="w-4 h-4" aria-hidden="true" />
-            <span>Create Project</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Filter Bar */}
-      <div className="flex flex-col md:flex-row gap-2.5 items-stretch md:items-center justify-between bg-[#111111] border border-[#292929] p-2.5 rounded-[3px]">
-        <div className="relative flex-1 min-w-0">
-          <Search
-            className="w-4 h-4 text-[#A1A1AA] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
-            aria-hidden="true"
-          />
-          <label htmlFor="project-search" className="sr-only">
-            Search projects
-          </label>
-          <input
-            id="project-search"
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by project name, tag, or description..."
-            className="w-full min-h-[36px] bg-[#080808] border border-[#292929] rounded-[2px] pl-8 pr-3 py-1.5 text-xs text-[#F5F5F5]"
-          />
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <label htmlFor="project-cat-filter" className="sr-only">
-            Filter by category
-          </label>
-          <select
-            id="project-cat-filter"
-            value={categoryFilter}
-            onChange={(e) => setCategoryFilter(e.target.value as ProjectCategory | 'all')}
-            className="min-h-[36px] bg-[#080808] border border-[#292929] rounded-[2px] px-2.5 text-xs text-[#F5F5F5]"
-          >
-            <option value="all">All Categories</option>
-            {(Object.keys(PROJECT_CATEGORY_LABELS) as ProjectCategory[]).map((k) => (
-              <option key={k} value={k}>
-                {PROJECT_CATEGORY_LABELS[k]}
-              </option>
-            ))}
-          </select>
-
-          <label className="inline-flex items-center gap-2 text-xs text-[#D4D4D4] px-2 min-h-[36px]">
-            <input
-              type="checkbox"
-              checked={showArchived}
-              onChange={(e) => setShowArchived(e.target.checked)}
-              className="accent-[#00D9FF]"
-            />
-            <span>Include Archived</span>
-          </label>
-        </div>
-      </div>
-
-      {/* Project List */}
-      {filtered.length === 0 ? (
-        <EmptyState
-          title="No matching projects found"
-          description="Adjust your search query or category filter, or create a new engineering project."
-          action={
+          <div className="inline-flex items-center gap-1.5">
             <button
               type="button"
-              onClick={() => {
-                setSearch('');
-                setCategoryFilter('all');
-                setShowArchived(true);
-              }}
-              className="min-h-[38px] px-3 py-1.5 bg-[#171717] border border-[#292929] text-xs text-[#F5F5F5] rounded-[2px]"
+              onClick={() => setCreateOpen(true)}
+              title="Buat proyek baru di IndexedDB lokal dan kelola snapshot versinya"
+              className="min-h-[40px] cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#00D9FF] text-[#080808] font-semibold text-xs rounded-[2px] hover:bg-[#33E1FF] transition-colors"
             >
-              Reset Filters
+              <Plus className="w-4 h-4" aria-hidden="true" />
+              <span>Create Project</span>
             </button>
-          }
-        />
-      ) : (
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
-          {filtered.map((proj) => {
-            const isActive = proj.id === activeProjectId;
-            return (
-              <Panel
-                key={proj.id}
-                className={isActive ? 'border-[#00D9FF]/60' : ''}
-                title={proj.name}
-                subtitle={`${PROJECT_CATEGORY_LABELS[proj.category]} | Module: ${proj.moduleId}`}
-                action={
-                  <div className="flex items-center gap-1.5">
-                    {proj.isExample && (
-                      <span className="border border-[#F2B84B]/40 bg-[#F2B84B]/10 text-[#F2B84B] text-2xs px-1.5 py-0.5 rounded-[2px]">
-                        Example
-                      </span>
-                    )}
-                    {proj.archived && (
-                      <span className="border border-[#8A8A8A]/40 bg-[#171717] text-[#A1A1AA] text-2xs px-1.5 py-0.5 rounded-[2px]">
-                        Archived
-                      </span>
-                    )}
-                  </div>
-                }
-              >
-                <p className="text-xs text-[#D4D4D4] leading-relaxed">{proj.description}</p>
+            <InfoTooltipButton label="Info Create Project" {...CREATE_PROJECT_TOOLTIP_CONTENT} />
+          </div>
+        </div>
+      </div>
 
-                {proj.customParameters?.keySpec ? (
-                  <div className="mt-2.5 grid grid-cols-2 gap-2 font-mono-num text-caption">
-                    <div className="bg-[#171717] border border-[#292929] px-2 py-1.5 rounded-[2px]">
-                      <span className="block text-[#A1A1AA] text-2xs">Configuration</span>
-                      <span className="text-[#00D9FF] truncate block">{proj.customParameters.keySpec}</span>
-                    </div>
-                    <div className="bg-[#171717] border border-[#292929] px-2 py-1.5 rounded-[2px]">
-                      <span className="block text-[#A1A1AA] text-2xs">Snapshots</span>
-                      <span className="text-[#00D9FF]">{proj.versions.length}</span>
-                    </div>
-                  </div>
-                ) : proj.camshaftData || proj.pistonEngineData ? (
-                  (() => {
-                    const cam = proj.camshaftData;
-                    const pis = proj.pistonEngineData;
-                    const boreMm = cam?.boreMm ?? pis?.boreMm ?? 0;
-                    const strokeMm = cam?.strokeMm ?? pis?.strokeMm ?? 0;
-                    const cylCount = cam?.cylinderCount ?? pis?.cylinderCount ?? 1;
-                    const dispCc = computeEngineDisplacementCc(boreMm, strokeMm, cylCount);
-                    const specLabel = cam
-                      ? `${cam.intakeDurationAtCheckDegCA}/${cam.exhaustDurationAtCheckDegCA} CA | ${(cam.intakeCamLiftMm * cam.rockerArmRatio).toFixed(1)} mm`
-                      : pis
-                        ? `CR ${pis.compressionRatio.toFixed(1)}:1 | ${pis.valvesPerCyl}V ${pis.layout}`
-                        : 'Workshop Build';
-                    return (
-                      <div className="mt-2.5 grid grid-cols-1 sm:grid-cols-3 gap-2 font-mono-num text-caption">
-                        <div className="bg-[#171717] border border-[#292929] px-2 py-1.5 rounded-[2px]">
-                          <span className="block text-[#A1A1AA] text-2xs">Displacement</span>
-                          <span className="text-[#F5F5F5]">
-                            {dispCc.toFixed(1)} cc ({boreMm.toFixed(1)}x{strokeMm.toFixed(1)})
+      {/* Section Switcher: Saved IndexedDB Projects vs 3D Templates Catalog */}
+      <div
+        role="tablist"
+        aria-label="Projects Registry Sections"
+        className="flex flex-wrap items-center gap-2 border-b border-[#292929] pb-2"
+      >
+        <button
+          id="projects-tab-my"
+          type="button"
+          role="tab"
+          aria-selected={projectsSubTab === 'my_projects'}
+          aria-controls="projects-panel-my"
+          onClick={() => setProjectsSubTab('my_projects')}
+          onKeyDown={handleTabKeyDown}
+          className={`min-h-[44px] sm:min-h-[40px] cursor-pointer inline-flex items-center gap-2 px-3 py-1.5 text-xs rounded-[2px] border transition-colors ${
+            projectsSubTab === 'my_projects'
+              ? 'bg-[#00D9FF] text-[#080808] border-[#00D9FF] font-semibold'
+              : 'bg-[#171717] text-[#D4D4D4] border-[#292929] hover:border-[#00D9FF]/50'
+          }`}
+        >
+          <FolderKanban className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+          <span>My Projects</span>
+          <span
+            className={`font-mono-num text-2xs px-1.5 py-0.5 rounded-[2px] ${
+              projectsSubTab === 'my_projects'
+                ? 'bg-[#080808]/15 text-[#080808]'
+                : 'bg-[#0D0D0D] text-[#A1A1AA]'
+            }`}
+          >
+            {projects.length}
+          </span>
+        </button>
+
+        <button
+          id="projects-tab-templates"
+          type="button"
+          role="tab"
+          aria-selected={projectsSubTab === 'templates'}
+          aria-controls="projects-panel-templates"
+          onClick={() => setProjectsSubTab('templates')}
+          onKeyDown={handleTabKeyDown}
+          className={`min-h-[44px] sm:min-h-[40px] cursor-pointer inline-flex items-center gap-2 px-3 py-1.5 text-xs rounded-[2px] border transition-colors ${
+            projectsSubTab === 'templates'
+              ? 'bg-[#00D9FF] text-[#080808] border-[#00D9FF] font-semibold'
+              : 'bg-[#171717] text-[#D4D4D4] border-[#292929] hover:border-[#00D9FF]/50'
+          }`}
+        >
+          <Layers className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+          <span>3D Templates &amp; Examples</span>
+          <span
+            className={`font-mono-num text-2xs px-1.5 py-0.5 rounded-[2px] ${
+              projectsSubTab === 'templates'
+                ? 'bg-[#080808]/15 text-[#080808]'
+                : 'bg-[#0D0D0D] text-[#A1A1AA]'
+            }`}
+          >
+            {EXAMPLE_PROJECT_TEMPLATES.length}
+          </span>
+        </button>
+      </div>
+
+      {projectsSubTab === 'my_projects' ? (
+        <div
+          id="projects-panel-my"
+          role="tabpanel"
+          aria-labelledby="projects-tab-my"
+          className="space-y-4 animate-craftlab-fade-in"
+        >
+          {/* Filter Bar */}
+          <div className="flex flex-col md:flex-row gap-2.5 items-stretch md:items-center justify-between bg-[#111111] border border-[#292929] p-2.5 rounded-[3px]">
+            <div className="relative flex-1 min-w-0">
+              <Search
+                className="w-4 h-4 text-[#A1A1AA] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                aria-hidden="true"
+              />
+              <label htmlFor="project-search" className="sr-only">
+                Search projects
+              </label>
+              <input
+                id="project-search"
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search by project name, tag, or description..."
+                className="w-full min-h-[38px] bg-[#080808] border border-[#292929] rounded-[2px] pl-8 pr-3 py-1.5 text-xs text-[#F5F5F5]"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <label htmlFor="project-cat-filter" className="sr-only">
+                Filter by category
+              </label>
+              <select
+                id="project-cat-filter"
+                value={categoryFilter}
+                onChange={(e) => setCategoryFilter(e.target.value as ProjectCategory | 'all')}
+                className="min-h-[38px] cursor-pointer bg-[#080808] border border-[#292929] rounded-[2px] px-2.5 text-xs text-[#F5F5F5]"
+              >
+                <option value="all">All Categories</option>
+                {(Object.keys(PROJECT_CATEGORY_LABELS) as ProjectCategory[]).map((k) => (
+                  <option key={k} value={k}>
+                    {PROJECT_CATEGORY_LABELS[k]}
+                  </option>
+                ))}
+              </select>
+
+              <label className="inline-flex items-center gap-2 text-xs text-[#D4D4D4] px-2 min-h-[38px] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={showArchived}
+                  onChange={(e) => setShowArchived(e.target.checked)}
+                  className="accent-[#00D9FF]"
+                />
+                <span>Include Archived</span>
+              </label>
+
+              <span className="font-mono-num text-caption text-[#A1A1AA] px-2 border-l border-[#292929]">
+                Showing {filtered.length} of {projects.length}
+                {archivedCount > 0 && !showArchived ? ` (${archivedCount} archived)` : ''}
+              </span>
+            </div>
+          </div>
+
+          {/* Project List */}
+          {filtered.length === 0 ? (
+            <EmptyState
+              title="No matching projects found"
+              description="Adjust your search query or category filter, create a new engineering project, or start from a verified 3D template."
+              action={
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearch('');
+                      setCategoryFilter('all');
+                      setShowArchived(true);
+                    }}
+                    className="min-h-[40px] cursor-pointer px-3 py-1.5 bg-[#171717] border border-[#292929] text-xs text-[#F5F5F5] rounded-[2px] hover:border-[#00D9FF]/60"
+                  >
+                    Reset Filters
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setProjectsSubTab('templates')}
+                    className="min-h-[40px] cursor-pointer px-3 py-1.5 bg-[#00D9FF] text-[#080808] font-semibold text-xs rounded-[2px] hover:bg-[#33E1FF]"
+                  >
+                    Browse 3D Templates
+                  </button>
+                </div>
+              }
+            />
+          ) : (
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
+              {filtered.map((proj) => {
+                const isActive = proj.id === activeProjectId;
+                return (
+                  <Panel
+                    key={proj.id}
+                    className={isActive ? 'border-[#00D9FF]/60' : ''}
+                    title={proj.name}
+                    subtitle={`${PROJECT_CATEGORY_LABELS[proj.category]} | Module: ${proj.moduleId}`}
+                    action={
+                      <div className="flex items-center gap-1.5 flex-wrap justify-end">
+                        {isActive && (
+                          <span className="border border-[#00D9FF]/50 bg-[#00D9FF]/10 text-[#00D9FF] text-2xs px-1.5 py-0.5 rounded-[2px]">
+                            Active
                           </span>
-                        </div>
-                        <div className="bg-[#171717] border border-[#292929] px-2 py-1.5 rounded-[2px]">
-                          <span className="block text-[#A1A1AA] text-2xs">
-                            {cam ? 'Cam Spec' : 'Engine Spec'}
+                        )}
+                        {proj.isExample && (
+                          <span className="border border-[#F2B84B]/40 bg-[#F2B84B]/10 text-[#F2B84B] text-2xs px-1.5 py-0.5 rounded-[2px]">
+                            Example
                           </span>
-                          <span className="text-[#28C78A] truncate block">{specLabel}</span>
+                        )}
+                        {proj.linkedCamToPiston && (
+                          <span className="border border-[#28C78A]/40 bg-[#28C78A]/10 text-[#28C78A] text-2xs px-1.5 py-0.5 rounded-[2px]">
+                            Linked
+                          </span>
+                        )}
+                        {proj.archived && (
+                          <span className="border border-[#8A8A8A]/40 bg-[#171717] text-[#A1A1AA] text-2xs px-1.5 py-0.5 rounded-[2px]">
+                            Archived
+                          </span>
+                        )}
+                      </div>
+                    }
+                  >
+                    <p className="text-xs text-[#D4D4D4] leading-relaxed">{proj.description}</p>
+
+                    {proj.customParameters?.keySpec ? (
+                      <div className="mt-2.5 grid grid-cols-2 gap-2 font-mono-num text-caption">
+                        <div className="bg-[#171717] border border-[#292929] px-2 py-1.5 rounded-[2px]">
+                          <span className="block text-[#A1A1AA] text-2xs">Configuration</span>
+                          <span className="text-[#00D9FF] truncate block">
+                            {proj.customParameters.keySpec}
+                          </span>
                         </div>
                         <div className="bg-[#171717] border border-[#292929] px-2 py-1.5 rounded-[2px]">
                           <span className="block text-[#A1A1AA] text-2xs">Snapshots</span>
                           <span className="text-[#00D9FF]">{proj.versions.length}</span>
                         </div>
                       </div>
-                    );
-                  })()
-                ) : (
-                  proj.aircraftData && (
-                    <div className="mt-2.5 grid grid-cols-3 gap-2 font-mono-num text-caption">
-                      <div className="bg-[#171717] border border-[#292929] px-2 py-1.5 rounded-[2px]">
-                        <span className="block text-[#A1A1AA] text-2xs">Wingspan</span>
-                        <span className="text-[#F5F5F5]">{proj.aircraftData.geometry.wingspanMm} mm</span>
+                    ) : proj.camshaftData || proj.pistonEngineData ? (
+                      (() => {
+                        const cam = proj.camshaftData;
+                        const pis = proj.pistonEngineData;
+                        const boreMm = cam?.boreMm ?? pis?.boreMm ?? 0;
+                        const strokeMm = cam?.strokeMm ?? pis?.strokeMm ?? 0;
+                        const cylCount = cam?.cylinderCount ?? pis?.cylinderCount ?? 1;
+                        const dispCc = computeEngineDisplacementCc(boreMm, strokeMm, cylCount);
+                        const specLabel = cam
+                          ? `${cam.intakeDurationAtCheckDegCA}/${cam.exhaustDurationAtCheckDegCA} CA | ${(cam.intakeCamLiftMm * cam.rockerArmRatio).toFixed(1)} mm`
+                          : pis
+                            ? `CR ${pis.compressionRatio.toFixed(1)}:1 | ${pis.valvesPerCyl}V ${pis.layout}`
+                            : 'Workshop Build';
+                        return (
+                          <div className="mt-2.5 grid grid-cols-1 sm:grid-cols-3 gap-2 font-mono-num text-caption">
+                            <div className="bg-[#171717] border border-[#292929] px-2 py-1.5 rounded-[2px]">
+                              <span className="block text-[#A1A1AA] text-2xs">Displacement</span>
+                              <span className="text-[#F5F5F5]">
+                                {dispCc.toFixed(1)} cc ({boreMm.toFixed(1)}x{strokeMm.toFixed(1)})
+                              </span>
+                            </div>
+                            <div className="bg-[#171717] border border-[#292929] px-2 py-1.5 rounded-[2px]">
+                              <span className="block text-[#A1A1AA] text-2xs">
+                                {cam ? 'Cam Spec' : 'Engine Spec'}
+                              </span>
+                              <span className="text-[#28C78A] truncate block">{specLabel}</span>
+                            </div>
+                            <div className="bg-[#171717] border border-[#292929] px-2 py-1.5 rounded-[2px]">
+                              <span className="block text-[#A1A1AA] text-2xs">Snapshots</span>
+                              <span className="text-[#00D9FF]">{proj.versions.length}</span>
+                            </div>
+                          </div>
+                        );
+                      })()
+                    ) : proj.electricMotorData ? (
+                      (() => {
+                        const em = proj.electricMotorData;
+                        return (
+                          <div className="mt-2.5 grid grid-cols-1 sm:grid-cols-3 gap-2 font-mono-num text-caption">
+                            <div className="bg-[#171717] border border-[#292929] px-2 py-1.5 rounded-[2px]">
+                              <span className="block text-[#A1A1AA] text-2xs">Motor Topology</span>
+                              <span className="text-[#F5F5F5] truncate block">
+                                {em.statorSlots}s{em.poleCount}p {em.topology}
+                              </span>
+                            </div>
+                            <div className="bg-[#171717] border border-[#292929] px-2 py-1.5 rounded-[2px]">
+                              <span className="block text-[#A1A1AA] text-2xs">Bus / Kv</span>
+                              <span className="text-[#28C78A] truncate block">
+                                {em.busVoltageV} V | Kv {em.kvRpmPerVolt}
+                              </span>
+                            </div>
+                            <div className="bg-[#171717] border border-[#292929] px-2 py-1.5 rounded-[2px]">
+                              <span className="block text-[#A1A1AA] text-2xs">Snapshots</span>
+                              <span className="text-[#00D9FF]">{proj.versions.length}</span>
+                            </div>
+                          </div>
+                        );
+                      })()
+                    ) : proj.aircraftData ? (
+                      <div className="mt-2.5 grid grid-cols-3 gap-2 font-mono-num text-caption">
+                        <div className="bg-[#171717] border border-[#292929] px-2 py-1.5 rounded-[2px]">
+                          <span className="block text-[#A1A1AA] text-2xs">Wingspan</span>
+                          <span className="text-[#F5F5F5]">
+                            {proj.aircraftData.geometry.wingspanMm} mm
+                          </span>
+                        </div>
+                        <div className="bg-[#171717] border border-[#292929] px-2 py-1.5 rounded-[2px]">
+                          <span className="block text-[#A1A1AA] text-2xs">Length</span>
+                          <span className="text-[#F5F5F5]">
+                            {proj.aircraftData.geometry.overallLengthMm} mm
+                          </span>
+                        </div>
+                        <div className="bg-[#171717] border border-[#292929] px-2 py-1.5 rounded-[2px]">
+                          <span className="block text-[#A1A1AA] text-2xs">Snapshots</span>
+                          <span className="text-[#00D9FF]">{proj.versions.length}</span>
+                        </div>
                       </div>
-                      <div className="bg-[#171717] border border-[#292929] px-2 py-1.5 rounded-[2px]">
-                        <span className="block text-[#A1A1AA] text-2xs">Length</span>
-                        <span className="text-[#F5F5F5]">{proj.aircraftData.geometry.overallLengthMm} mm</span>
+                    ) : (
+                      <div className="mt-2.5 grid grid-cols-2 gap-2 font-mono-num text-caption">
+                        <div className="bg-[#171717] border border-[#292929] px-2 py-1.5 rounded-[2px]">
+                          <span className="block text-[#A1A1AA] text-2xs">Updated</span>
+                          <span className="text-[#F5F5F5]">
+                            {new Date(proj.updatedAt).toLocaleDateString()}
+                          </span>
+                        </div>
+                        <div className="bg-[#171717] border border-[#292929] px-2 py-1.5 rounded-[2px]">
+                          <span className="block text-[#A1A1AA] text-2xs">Snapshots</span>
+                          <span className="text-[#00D9FF]">{proj.versions.length}</span>
+                        </div>
                       </div>
-                      <div className="bg-[#171717] border border-[#292929] px-2 py-1.5 rounded-[2px]">
-                        <span className="block text-[#A1A1AA] text-2xs">Snapshots</span>
-                        <span className="text-[#00D9FF]">{proj.versions.length}</span>
+                    )}
+
+                    {proj.versions.length > 0 && (
+                      <div className="mt-2.5 text-caption text-[#A1A1AA] border-t border-[#292929] pt-2">
+                        Latest snapshot:{' '}
+                        <span className="text-[#F5F5F5] font-medium">{proj.versions[0].label}</span> (
+                        {new Date(proj.versions[0].createdAt).toLocaleDateString()})
+                      </div>
+                    )}
+
+                    <div className="mt-3 pt-2.5 border-t border-[#292929] flex flex-wrap items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          selectProject(proj.id);
+                          setRoute(resolveProjectWorkspaceRoute(proj));
+                        }}
+                        className="cursor-pointer min-h-[40px] sm:min-h-[38px] px-3 py-1 bg-[#00D9FF] text-[#080808] font-semibold text-xs rounded-[2px] hover:bg-[#33E1FF] transition-colors"
+                      >
+                        Open Workspace
+                      </button>
+
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setVersionTarget(proj);
+                            setVersionLabel(`v${proj.versions.length + 1}.0`);
+                            setVersionNotes('');
+                          }}
+                          title="Save Version Snapshot"
+                          className="min-h-[40px] sm:min-h-[36px] cursor-pointer inline-flex items-center gap-1 px-2.5 py-1 bg-[#171717] border border-[#292929] hover:border-[#00D9FF] text-xs text-[#D4D4D4] rounded-[2px]"
+                        >
+                          <GitBranch className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Snapshot</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRenameTarget(proj);
+                            setRenameValue(proj.name);
+                          }}
+                          aria-label={`Rename ${proj.name}`}
+                          title="Rename Project"
+                          className="min-h-[40px] min-w-[40px] sm:min-h-[36px] sm:min-w-[36px] cursor-pointer inline-flex items-center justify-center bg-[#171717] border border-[#292929] hover:border-[#00D9FF] text-[#D4D4D4] rounded-[2px]"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void duplicateProject(proj.id)}
+                          aria-label={`Duplicate ${proj.name}`}
+                          title="Duplicate Project"
+                          className="min-h-[40px] min-w-[40px] sm:min-h-[36px] sm:min-w-[36px] cursor-pointer inline-flex items-center justify-center bg-[#171717] border border-[#292929] hover:border-[#00D9FF] text-[#D4D4D4] rounded-[2px]"
+                        >
+                          <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void toggleArchiveProject(proj.id)}
+                          aria-label={proj.archived ? `Restore ${proj.name}` : `Archive ${proj.name}`}
+                          title={proj.archived ? 'Restore Project' : 'Archive Project'}
+                          className="min-h-[40px] min-w-[40px] sm:min-h-[36px] sm:min-w-[36px] cursor-pointer inline-flex items-center justify-center bg-[#171717] border border-[#292929] hover:border-[#F2B84B] text-[#D4D4D4] rounded-[2px]"
+                        >
+                          {proj.archived ? (
+                            <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                          ) : (
+                            <Archive className="w-3.5 h-3.5" aria-hidden="true" />
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void deleteProject(proj.id)}
+                          aria-label={`Delete ${proj.name}`}
+                          title="Delete Project"
+                          className="min-h-[40px] min-w-[40px] sm:min-h-[36px] sm:min-w-[36px] cursor-pointer inline-flex items-center justify-center bg-[#171717] border border-[#292929] hover:border-[#EF5350] text-[#EF5350] rounded-[2px]"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                        </button>
                       </div>
                     </div>
-                  )
-                )}
-
-                {proj.versions.length > 0 && (
-                  <div className="mt-2.5 text-caption text-[#A1A1AA] border-t border-[#292929] pt-2">
-                    Latest snapshot:{' '}
-                    <span className="text-[#F5F5F5] font-medium">{proj.versions[0].label}</span> (
-                    {new Date(proj.versions[0].createdAt).toLocaleDateString()})
-                  </div>
-                )}
-
-                <div className="mt-3 pt-2.5 border-t border-[#292929] flex flex-wrap items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      selectProject(proj.id);
-                      setRoute(resolveProjectWorkspaceRoute(proj));
-                    }}
-                    className="cursor-pointer min-h-[38px] px-3 py-1 bg-[#00D9FF] text-[#080808] font-semibold text-xs rounded-[2px]"
-                  >
-                    Open Workspace
-                  </button>
-
-                  <div className="flex flex-wrap items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setVersionTarget(proj);
-                        setVersionLabel(`v${proj.versions.length + 1}.0`);
-                        setVersionNotes('');
-                      }}
-                      title="Save Version Snapshot"
-                      className="min-h-[36px] inline-flex items-center gap-1 px-2 py-1 bg-[#171717] border border-[#292929] hover:border-[#00D9FF] text-xs text-[#D4D4D4] rounded-[2px]"
-                    >
-                      <GitBranch className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Snapshot</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setRenameTarget(proj);
-                        setRenameValue(proj.name);
-                      }}
-                      aria-label={`Rename ${proj.name}`}
-                      title="Rename Project"
-                      className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center bg-[#171717] border border-[#292929] hover:border-[#00D9FF] text-[#D4D4D4] rounded-[2px]"
-                    >
-                      <Edit3 className="w-3.5 h-3.5" aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void duplicateProject(proj.id)}
-                      aria-label={`Duplicate ${proj.name}`}
-                      title="Duplicate Project"
-                      className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center bg-[#171717] border border-[#292929] hover:border-[#00D9FF] text-[#D4D4D4] rounded-[2px]"
-                    >
-                      <Copy className="w-3.5 h-3.5" aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void toggleArchiveProject(proj.id)}
-                      aria-label={proj.archived ? `Restore ${proj.name}` : `Archive ${proj.name}`}
-                      title={proj.archived ? 'Restore Project' : 'Archive Project'}
-                      className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center bg-[#171717] border border-[#292929] hover:border-[#F2B84B] text-[#D4D4D4] rounded-[2px]"
-                    >
-                      {proj.archived ? (
-                        <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-                      ) : (
-                        <Archive className="w-3.5 h-3.5" aria-hidden="true" />
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void deleteProject(proj.id)}
-                      aria-label={`Delete ${proj.name}`}
-                      title="Delete Project"
-                      className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center bg-[#171717] border border-[#292929] hover:border-[#EF5350] text-[#EF5350] rounded-[2px]"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                    </button>
-                  </div>
-                </div>
-              </Panel>
-            );
-          })}
+                  </Panel>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      ) : (
+        <div
+          id="projects-panel-templates"
+          role="tabpanel"
+          aria-labelledby="projects-tab-templates"
+          className="animate-craftlab-fade-in"
+        >
+          <ExampleProjectsGallery />
         </div>
       )}
-
-      {/* Scientific 3D Example Projects Gallery */}
-      <ExampleProjectsGallery />
 
       {/* Create Modal */}
       <Modal open={createOpen} onClose={() => setCreateOpen(false)} title="Create Project">
         <form onSubmit={handleCreate} className="space-y-3">
+          <div className="bg-[#0D0D0D] border border-[#00D9FF]/35 rounded-[2px] px-2.5 py-2 text-caption text-[#D4D4D4] leading-relaxed">
+            Setiap proyek menyimpan parameter studionya sendiri di IndexedDB lokal serta mendukung pencatatan Snapshot versi.
+          </div>
           <div>
             <label htmlFor="p-new-name" className="block text-xs text-[#D4D4D4] mb-1">
               Project Name
@@ -404,13 +571,13 @@ export function ProjectsView() {
             <button
               type="button"
               onClick={() => setCreateOpen(false)}
-              className="min-h-[38px] px-3 py-1.5 bg-[#171717] border border-[#292929] text-xs text-[#D4D4D4] rounded-[2px]"
+              className="min-h-[38px] cursor-pointer px-3 py-1.5 bg-[#171717] border border-[#292929] text-xs text-[#D4D4D4] rounded-[2px]"
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="min-h-[38px] px-3 py-1.5 bg-[#00D9FF] text-[#080808] font-semibold text-xs rounded-[2px]"
+              className="min-h-[38px] cursor-pointer px-3 py-1.5 bg-[#00D9FF] text-[#080808] font-semibold text-xs rounded-[2px]"
             >
               Create
             </button>
@@ -446,13 +613,13 @@ export function ProjectsView() {
             <button
               type="button"
               onClick={() => setRenameTarget(null)}
-              className="min-h-[38px] px-3 py-1.5 bg-[#171717] border border-[#292929] text-xs text-[#D4D4D4] rounded-[2px]"
+              className="min-h-[38px] cursor-pointer px-3 py-1.5 bg-[#171717] border border-[#292929] text-xs text-[#D4D4D4] rounded-[2px]"
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="min-h-[38px] px-3 py-1.5 bg-[#00D9FF] text-[#080808] font-semibold text-xs rounded-[2px]"
+              className="min-h-[38px] cursor-pointer px-3 py-1.5 bg-[#00D9FF] text-[#080808] font-semibold text-xs rounded-[2px]"
             >
               Save Name
             </button>
@@ -505,13 +672,13 @@ export function ProjectsView() {
             <button
               type="button"
               onClick={() => setVersionTarget(null)}
-              className="min-h-[38px] px-3 py-1.5 bg-[#171717] border border-[#292929] text-xs text-[#D4D4D4] rounded-[2px]"
+              className="min-h-[38px] cursor-pointer px-3 py-1.5 bg-[#171717] border border-[#292929] text-xs text-[#D4D4D4] rounded-[2px]"
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="min-h-[38px] px-3 py-1.5 bg-[#00D9FF] text-[#080808] font-semibold text-xs rounded-[2px]"
+              className="min-h-[38px] cursor-pointer px-3 py-1.5 bg-[#00D9FF] text-[#080808] font-semibold text-xs rounded-[2px]"
             >
               Save Snapshot
             </button>
