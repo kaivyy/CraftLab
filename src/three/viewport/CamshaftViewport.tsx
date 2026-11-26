@@ -109,10 +109,10 @@ class CamWebGLErrorBoundary extends Component<
             <h3 className="text-xs font-semibold uppercase tracking-wider text-[#F2B84B]">
               3D WebGL Context Unavailable
             </h3>
-            <p className="text-xs text-[#8A8A8A] mt-1.5">
+            <p className="text-xs text-[#A1A1AA] mt-1.5">
               Camshaft kinematics, lobe geometry solver, and engineering charts remain active.
             </p>
-            <p className="text-[11px] font-mono-num text-[#8A8A8A] mt-2">{this.state.message}</p>
+            <p className="text-caption font-mono-num text-[#A1A1AA] mt-2">{this.state.message}</p>
           </div>
         </div>
       );
@@ -188,6 +188,14 @@ export function CamshaftViewport({
   const [lastExportFmt, setLastExportFmt] = useState<CamExportFormat>('stl');
   const [exportStatus, setExportStatus] = useState<string | null>(null);
   const isPageVisible = usePageVisibility();
+  const webglCleanupRef = useRef<(() => void) | null>(null);
+  useEffect(
+    () => () => {
+      webglCleanupRef.current?.();
+      webglCleanupRef.current = null;
+    },
+    []
+  );
 
   const explodePct = Math.round(viewport.assemblyProgress * 100);
   const phaseTrimDegCam = params.lobeAngularTrimDegCam ?? 0;
@@ -280,7 +288,7 @@ export function CamshaftViewport({
               shortLabel: v.label,
             }))}
             onChange={(val) => triggerCameraPreset(val)}
-            className="w-full sm:w-[88px] [&>button]:min-h-[28px] [&>button]:px-1.5 [&>button]:text-[10px] sm:[&>button]:text-[11px] [&>button]:gap-0.5"
+            className="w-full sm:w-[88px] [&>button]:min-h-[36px] sm:[&>button]:min-h-[28px] [&>button]:px-1.5 [&>button]:text-2xs sm:[&>button]:text-caption [&>button]:gap-0.5"
           />
           <CadDropdown
             ariaLabel="Camshaft Visualization Mode"
@@ -288,7 +296,7 @@ export function CamshaftViewport({
             value={viewport.visualizationMode}
             options={VIZ_MODES.map((m) => ({ value: m.id, label: m.label }))}
             onChange={(val) => setViewport({ visualizationMode: val })}
-            className="w-full sm:w-[100px] [&>button]:min-h-[28px] [&>button]:px-1.5 [&>button]:text-[10px] sm:[&>button]:text-[11px] [&>button]:gap-0.5"
+            className="w-full sm:w-[100px] [&>button]:min-h-[36px] sm:[&>button]:min-h-[28px] [&>button]:px-1.5 [&>button]:text-2xs sm:[&>button]:text-caption [&>button]:gap-0.5"
           />
           <CadDropdown
             ariaLabel="Per-Shaft Isolation Selector"
@@ -304,7 +312,7 @@ export function CamshaftViewport({
               })),
             ]}
             onChange={(val) => onSelectShaftId(val)}
-            className="w-full sm:w-[120px] [&>button]:min-h-[28px] [&>button]:px-1.5 [&>button]:text-[10px] sm:[&>button]:text-[11px] [&>button]:gap-0.5"
+            className="w-full sm:w-[120px] [&>button]:min-h-[36px] sm:[&>button]:min-h-[28px] [&>button]:px-1.5 [&>button]:text-2xs sm:[&>button]:text-caption [&>button]:gap-0.5"
           />
         </div>
 
@@ -314,10 +322,10 @@ export function CamshaftViewport({
             type="button"
             onClick={() => setShowDimensions(!showDimensions)}
             aria-pressed={showDimensions}
-            className={`w-full sm:w-auto min-h-[28px] inline-flex items-center justify-center gap-0.5 sm:gap-1 px-1.5 text-[10px] sm:text-[11px] rounded-[2px] border whitespace-nowrap ${
+            className={`w-full sm:w-auto min-h-[36px] sm:min-h-[28px] inline-flex items-center justify-center gap-0.5 sm:gap-1 px-1.5 text-2xs sm:text-caption rounded-[2px] border whitespace-nowrap ${
               showDimensions
                 ? 'border-[#28C78A]/60 bg-[#28C78A]/15 text-[#28C78A]'
-                : 'border-[#292929] bg-[#111111] text-[#8A8A8A]'
+                : 'border-[#292929] bg-[#111111] text-[#A1A1AA]'
             }`}
           >
             <Ruler className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" aria-hidden="true" />
@@ -329,7 +337,7 @@ export function CamshaftViewport({
             aria-pressed={lobeFocusMode}
             aria-label="Lobe Focus"
             title="Zoom closely onto Cylinder #1 cam lobe curvature & follower contact"
-            className={`w-full sm:w-auto min-h-[28px] inline-flex items-center justify-center gap-0.5 sm:gap-1 px-1.5 text-[10px] sm:text-[11px] rounded-[2px] border whitespace-nowrap ${
+            className={`w-full sm:w-auto min-h-[36px] sm:min-h-[28px] inline-flex items-center justify-center gap-0.5 sm:gap-1 px-1.5 text-2xs sm:text-caption rounded-[2px] border whitespace-nowrap ${
               lobeFocusMode
                 ? 'border-[#00D9FF]/70 bg-[#00D9FF]/15 text-[#00D9FF]'
                 : 'border-[#292929] bg-[#111111] text-[#D4D4D4] hover:border-[#00D9FF]/50'
@@ -353,12 +361,12 @@ export function CamshaftViewport({
               setLastExportFmt(fmt);
               void handleExport(fmt);
             }}
-            className="w-full sm:w-[94px] [&>button]:min-h-[28px] [&>button]:px-1.5 [&>button]:text-[10px] sm:[&>button]:text-[11px] [&>button]:gap-0.5"
+            className="w-full sm:w-[94px] [&>button]:min-h-[36px] sm:[&>button]:min-h-[28px] [&>button]:px-1.5 [&>button]:text-2xs sm:[&>button]:text-caption [&>button]:gap-0.5"
           />
           <button
             type="button"
             onClick={() => setCssFullscreen(!cssFullscreen)}
-            className="w-full sm:w-auto min-h-[28px] inline-flex items-center justify-center gap-1 px-1.5 text-[10px] sm:text-[11px] rounded-[2px] border border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF] whitespace-nowrap"
+            className="w-full sm:w-auto min-h-[36px] sm:min-h-[28px] inline-flex items-center justify-center gap-1 px-1.5 text-2xs sm:text-caption rounded-[2px] border border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF] whitespace-nowrap"
           >
             {cssFullscreen ? (
               <Minimize className="w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 shrink-0" aria-hidden="true" />
@@ -376,7 +384,7 @@ export function CamshaftViewport({
         className={
           cssFullscreen
             ? 'relative flex-1 min-h-0 bg-[#F4F6F9] overflow-hidden'
-            : 'relative w-full h-[260px] sm:h-[310px] lg:h-[340px] bg-[#F4F6F9] overflow-hidden'
+            : 'relative w-full h-[280px] sm:h-[340px] lg:h-[clamp(300px,49dvh,520px)] bg-[#F4F6F9] overflow-hidden'
         }
       >
         <CamWebGLErrorBoundary>
@@ -384,7 +392,10 @@ export function CamshaftViewport({
             frameloop={needsContinuousFrames ? 'always' : 'demand'}
             dpr={[1, 1.5]}
             gl={{ antialias: true, localClippingEnabled: true, powerPreference: 'high-performance' }}
-            onCreated={({ gl }) => attachWebGLContextRecovery(gl)}
+            onCreated={({ gl }) => {
+              webglCleanupRef.current?.();
+              webglCleanupRef.current = attachWebGLContextRecovery(gl);
+            }}
           >
             <color attach="background" args={['#F4F6F9']} />
             {viewport.cameraProjection === 'perspective' ? (
@@ -442,7 +453,7 @@ export function CamshaftViewport({
         className="shrink-0 bg-[#0B0D10] border-t border-[#292929] z-20"
       >
         {/* Sub-bar 1: CAD Attribution, Key Dimensions & Export Status */}
-        <div className="px-2.5 py-1 bg-[#101215] border-b border-[#242424] flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[10px] font-mono-num text-[#D4D4D4]">
+        <div className="px-2.5 py-1 bg-[#101215] border-b border-[#242424] flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-2xs font-mono-num text-[#D4D4D4]">
           <span className="min-w-0">
             <strong className="text-[#00D9FF]">CAM CAD:</strong> {assembly.totalCamshaftCount}x Shaft | {physicalLobeCount} Conjugate Lobes | {params.motionLaw.toUpperCase()} + {params.followerType.toUpperCase()}
           </span>
@@ -463,7 +474,7 @@ export function CamshaftViewport({
           <div
             role="status"
             aria-label="Active Camshaft Engineering Danger Alerts"
-            className={`border-b px-2.5 py-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] font-mono-num ${
+            className={`border-b px-2.5 py-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-2xs font-mono-num ${
               analysis.dangers.severity === 'danger'
                 ? 'border-[#EF4444]/80 bg-[#2A0808] text-[#FEE2E2]'
                 : 'border-[#F2B84B]/80 bg-[#2B1B05] text-[#FEF3C7]'
@@ -485,7 +496,7 @@ export function CamshaftViewport({
               {analysis.dangers.flags.slice(0, 4).map((fl) => (
                 <span
                   key={fl.id}
-                  className={`px-1 py-0.5 rounded-[2px] border text-[9px] ${
+                  className={`px-1 py-0.5 rounded-[2px] border text-micro ${
                     fl.severity === 'danger'
                       ? 'border-[#EF4444]/80 bg-[#7F1D1D]/80 text-[#FECACA]'
                       : 'border-[#F2B84B]/70 bg-[#78350F]/60 text-[#FDE68A]'
@@ -495,7 +506,7 @@ export function CamshaftViewport({
                 </span>
               ))}
               {analysis.dangers.hasUndercut && (
-                <span className="px-1 py-0.5 rounded-[2px] border border-[#EF4444]/80 bg-[#7F1D1D]/80 text-[#FECACA] text-[9px]">
+                <span className="px-1 py-0.5 rounded-[2px] border border-[#EF4444]/80 bg-[#7F1D1D]/80 text-[#FECACA] text-micro">
                   UNDERCUT FLANK ({(analysis.dynamics.minCamCurvatureRadiusMm * lenScale).toFixed(isImp ? 3 : 2)} {lenUnit})
                 </span>
               )}
@@ -504,7 +515,7 @@ export function CamshaftViewport({
         )}
 
         {/* Sub-bar 3: Live 4-Stroke Positional & Valve Lift Telemetry Rail */}
-        <div className="px-2.5 py-1.5 text-[10px] font-mono-num text-[#E5E7EB] space-y-1">
+        <div className="px-2.5 py-1.5 text-2xs font-mono-num text-[#E5E7EB] space-y-1">
           <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
             <div className="flex items-center gap-1.5 flex-wrap">
               <span className="text-[#FF9B45] font-semibold">
@@ -514,25 +525,25 @@ export function CamshaftViewport({
               <span className="text-[#00D9FF] font-semibold">
                 {hudCamDeg.toFixed(0)} degCam
               </span>
-              <span className="px-1.5 py-0.2 rounded-[2px] bg-[#164E63] text-[#67E8F9] border border-[#06B6D4]/50 text-[9px] font-semibold">
+              <span className="px-1.5 py-0.2 rounded-[2px] bg-[#164E63] text-[#67E8F9] border border-[#06B6D4]/50 text-micro font-semibold">
                 {liveTimingPoint.stroke.toUpperCase()}
               </span>
               {liveTimingPoint.isOverlapNow && (
-                <span className="px-1 py-0.2 rounded-[2px] bg-[#422006] text-[#FCD34D] border border-[#F59E0B]/50 text-[9px]">
+                <span className="px-1 py-0.2 rounded-[2px] bg-[#422006] text-[#FCD34D] border border-[#F59E0B]/50 text-micro">
                   OVERLAP
                 </span>
               )}
               {strokePhase.isValveFloatingNow && (
-                <span className="px-1 py-0.2 rounded-[2px] bg-[#7F1D1D] text-[#FECACA] border border-[#EF4444] text-[9px] font-bold">
+                <span className="px-1 py-0.2 rounded-[2px] bg-[#7F1D1D] text-[#FECACA] border border-[#EF4444] text-micro font-bold">
                   FLOAT!
                 </span>
               )}
             </div>
-            <span className="text-[9px] sm:text-[10px] text-[#38BDF8] truncate max-w-full" title={assembly.valvetrainBlueprint.archLabel}>
+            <span className="text-micro sm:text-2xs text-[#38BDF8] truncate max-w-full" title={assembly.valvetrainBlueprint.archLabel}>
               {assembly.valvetrainBlueprint.archLabel}
             </span>
           </div>
-          <div className="flex items-center flex-wrap gap-x-2.5 gap-y-0.5 text-[9px] sm:text-[10px] text-[#9CA3AF]">
+          <div className="flex items-center flex-wrap gap-x-2.5 gap-y-0.5 text-micro sm:text-2xs text-[#9CA3AF]">
             <span className="inline-flex items-center gap-1">
               <span>
                 IN Lift:{' '}
@@ -540,7 +551,7 @@ export function CamshaftViewport({
                   {(liveTimingPoint.intakeValveLiftMm * lenScale).toFixed(isImp ? 3 : 2)} {lenUnit}
                 </strong>
               </span>
-              <span className={`px-1 rounded-[2px] border text-[8px] ${getHudValveStateClass(liveTimingPoint.intakeState)}`}>
+              <span className={`px-1 rounded-[2px] border text-micro ${getHudValveStateClass(liveTimingPoint.intakeState)}`}>
                 IN {liveTimingPoint.intakeState}
               </span>
             </span>
@@ -551,7 +562,7 @@ export function CamshaftViewport({
                   {(liveTimingPoint.exhaustValveLiftMm * lenScale).toFixed(isImp ? 3 : 2)} {lenUnit}
                 </strong>
               </span>
-              <span className={`px-1 rounded-[2px] border text-[8px] ${getHudValveStateClass(liveTimingPoint.exhaustState)}`}>
+              <span className={`px-1 rounded-[2px] border text-micro ${getHudValveStateClass(liveTimingPoint.exhaustState)}`}>
                 EX {liveTimingPoint.exhaustState}
               </span>
             </span>
@@ -589,7 +600,7 @@ export function CamshaftViewport({
               {(analysis.dynamics.requiredIntakePocketMm > 0 ||
                 analysis.dynamics.requiredExhaustPocketMm > 0) && (
                 <span
-                  className={`px-1 rounded-[2px] border text-[8px] font-semibold ${
+                  className={`px-1 rounded-[2px] border text-micro font-semibold ${
                     Math.min(
                       analysis.dynamics.minIntakePtvMm,
                       analysis.dynamics.minExhaustPtvMm
@@ -665,7 +676,7 @@ export function CamshaftViewport({
         </div>
 
         <div className="flex items-center gap-1.5 bg-[#0D0D0D] border border-[#292929] rounded-[2px] px-2 py-1.5 w-full md:w-auto md:flex-1 md:min-w-[260px]">
-          <label htmlFor="cam-crank-deg" className="text-[11px] text-[#8A8A8A] shrink-0">
+          <label htmlFor="cam-crank-deg" className="text-caption text-[#A1A1AA] shrink-0">
             Phase
           </label>
           <button
@@ -674,7 +685,7 @@ export function CamshaftViewport({
             onClick={() =>
               onChangeManualCrankDeg(((Math.round(manualCrankDeg) - 2) % 720 + 720) % 720)
             }
-            className="min-h-[28px] px-1.5 text-[10px] font-mono-num rounded-[2px] border border-[#292929] bg-[#141414] text-[#CBD5E1] hover:border-[#FF9B45] hover:text-[#FF9B45] shrink-0"
+            className="min-h-[36px] md:min-h-[28px] px-1.5 text-2xs font-mono-num rounded-[2px] border border-[#292929] bg-[#141414] text-[#CBD5E1] hover:border-[#FF9B45] hover:text-[#FF9B45] shrink-0"
           >
             -2
           </button>
@@ -693,11 +704,11 @@ export function CamshaftViewport({
             onClick={() =>
               onChangeManualCrankDeg(((Math.round(manualCrankDeg) + 2) % 720 + 720) % 720)
             }
-            className="min-h-[28px] px-1.5 text-[10px] font-mono-num rounded-[2px] border border-[#292929] bg-[#141414] text-[#CBD5E1] hover:border-[#FF9B45] hover:text-[#FF9B45] shrink-0"
+            className="min-h-[36px] md:min-h-[28px] px-1.5 text-2xs font-mono-num rounded-[2px] border border-[#292929] bg-[#141414] text-[#CBD5E1] hover:border-[#FF9B45] hover:text-[#FF9B45] shrink-0"
           >
             +2
           </button>
-          <span className="font-mono-num text-[11px] text-[#FF9B45] shrink-0 whitespace-nowrap text-right">
+          <span className="font-mono-num text-caption text-[#FF9B45] shrink-0 whitespace-nowrap text-right">
             {manualCrankDeg}CA / {(manualCrankDeg * 0.5).toFixed(0)}Cam
           </span>
         </div>
@@ -713,7 +724,7 @@ export function CamshaftViewport({
               key={snap.label}
               type="button"
               onClick={() => onChangeManualCrankDeg(snap.deg)}
-              className="w-full md:w-auto min-h-[32px] md:min-h-[28px] px-1.5 sm:px-2 text-[10px] font-mono-num rounded-[2px] border border-[#292929] bg-[#141414] text-[#CBD5E1] hover:border-[#FF9B45] hover:text-[#FF9B45] inline-flex items-center justify-center text-center whitespace-nowrap"
+              className="w-full md:w-auto min-h-[36px] md:min-h-[28px] px-1.5 sm:px-2 text-2xs font-mono-num rounded-[2px] border border-[#292929] bg-[#141414] text-[#CBD5E1] hover:border-[#FF9B45] hover:text-[#FF9B45] inline-flex items-center justify-center text-center whitespace-nowrap"
             >
               {snap.label}
             </button>
@@ -721,7 +732,7 @@ export function CamshaftViewport({
         </div>
 
         <div className="flex items-center gap-2 bg-[#0D0D0D] border border-[#292929] rounded-[2px] px-2.5 py-1.5 w-full md:w-auto shrink-0">
-          <label htmlFor="cam-explode-slider" className="text-[11px] text-[#8A8A8A] shrink-0">
+          <label htmlFor="cam-explode-slider" className="text-caption text-[#A1A1AA] shrink-0">
             Explode
           </label>
           <SafeRangeSlider
@@ -733,7 +744,7 @@ export function CamshaftViewport({
             onChange={(val) => setAssemblyProgress(val / 100)}
             className="flex-1 md:w-20 h-1.5 bg-[#292929] accent-[#00D9FF] rounded-[1px]"
           />
-          <span className="font-mono-num text-[11px] text-[#00D9FF] w-9 shrink-0 text-right">
+          <span className="font-mono-num text-caption text-[#00D9FF] w-9 shrink-0 text-right">
             {explodePct}%
           </span>
         </div>

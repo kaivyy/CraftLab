@@ -184,7 +184,7 @@ export function CalculatorView() {
         <h1 className="text-lg sm:text-xl font-semibold text-[#F5F5F5]">
           Global Engineering Calculator
         </h1>
-        <p className="text-xs text-[#8A8A8A] mt-0.5">
+        <p className="text-xs text-[#A1A1AA] mt-0.5">
           Unit-aware scientific formula engine with SI dimensional analysis, explicit equations, assumptions, and restricted safe expression sheet.
         </p>
       </div>
@@ -195,7 +195,7 @@ export function CalculatorView() {
           <Panel title="Formula Catalog" subtitle={`${filtered.length} matching formulas`}>
             <div className="space-y-2 mb-3">
               <div className="relative">
-                <Search className="w-3.5 h-3.5 text-[#8A8A8A] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+                <Search className="w-3.5 h-3.5 text-[#A1A1AA] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
                 <label htmlFor="calc-search" className="sr-only">
                   Search engineering formulas
                 </label>
@@ -241,7 +241,7 @@ export function CalculatorView() {
                       }`}
                     >
                       <div className="font-medium truncate">{f.name}</div>
-                      <div className="font-mono-num text-[11px] text-[#00D9FF] mt-0.5 truncate">
+                      <div className="font-mono-num text-caption text-[#00D9FF] mt-0.5 truncate">
                         {f.expression}
                       </div>
                     </button>
@@ -249,7 +249,7 @@ export function CalculatorView() {
                 );
               })}
               {filtered.length === 0 && (
-                <li className="text-xs text-[#8A8A8A] py-4 text-center">No formulas match your filter.</li>
+                <li className="text-xs text-[#A1A1AA] py-4 text-center">No formulas match your filter.</li>
               )}
             </ul>
           </Panel>
@@ -273,7 +273,7 @@ export function CalculatorView() {
           >
             {/* Equation Banner */}
             <div className="bg-[#080808] border border-[#292929] rounded-[2px] px-3 py-2.5 mb-3">
-              <div className="text-[11px] text-[#8A8A8A] mb-1">Governing Equation</div>
+              <div className="text-caption text-[#A1A1AA] mb-1">Governing Equation</div>
               <div className="font-mono-num text-base text-[#00D9FF] font-semibold">
                 {formula.expression}
               </div>
@@ -311,7 +311,7 @@ export function CalculatorView() {
                         </label>
                         <FitStatusBadge status={varHealth.status} text={varHealth.badgeText} />
                       </div>
-                      <span className="text-[11px] text-[#8A8A8A] block truncate">
+                      <span className="text-caption text-[#A1A1AA] block truncate">
                         {varHealth.status === 'optimal' ? v.description : varHealth.reason}
                       </span>
                     </div>
@@ -360,7 +360,7 @@ export function CalculatorView() {
               {evalOutput?.ok ? (
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
-                    <div className="text-[11px] text-[#8A8A8A]">
+                    <div className="text-caption text-[#A1A1AA]">
                       {formula.output.name} ({formula.output.symbol})
                     </div>
                     <div className="flex items-baseline gap-2 mt-0.5">
@@ -380,7 +380,7 @@ export function CalculatorView() {
                         ))}
                       </select>
                     </div>
-                    <div className="font-mono-num text-[11px] text-[#8A8A8A] mt-1">
+                    <div className="font-mono-num text-caption text-[#A1A1AA] mt-1">
                       Internal SI value:{' '}
                       {formatEngineeringNumber(evalOutput.res.valueSI, {
                         rule: preferences.roundingRule,
@@ -481,7 +481,7 @@ export function CalculatorView() {
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {customVars.map((cv, idx) => (
                   <div key={idx} className="bg-[#171717] border border-[#292929] p-2 rounded-[2px]">
-                    <label htmlFor={`cvar-${idx}`} className="block font-mono-num text-[11px] text-[#8A8A8A] mb-1">
+                    <label htmlFor={`cvar-${idx}`} className="block font-mono-num text-caption text-[#A1A1AA] mb-1">
                       {cv.name}
                     </label>
                     <input
@@ -503,7 +503,7 @@ export function CalculatorView() {
                 ))}
               </div>
               <div className="flex items-center justify-between bg-[#080808] border border-[#292929] rounded-[2px] px-3 py-2 text-xs">
-                <span className="inline-flex items-center gap-1.5 text-[#8A8A8A]">
+                <span className="inline-flex items-center gap-1.5 text-[#A1A1AA]">
                   <Play className="w-3.5 h-3.5 text-[#00D9FF]" aria-hidden="true" />
                   Evaluated Scalar Output:
                 </span>
@@ -532,7 +532,7 @@ export function CalculatorView() {
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs border-collapse">
                   <thead>
-                    <tr className="border-b border-[#292929] text-[#8A8A8A]">
+                    <tr className="border-b border-[#292929] text-[#A1A1AA]">
                       <th className="py-1.5 pr-2">Formula</th>
                       <th className="py-1.5 px-2">Result</th>
                       <th className="py-1.5 px-2">Provenance</th>
@@ -553,7 +553,7 @@ export function CalculatorView() {
                         <td className="py-1.5 px-2">
                           <ProvenanceTag provenance={item.provenance} compact />
                         </td>
-                        <td className="py-1.5 pl-2 font-mono-num text-[11px] text-[#8A8A8A]">
+                        <td className="py-1.5 pl-2 font-mono-num text-caption text-[#A1A1AA]">
                           {new Date(item.timestamp).toLocaleTimeString()}
                         </td>
                       </tr>

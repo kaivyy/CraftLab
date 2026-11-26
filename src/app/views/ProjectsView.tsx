@@ -82,7 +82,7 @@ export function ProjectsView() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#292929] pb-3">
         <div>
           <h1 className="text-lg sm:text-xl font-semibold text-[#F5F5F5]">Projects Registry</h1>
-          <p className="text-xs text-[#8A8A8A] mt-0.5">
+          <p className="text-xs text-[#A1A1AA] mt-0.5">
             Create, version, duplicate, archive, and organize engineering projects stored in IndexedDB.
           </p>
         </div>
@@ -109,7 +109,7 @@ export function ProjectsView() {
       <div className="flex flex-col md:flex-row gap-2.5 items-stretch md:items-center justify-between bg-[#111111] border border-[#292929] p-2.5 rounded-[3px]">
         <div className="relative flex-1 min-w-0">
           <Search
-            className="w-4 h-4 text-[#8A8A8A] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+            className="w-4 h-4 text-[#A1A1AA] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
             aria-hidden="true"
           />
           <label htmlFor="project-search" className="sr-only">
@@ -187,12 +187,12 @@ export function ProjectsView() {
                 action={
                   <div className="flex items-center gap-1.5">
                     {proj.isExample && (
-                      <span className="border border-[#F2B84B]/40 bg-[#F2B84B]/10 text-[#F2B84B] text-[10px] px-1.5 py-0.5 rounded-[2px]">
+                      <span className="border border-[#F2B84B]/40 bg-[#F2B84B]/10 text-[#F2B84B] text-2xs px-1.5 py-0.5 rounded-[2px]">
                         Example
                       </span>
                     )}
                     {proj.archived && (
-                      <span className="border border-[#8A8A8A]/40 bg-[#171717] text-[#8A8A8A] text-[10px] px-1.5 py-0.5 rounded-[2px]">
+                      <span className="border border-[#8A8A8A]/40 bg-[#171717] text-[#A1A1AA] text-2xs px-1.5 py-0.5 rounded-[2px]">
                         Archived
                       </span>
                     )}
@@ -202,13 +202,13 @@ export function ProjectsView() {
                 <p className="text-xs text-[#D4D4D4] leading-relaxed">{proj.description}</p>
 
                 {proj.customParameters?.keySpec ? (
-                  <div className="mt-2.5 grid grid-cols-2 gap-2 font-mono-num text-[11px]">
+                  <div className="mt-2.5 grid grid-cols-2 gap-2 font-mono-num text-caption">
                     <div className="bg-[#171717] border border-[#292929] px-2 py-1.5 rounded-[2px]">
-                      <span className="block text-[#8A8A8A] text-[10px]">Configuration</span>
+                      <span className="block text-[#A1A1AA] text-2xs">Configuration</span>
                       <span className="text-[#00D9FF] truncate block">{proj.customParameters.keySpec}</span>
                     </div>
                     <div className="bg-[#171717] border border-[#292929] px-2 py-1.5 rounded-[2px]">
-                      <span className="block text-[#8A8A8A] text-[10px]">Snapshots</span>
+                      <span className="block text-[#A1A1AA] text-2xs">Snapshots</span>
                       <span className="text-[#00D9FF]">{proj.versions.length}</span>
                     </div>
                   </div>
@@ -226,21 +226,21 @@ export function ProjectsView() {
                         ? `CR ${pis.compressionRatio.toFixed(1)}:1 | ${pis.valvesPerCyl}V ${pis.layout}`
                         : 'Workshop Build';
                     return (
-                      <div className="mt-2.5 grid grid-cols-1 sm:grid-cols-3 gap-2 font-mono-num text-[11px]">
+                      <div className="mt-2.5 grid grid-cols-1 sm:grid-cols-3 gap-2 font-mono-num text-caption">
                         <div className="bg-[#171717] border border-[#292929] px-2 py-1.5 rounded-[2px]">
-                          <span className="block text-[#8A8A8A] text-[10px]">Displacement</span>
+                          <span className="block text-[#A1A1AA] text-2xs">Displacement</span>
                           <span className="text-[#F5F5F5]">
                             {dispCc.toFixed(1)} cc ({boreMm.toFixed(1)}x{strokeMm.toFixed(1)})
                           </span>
                         </div>
                         <div className="bg-[#171717] border border-[#292929] px-2 py-1.5 rounded-[2px]">
-                          <span className="block text-[#8A8A8A] text-[10px]">
+                          <span className="block text-[#A1A1AA] text-2xs">
                             {cam ? 'Cam Spec' : 'Engine Spec'}
                           </span>
                           <span className="text-[#28C78A] truncate block">{specLabel}</span>
                         </div>
                         <div className="bg-[#171717] border border-[#292929] px-2 py-1.5 rounded-[2px]">
-                          <span className="block text-[#8A8A8A] text-[10px]">Snapshots</span>
+                          <span className="block text-[#A1A1AA] text-2xs">Snapshots</span>
                           <span className="text-[#00D9FF]">{proj.versions.length}</span>
                         </div>
                       </div>
@@ -248,17 +248,17 @@ export function ProjectsView() {
                   })()
                 ) : (
                   proj.aircraftData && (
-                    <div className="mt-2.5 grid grid-cols-3 gap-2 font-mono-num text-[11px]">
+                    <div className="mt-2.5 grid grid-cols-3 gap-2 font-mono-num text-caption">
                       <div className="bg-[#171717] border border-[#292929] px-2 py-1.5 rounded-[2px]">
-                        <span className="block text-[#8A8A8A] text-[10px]">Wingspan</span>
+                        <span className="block text-[#A1A1AA] text-2xs">Wingspan</span>
                         <span className="text-[#F5F5F5]">{proj.aircraftData.geometry.wingspanMm} mm</span>
                       </div>
                       <div className="bg-[#171717] border border-[#292929] px-2 py-1.5 rounded-[2px]">
-                        <span className="block text-[#8A8A8A] text-[10px]">Length</span>
+                        <span className="block text-[#A1A1AA] text-2xs">Length</span>
                         <span className="text-[#F5F5F5]">{proj.aircraftData.geometry.overallLengthMm} mm</span>
                       </div>
                       <div className="bg-[#171717] border border-[#292929] px-2 py-1.5 rounded-[2px]">
-                        <span className="block text-[#8A8A8A] text-[10px]">Snapshots</span>
+                        <span className="block text-[#A1A1AA] text-2xs">Snapshots</span>
                         <span className="text-[#00D9FF]">{proj.versions.length}</span>
                       </div>
                     </div>
@@ -266,7 +266,7 @@ export function ProjectsView() {
                 )}
 
                 {proj.versions.length > 0 && (
-                  <div className="mt-2.5 text-[11px] text-[#8A8A8A] border-t border-[#292929] pt-2">
+                  <div className="mt-2.5 text-caption text-[#A1A1AA] border-t border-[#292929] pt-2">
                     Latest snapshot:{' '}
                     <span className="text-[#F5F5F5] font-medium">{proj.versions[0].label}</span> (
                     {new Date(proj.versions[0].createdAt).toLocaleDateString()})

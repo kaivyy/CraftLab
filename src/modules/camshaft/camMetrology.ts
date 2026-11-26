@@ -62,7 +62,13 @@ export type CamReferenceDiagramId =
   | 'tdc_piston_stop'
   | 'rocker_ratio_geometry'
   | 'regrind_vs_weldup'
-  | 'ptv_clay_coilbind';
+  | 'ptv_clay_coilbind'
+  | 'automotive_poly_nose'
+  | 'asymmetric_flank_ratio'
+  | 'eccentric_oscillating_follower'
+  | 'spring_heights_coilbind'
+  | 'quasistatic_float_kinematics'
+  | 'piston_cam_live_link';
 
 export interface WorkshopImplementationPhase {
   id: string;
@@ -481,6 +487,36 @@ export const METROLOGY_SCIENTIFIC_REFERENCES: MetrologyReferenceItem[] = [
     code: 'OEM Factory Manuals',
     title: 'Honda K1A (BeAT), K2S (Vario 160), MC51 (CBR250RR), Suzuki FU150SC (Satria F150), Kawasaki EX250P (Ninja 250)',
     scope: 'Spesifikasi pabrik bore x stroke, rasio kompresi, diameter klep, celah klep dingin, serta standar/limit tinggi lobe.',
+  },
+  {
+    id: 'rothbart_cam',
+    code: 'Harold A. Rothbart',
+    title: 'Cam Design Handbook (McGraw-Hill, 2004)',
+    scope: 'Kinematika follower berosilasi, batas sudut tekan lengan pivot (<= 35 deg nominal), desain kurva rise-return, dan radius kelengkungan ujung nose.',
+  },
+  {
+    id: 'fritsch_carlson',
+    code: 'Fritsch & Carlson (1980)',
+    title: 'Monotone Piecewise Cubic Interpolation (SIAM J. Numer. Anal. 17(2):238-246)',
+    scope: 'Pembatas kemiringan kubik Hermite monotonik periodik untuk mencegah overshoot di sekitar take-up celah klep (lash) dan menjaga kontinuitas turunan pertama.',
+  },
+  {
+    id: 'shigley_springs',
+    code: 'Budynas & Nisbett (Shigley Ch. 3 & 10)',
+    title: "Shigley's Mechanical Engineering Design (McGraw-Hill)",
+    scope: 'Gelombang surge helikal pegas katup (Eq. 10-37), perhitungan tinggi solid coil bind, massa aktif kawat baja, serta tegangan kontak garis Hertz.',
+  },
+  {
+    id: 'heywood_ice',
+    code: 'John B. Heywood',
+    title: 'Internal Combustion Engine Fundamentals (McGraw-Hill, 1988/2018, Ch. 2 & 6)',
+    scope: 'Persamaan kedalaman slider-crank piston-konrod (L > r), rasio kompresi dinamis (DCR) dari penutupan klep hisap (IVC), serta modulasi efisiensi volumetrik (VE).',
+  },
+  {
+    id: 'sae_j604',
+    code: 'SAE J604',
+    title: 'SAE International Engine Valve Timing Measurement Standard',
+    scope: 'Standar pembacaan bukaan/penutupan katup pada tinggi cek 0.1524 mm (0.006 in) & 1.27 mm (0.050 in) serta konvensi siklus 4-langkah 720 degCA.',
   },
 ];
 

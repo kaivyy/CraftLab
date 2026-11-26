@@ -1,3 +1,5 @@
+import { validateCamshaftDesignParams } from './camInputSchema';
+import { sampleCamProfileAtDegCam } from './camProfileSampling';
 import type {
   CamProfileSample,
   CamshaftDesignParams,
@@ -82,71 +84,11 @@ function interpolateLobeLiftsAtLocalCamDeg(
   profile: CamProfileSample[],
   signedLobeDegCam: number
 ): { camLiftMm: number; valveLiftMm: number } {
-  const n = profile.length;
-  if (n === 0 || !Number.isFinite(signedLobeDegCam)) {
+  if (!Array.isArray(profile) || profile.length === 0 || !Number.isFinite(signedLobeDegCam)) {
     return { camLiftMm: 0, valveLiftMm: 0 };
   }
-  if (n === 1) {
-    return { camLiftMm: profile[0].camLiftMm, valveLiftMm: profile[0].valveLiftMm };
-  }
-
-  const wrapped360 = (((signedLobeDegCam + 180) % 360) + 360) % 360;
-  const expectedStep = 360 / n;
-  if (
-    Math.abs(profile[0].camAngleDeg - -180) < 1e-5 &&
-    Math.abs(profile[1].camAngleDeg - (-180 + expectedStep)) < 1e-5
-  ) {
-    const pos = (wrapped360 / 360) * n;
-    const baseIdx = Math.floor(pos);
-    const i0 = baseIdx % n;
-    const i1 = (i0 + 1) % n;
-    const t = pos - baseIdx;
-    const s0 = profile[i0];
-    const s1 = profile[i1];
-    return {
-      camLiftMm: s0.camLiftMm + (s1.camLiftMm - s0.camLiftMm) * t,
-      valveLiftMm: s0.valveLiftMm + (s1.valveLiftMm - s0.valveLiftMm) * t,
-    };
-  }
-
-  // Fallback for non-uniform sorted camAngleDeg profiles in [-180, 180)
-  const alpha = wrapped360 - 180;
-  if (alpha <= profile[0].camAngleDeg) {
-    const s0 = profile[n - 1];
-    const s1 = profile[0];
-    const span = s1.camAngleDeg + 360 - s0.camAngleDeg;
-    const t = span > 1e-9 ? (alpha + 360 - s0.camAngleDeg) / span : 0;
-    return {
-      camLiftMm: s0.camLiftMm + (s1.camLiftMm - s0.camLiftMm) * t,
-      valveLiftMm: s0.valveLiftMm + (s1.valveLiftMm - s0.valveLiftMm) * t,
-    };
-  }
-  if (alpha >= profile[n - 1].camAngleDeg) {
-    const s0 = profile[n - 1];
-    const s1 = profile[0];
-    const span = s1.camAngleDeg + 360 - s0.camAngleDeg;
-    const t = span > 1e-9 ? (alpha - s0.camAngleDeg) / span : 0;
-    return {
-      camLiftMm: s0.camLiftMm + (s1.camLiftMm - s0.camLiftMm) * t,
-      valveLiftMm: s0.valveLiftMm + (s1.valveLiftMm - s0.valveLiftMm) * t,
-    };
-  }
-
-  let lo = 0;
-  let hi = n - 1;
-  while (hi - lo > 1) {
-    const mid = (lo + hi) >> 1;
-    if (profile[mid].camAngleDeg <= alpha) lo = mid;
-    else hi = mid;
-  }
-  const s0 = profile[lo];
-  const s1 = profile[hi];
-  const span = s1.camAngleDeg - s0.camAngleDeg;
-  const t = span > 1e-9 ? (alpha - s0.camAngleDeg) / span : 0;
-  return {
-    camLiftMm: s0.camLiftMm + (s1.camLiftMm - s0.camLiftMm) * t,
-    valveLiftMm: s0.valveLiftMm + (s1.valveLiftMm - s0.valveLiftMm) * t,
-  };
+  const sample = sampleCamProfileAtDegCam(profile, signedLobeDegCam);
+  return { camLiftMm: sample.camLiftMm, valveLiftMm: sample.valveLiftMm };
 }
 
 function classifyValveState(
@@ -179,7 +121,8 @@ export function evaluateValveLiftAtCrankAngle(
   activeThresholdMm: number = VALVE_TIMING_STANDARD_THRESHOLDS_MM.seat_zero
 ): ValveTimingPointInspection {
   const crankNorm = normalizeCrankAngleDeg(crankAngleDeg);
-  const camNorm = crankToCamAngleDeg(crankNorm, 0);
+  const safeTrimDegCam = Number.isFinite(phaseTrimDegCam) ? phaseTrimDegCam : 0;
+  const camNorm = crankToCamAngleDeg(crankNorm, -safeTrimDegCam);
   const stroke = getFourStrokeAtCrankAngle(crankNorm);
   const safeThreshold =
     Number.isFinite(activeThresholdMm) && activeThresholdMm > 0
@@ -250,20 +193,28 @@ export function evaluateValveLiftAtCrankAngle(
 
 /**
  * Exact slider-crank piston crown depth below TDC (mm) at crankAngleFromTdcRad.
+ * Returns NaN when stroke <= 0 or connecting rod length violates L > r (crank radius).
  */
 export function computeSliderCrankDepthMm(
   crankAngleFromTdcRad: number,
   strokeMm: number,
   conRodLengthMm: number,
-  minRodRatio = 1.05
+  _minRodRatio = 1.05
 ): number {
+  if (
+    !Number.isFinite(crankAngleFromTdcRad) ||
+    !Number.isFinite(strokeMm) ||
+    !Number.isFinite(conRodLengthMm) ||
+    strokeMm <= 0 ||
+    conRodLengthMm <= strokeMm * 0.5
+  ) {
+    return Number.NaN;
+  }
   const r = strokeMm * 0.5;
-  const lRod = Math.max(r * minRodRatio, conRodLengthMm);
   const rSin = r * Math.sin(crankAngleFromTdcRad);
-  return (
-    r * (1 - Math.cos(crankAngleFromTdcRad)) +
-    (lRod - Math.sqrt(Math.max(0, lRod * lRod - rSin * rSin)))
-  );
+  const underRoot = conRodLengthMm * conRodLengthMm - rSin * rSin;
+  if (underRoot < 0) return Number.NaN;
+  return r * (1 - Math.cos(crankAngleFromTdcRad)) + (conRodLengthMm - Math.sqrt(underRoot));
 }
 
 export function computeDynamicCompressionRatioFromIvc(
@@ -396,6 +347,144 @@ interface SingleLobeCrossingScan {
   issueCode?: string;
 }
 
+const MIN_MULTI_PEAK_PROMINENCE_MM = 0.05;
+
+/**
+ * Classifies distinct local maxima above `thresholdMm` across a periodic 360 degCam profile.
+ * Adjacent local maxima separated by a saddle shallower than 0.05 mm are merged so cubic
+ * spline rounding noise never registers as a multi-peak cam lobe.
+ */
+export function classifyLobePeaks(
+  profile: CamProfileSample[],
+  thresholdMm: number
+): { peakCount: number; peakAnglesCamDeg: number[]; minValleyDepthMm: number } {
+  if (!Array.isArray(profile) || profile.length < 3 || !Number.isFinite(thresholdMm)) {
+    return { peakCount: 0, peakAnglesCamDeg: [], minValleyDepthMm: 0 };
+  }
+
+  // Strip periodic duplicate endpoint (e.g. -180 and +180) so wrap-around index arithmetic is continuous
+  const hasSeamDuplicate =
+    profile.length > 3 &&
+    Math.abs(profile[profile.length - 1].camAngleDeg - profile[0].camAngleDeg - 360) < 0.05;
+  const ring = hasSeamDuplicate ? profile.slice(0, -1) : profile;
+  const n = ring.length;
+  const lifts = ring.map((s) => (Number.isFinite(s.valveLiftMm) ? Math.max(0, s.valveLiftMm) : 0));
+
+  let minLift = Infinity;
+  let maxLift = -Infinity;
+  for (let i = 0; i < n; i++) {
+    if (lifts[i] < minLift) minLift = lifts[i];
+    if (lifts[i] > maxLift) maxLift = lifts[i];
+  }
+  if (maxLift <= thresholdMm) {
+    return { peakCount: 0, peakAnglesCamDeg: [], minValleyDepthMm: 0 };
+  }
+  if (maxLift - minLift <= 1e-9) {
+    return { peakCount: 1, peakAnglesCamDeg: [ring[0].camAngleDeg], minValleyDepthMm: 0 };
+  }
+
+  // Start scan at a strict change boundary so a plateau straddling index 0 stays intact
+  let startIdx = 0;
+  for (let i = 0; i < n; i++) {
+    if (Math.abs(lifts[i] - lifts[(i - 1 + n) % n]) > 1e-9) {
+      startIdx = i;
+      break;
+    }
+  }
+
+  interface CandidatePeak {
+    ringIdx: number;
+    camAngleDeg: number;
+    peakLiftMm: number;
+  }
+
+  const candidates: CandidatePeak[] = [];
+  let offset = 0;
+  while (offset < n) {
+    const idx = (startIdx + offset) % n;
+    const h = lifts[idx];
+    let runLen = 1;
+    while (offset + runLen < n && Math.abs(lifts[(startIdx + offset + runLen) % n] - h) <= 1e-9) {
+      runLen++;
+    }
+    const prevVal = lifts[(startIdx + offset - 1 + n) % n];
+    const nextVal = lifts[(startIdx + offset + runLen) % n];
+    if (h > thresholdMm && prevVal < h - 1e-9 && nextVal < h - 1e-9) {
+      const midIdx = (startIdx + offset + Math.floor((runLen - 1) / 2)) % n;
+      candidates.push({
+        ringIdx: midIdx,
+        camAngleDeg: ring[midIdx].camAngleDeg,
+        peakLiftMm: h,
+      });
+    }
+    offset += runLen;
+  }
+
+  if (candidates.length === 0) {
+    return { peakCount: 0, peakAnglesCamDeg: [], minValleyDepthMm: 0 };
+  }
+  if (candidates.length === 1) {
+    return {
+      peakCount: 1,
+      peakAnglesCamDeg: [candidates[0].camAngleDeg],
+      minValleyDepthMm: 0,
+    };
+  }
+
+  const saddleDropBetween = (a: CandidatePeak, b: CandidatePeak): number => {
+    let valleyMin = Infinity;
+    let cur = a.ringIdx;
+    while (true) {
+      if (lifts[cur] < valleyMin) valleyMin = lifts[cur];
+      if (cur === b.ringIdx) break;
+      cur = (cur + 1) % n;
+    }
+    return Math.min(a.peakLiftMm, b.peakLiftMm) - valleyMin;
+  };
+
+  // Merge neighboring maxima separated by an insignificant dip (< MIN_MULTI_PEAK_PROMINENCE_MM)
+  const filtered = [...candidates];
+  while (filtered.length > 1) {
+    let minDrop = Infinity;
+    let minPairIdx = -1;
+    for (let k = 0; k < filtered.length; k++) {
+      const nextK = (k + 1) % filtered.length;
+      const drop = saddleDropBetween(filtered[k], filtered[nextK]);
+      if (drop < minDrop) {
+        minDrop = drop;
+        minPairIdx = k;
+      }
+    }
+    if (minDrop >= MIN_MULTI_PEAK_PROMINENCE_MM || minPairIdx < 0) {
+      break;
+    }
+    const aIdx = minPairIdx;
+    const bIdx = (minPairIdx + 1) % filtered.length;
+    const dropIdx = filtered[aIdx].peakLiftMm < filtered[bIdx].peakLiftMm ? aIdx : bIdx;
+    filtered.splice(dropIdx, 1);
+  }
+
+  if (filtered.length <= 1) {
+    return {
+      peakCount: filtered.length,
+      peakAnglesCamDeg: filtered.map((p) => p.camAngleDeg),
+      minValleyDepthMm: 0,
+    };
+  }
+
+  let minValleyDepthMm = Infinity;
+  for (let k = 0; k < filtered.length; k++) {
+    const drop = saddleDropBetween(filtered[k], filtered[(k + 1) % filtered.length]);
+    if (drop < minValleyDepthMm) minValleyDepthMm = drop;
+  }
+
+  return {
+    peakCount: filtered.length,
+    peakAnglesCamDeg: filtered.map((p) => p.camAngleDeg),
+    minValleyDepthMm: Number.isFinite(minValleyDepthMm) ? minValleyDepthMm : 0,
+  };
+}
+
 function scanSingleLobeCrossings(
   lobeLabel: 'Intake' | 'Exhaust',
   profile: CamProfileSample[],
@@ -403,6 +492,7 @@ function scanSingleLobeCrossings(
   thresholdMm: number
 ): SingleLobeCrossingScan {
   const { peakLiftMm, peakCrankAngleDeg } = findProfilePeakOnCycle(profile, nominalCenterCA);
+  const peakSummary = classifyLobePeaks(profile, thresholdMm);
   if (peakLiftMm <= 1e-6) {
     return {
       available: false,
@@ -488,7 +578,8 @@ function scanSingleLobeCrossings(
 
   const openCrankDeg = sortedUp[0];
   const closeCrankDeg = sortedDown[sortedDown.length - 1];
-  const isMulti = upwardCrossings.length > 1 || downwardCrossings.length > 1;
+  const isMultiPeak = peakSummary.peakCount > 1;
+  const isMultiCrossing = upwardCrossings.length > 1 || downwardCrossings.length > 1;
 
   return {
     available: true,
@@ -498,11 +589,17 @@ function scanSingleLobeCrossings(
     closeCrossingCount: downwardCrossings.length,
     peakLiftMm,
     peakCrankAngleDeg,
-    status: isMulti ? 'Warning' : 'Valid',
-    issueCode: isMulti ? `${lobeLabel.toUpperCase()}_MULTIPLE_CROSSINGS` : undefined,
-    issueMessage: isMulti
-      ? `${lobeLabel} profile crossed ${thresholdMm.toFixed(3)} mm ${upwardCrossings.length} times rising and ${downwardCrossings.length} times falling; outer envelope is reported.`
-      : undefined,
+    status: isMultiPeak || isMultiCrossing ? 'Warning' : 'Valid',
+    issueCode: isMultiPeak
+      ? `${lobeLabel.toUpperCase()}_MULTI_PEAK_PROFILE`
+      : isMultiCrossing
+        ? `${lobeLabel.toUpperCase()}_MULTIPLE_CROSSINGS`
+        : undefined,
+    issueMessage: isMultiPeak
+      ? `${lobeLabel} profile exhibits ${peakSummary.peakCount} distinct lift peaks above ${thresholdMm.toFixed(3)} mm (min valley depth ${peakSummary.minValleyDepthMm.toFixed(2)} mm); outer threshold crossings are reported.`
+      : isMultiCrossing
+        ? `${lobeLabel} profile crossed ${thresholdMm.toFixed(3)} mm ${upwardCrossings.length} times rising and ${downwardCrossings.length} times falling; outer envelope is reported.`
+        : undefined,
   };
 }
 
@@ -1003,6 +1100,16 @@ export function computeValveTimingAnalysis(
         : params.checkingLiftMm;
 
   const invalidIssues: ValveTimingValidationIssue[] = [];
+  const paramValidation = validateCamshaftDesignParams(params);
+  if (!paramValidation.valid) {
+    for (const issue of paramValidation.issues) {
+      invalidIssues.push({
+        code: issue.code,
+        status: 'Invalid Input',
+        message: issue.message,
+      });
+    }
+  }
 
   if (
     !params ||

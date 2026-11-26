@@ -10,7 +10,7 @@ export function DocumentationView() {
         <h1 className="text-lg sm:text-xl font-semibold text-[#F5F5F5]">
           CRAFTLAB Engineering Documentation
         </h1>
-        <p className="text-xs text-[#8A8A8A] mt-0.5">
+        <p className="text-xs text-[#A1A1AA] mt-0.5">
           Platform architecture, coordinate conventions, scientific verification policy, and module extension guidelines.
         </p>
       </div>
@@ -19,19 +19,19 @@ export function DocumentationView() {
         <Panel title="Coordinate & Symmetry Convention">
           <dl className="space-y-2 text-xs">
             <div>
-              <dt className="text-[#8A8A8A]">Longitudinal Axis (X)</dt>
+              <dt className="text-[#A1A1AA]">Longitudinal Axis (X)</dt>
               <dd className="font-mono-num text-[#F5F5F5]">{COORDINATE_CONVENTION.xAxis}</dd>
             </div>
             <div>
-              <dt className="text-[#8A8A8A]">Vertical Axis (Y)</dt>
+              <dt className="text-[#A1A1AA]">Vertical Axis (Y)</dt>
               <dd className="font-mono-num text-[#F5F5F5]">{COORDINATE_CONVENTION.yAxis}</dd>
             </div>
             <div>
-              <dt className="text-[#8A8A8A]">Lateral Axis (Z)</dt>
+              <dt className="text-[#A1A1AA]">Lateral Axis (Z)</dt>
               <dd className="font-mono-num text-[#F5F5F5]">{COORDINATE_CONVENTION.zAxis}</dd>
             </div>
             <div>
-              <dt className="text-[#8A8A8A]">Symmetry Reference Plane</dt>
+              <dt className="text-[#A1A1AA]">Symmetry Reference Plane</dt>
               <dd className="font-mono-num text-[#00D9FF]">{COORDINATE_CONVENTION.symmetryPlane}</dd>
             </div>
           </dl>
@@ -76,7 +76,7 @@ export function DocumentationView() {
           {ENGINEERING_MODULES.map((m) => (
             <div key={m.id} className="bg-[#171717] border border-[#292929] p-2.5 rounded-[2px]">
               <div className="font-semibold text-[#F5F5F5]">{m.name}</div>
-              <div className="font-mono-num text-[11px] text-[#00D9FF] mt-0.5">
+              <div className="font-mono-num text-caption text-[#00D9FF] mt-0.5">
                 moduleId: {m.id} | status: {m.status}
               </div>
             </div>

@@ -364,7 +364,7 @@ export function RealF22Model({
 
             {showLabels && !isIsolatedOut && (
               <Html position={[0, part.size[1] * 0.6 + 0.03, 0]} center distanceFactor={2.6} zIndexRange={[10, 0]}>
-                <div className="pointer-events-none select-none whitespace-nowrap bg-[#111111]/95 border border-[#00D9FF] px-1.5 py-0.5 text-[9px] sm:text-[10px] font-mono-num text-[#F5F5F5] rounded-[2px]">
+                <div className="pointer-events-none select-none whitespace-nowrap bg-[#111111]/95 border border-[#00D9FF] px-1.5 py-0.5 text-micro sm:text-2xs font-mono-num text-[#F5F5F5] rounded-[2px]">
                   {meta?.label ?? part.id}
                 </div>
               </Html>
@@ -404,7 +404,7 @@ export function RealF22Model({
               </mesh>
               {showLabels && (
                 <Html position={[0, bay.size[1] * 0.7 + 0.02, 0]} center distanceFactor={2.6} zIndexRange={[10, 0]}>
-                  <div className="pointer-events-none select-none whitespace-nowrap bg-[#111111]/95 border border-[#00D9FF] px-1.5 py-0.5 text-[9px] sm:text-[10px] font-mono-num text-[#F5F5F5] rounded-[2px]">
+                  <div className="pointer-events-none select-none whitespace-nowrap bg-[#111111]/95 border border-[#00D9FF] px-1.5 py-0.5 text-micro sm:text-2xs font-mono-num text-[#F5F5F5] rounded-[2px]">
                     {bay.label}
                   </div>
                 </Html>

@@ -93,8 +93,12 @@ export function evaluateCamshaftHealth(
   const tc = analysis.timingCard;
   const isFlat =
     params.followerType === 'flat_tappet' || params.followerType === 'mushroom_tappet';
-  const mat = CAM_MATERIALS[params.camMaterialId];
-  const fuel = CAM_FUEL_CHEMISTRY[params.fuelType];
+  const isOscillating =
+    params.followerType === 'finger_follower' || params.followerType === 'rocker_arm';
+  const phiOptMax = isOscillating ? 35.0 : 30.0;
+  const phiCritMax = isOscillating ? 39.0 : 36.0;
+  const mat = CAM_MATERIALS[params.camMaterialId] ?? CAM_MATERIALS.sae_4140_nitrided;
+  const fuel = CAM_FUEL_CHEMISTRY[params.fuelType] ?? CAM_FUEL_CHEMISTRY.pump_98;
 
   const fields: Record<string, ParameterHealthCheck> = {};
 
@@ -173,6 +177,19 @@ export function evaluateCamshaftHealth(
   });
 
   const systemChecks: ParameterHealthCheck[] = [
+    ...(analysis.inputValidation && !analysis.inputValidation.valid
+      ? [
+          {
+            key: 'cam_input_validation',
+            label: 'Input Parameter Validation',
+            status: 'critical' as const,
+            badgeText: 'INVALID INPUT',
+            reason: analysis.inputValidation.issues.map((i) => i.message).join(' '),
+            recommendedRange: 'Finite physical parameters and supported enum values',
+            reference: 'CraftLab Input Schema & Physical Bound Validator',
+          },
+        ]
+      : []),
     {
       key: 'cam_continuity',
       label: 'Motion Continuity (C1/C2/C3)',
@@ -190,31 +207,41 @@ export function evaluateCamshaftHealth(
       value: d.maxPressureAngleDeg,
       unit: 'deg',
       optMin: 0,
-      optMax: 30.0,
-      critMax: 36.0,
+      optMax: phiOptMax,
+      critMax: phiCritMax,
       lowMsg: 'Pressure angle within bounds.',
       overMsg: isFlat
         ? 'Flat tappet theoretical phi = 0 deg.'
-        : 'High pressure angle (> 30 deg) induces excessive side-thrust and follower guide wear.',
-      reference: 'Norton Cam Design Side-Thrust Limit (phi <= 30 deg)',
+        : isOscillating
+          ? 'High oscillating-follower pressure angle (> 35 deg) increases pivot bearing reaction and Hertz contact stress.'
+          : 'High pressure angle (> 30 deg) induces excessive side-thrust and follower guide wear.',
+      reference: isOscillating
+        ? 'Norton / Rothbart Oscillating Follower Pressure Angle Limit (phi <= 35 deg)'
+        : 'Norton Cam Design Side-Thrust Limit (phi <= 30 deg)',
     }),
     {
       key: 'cam_undercut',
       label: 'Curvature & Undercut Risk',
       status: d.undercutDetected
         ? 'critical'
-        : d.minCamCurvatureRadiusMm < (isFlat ? 3.0 : 1.8)
+        : d.minCamCurvatureRadiusMm <
+            Math.max(isFlat ? 3.0 : 1.8, (params.noseRadiusTargetMm ?? 0) * 0.85)
           ? 'over'
           : 'optimal',
       badgeText: d.undercutDetected
         ? 'UNDERCUT'
-        : d.minCamCurvatureRadiusMm < (isFlat ? 3.0 : 1.8)
+        : d.minCamCurvatureRadiusMm <
+            Math.max(isFlat ? 3.0 : 1.8, (params.noseRadiusTargetMm ?? 0) * 0.85)
           ? 'SHARP NOSE'
           : 'OPTIMAL',
       reason: d.undercutDetected
         ? `Curvature radius dropped to ${d.minCamCurvatureRadiusMm.toFixed(2)} mm (concave undercut / cusp)! Increase base circle diameter or reduce nose acceleration.`
-        : `Minimum cam surface radius ${d.minCamCurvatureRadiusMm.toFixed(2)} mm (${isFlat ? 'flat' : 'pitch ' + d.minPitchCurvatureRadiusMm.toFixed(2) + ' mm > roller ' + params.rollerRadiusMm + ' mm'}) avoids undercutting.`,
-      recommendedRange: isFlat ? 'rho_cam >= 3.0 mm' : `rho_pitch > ${params.rollerRadiusMm} mm`,
+        : d.minCamCurvatureRadiusMm < (params.noseRadiusTargetMm ?? 0) * 0.85
+          ? `Minimum nose curvature radius ${d.minCamCurvatureRadiusMm.toFixed(2)} mm is sharper than target ${params.noseRadiusTargetMm.toFixed(2)} mm; contact stress is elevated.`
+          : `Minimum cam surface radius ${d.minCamCurvatureRadiusMm.toFixed(2)} mm (${isFlat ? 'flat' : 'pitch ' + d.minPitchCurvatureRadiusMm.toFixed(2) + ' mm > roller ' + params.rollerRadiusMm + ' mm'}) avoids undercutting.`,
+      recommendedRange: isFlat
+        ? `rho_cam >= ${Math.max(3.0, (params.noseRadiusTargetMm ?? 3.0) * 0.85).toFixed(1)} mm`
+        : `rho_pitch > ${params.rollerRadiusMm} mm`,
       reference: 'Norton Eq. 8.27/8.35 Radius of Curvature & Undercut Limit',
     },
     camRangeCheck({
@@ -231,7 +258,7 @@ export function evaluateCamshaftHealth(
     }),
     {
       key: 'cam_valve_float',
-      label: 'Valve Float Margin',
+      label: 'Quasi-Static Valve Float Margin',
       status:
         d.predictedValveFloatRpm < params.designRpm
           ? 'critical'
@@ -246,10 +273,38 @@ export function evaluateCamshaftHealth(
             : 'SAFE',
       reason:
         d.predictedValveFloatRpm < params.designRpm
-          ? `Theoretical valve float predicted at ${d.predictedValveFloatRpm} RPM (< target ${params.designRpm} RPM)! Spring force cannot control nose deceleration (${d.maxIntakeNegAccelG.toFixed(0)} g).`
-          : `Predicted valve float ${d.predictedValveFloatRpm} RPM gives ${d.predictedValveFloatRpm - params.designRpm} RPM safety margin (surge order ${d.springSurgeHarmonicOrder}th harmonic).`,
+          ? `Quasi-static force balance predicts valve separation near ${d.predictedValveFloatRpm} RPM (< target ${params.designRpm} RPM)! Spring force cannot control nose deceleration (${d.maxIntakeNegAccelG.toFixed(0)} g).`
+          : `Quasi-static valve float limit ${d.predictedValveFloatRpm} RPM gives ${d.predictedValveFloatRpm - params.designRpm} RPM margin (surge order ${d.springSurgeHarmonicOrder}th harmonic, ${d.springSurgeMassSource}).`,
       recommendedRange: `>= ${Math.round(params.designRpm * 1.1)} RPM`,
-      reference: 'Blair Ch. 8 Dynamic Valve Separation & Spring Surge',
+      reference: 'Blair Ch. 8 Quasi-Static Separation & Spring Surge',
+    },
+    {
+      key: 'cam_spring_coil_bind',
+      label: 'Spring Coil Bind Clearance',
+      status:
+        d.springGeometryStatus !== 'Evaluated' || d.springCoilBindClearanceMm === null
+          ? 'low'
+          : d.springCoilBindClearanceMm < 1.0
+            ? 'critical'
+            : d.springCoilBindClearanceMm < 1.5
+              ? 'over'
+              : 'optimal',
+      badgeText:
+        d.springGeometryStatus !== 'Evaluated' || d.springCoilBindClearanceMm === null
+          ? 'NOT EVALUATED'
+          : d.springCoilBindClearanceMm <= 0
+            ? 'SOLID BIND'
+            : d.springCoilBindClearanceMm < 1.0
+              ? 'BIND HAZARD'
+              : d.springCoilBindClearanceMm < 1.5
+                ? 'TIGHT'
+                : 'SAFE',
+      reason:
+        d.springGeometryStatus !== 'Evaluated' || d.springCoilBindClearanceMm === null
+          ? 'Installed height and solid height are incomplete; lift-coupled coil bind clearance is not evaluated.'
+          : `Open height ${d.springOpenHeightMm?.toFixed(2)} mm vs solid height ${params.springSolidHeightMm?.toFixed(2)} mm leaves ${d.springCoilBindClearanceMm.toFixed(2)} mm coil bind clearance at peak valve lift.`,
+      recommendedRange: '>= 1.50 mm clearance',
+      reference: 'Shigley Helical Compression Spring Solid Height Margin',
     },
     camRangeCheck({
       key: 'cam_dcr_knock',
@@ -279,7 +334,7 @@ export function evaluateCamshaftHealth(
 
   const rawSuggestions: CoupledParameterSuggestion[] = [];
 
-  if (d.undercutDetected || d.maxPressureAngleDeg > 32) {
+  if (d.undercutDetected || d.maxPressureAngleDeg > (isOscillating ? 35 : 32)) {
     const recBase = Math.ceil(params.baseCircleDiameterMm + 4);
     rawSuggestions.push({
       id: 'cam_fix_undercut_base',

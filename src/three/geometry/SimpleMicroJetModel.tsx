@@ -754,7 +754,7 @@ export function SimpleMicroJetModel({
     if (!p.visible || !showLabels || p.opacity < 0.2) return null;
     return (
       <Html position={pos} center distanceFactor={2.6} zIndexRange={[10, 0]}>
-        <div className="pointer-events-none select-none whitespace-nowrap bg-[#111111]/95 border border-[#00D9FF] px-1.5 py-0.5 text-[9px] sm:text-[10px] font-mono-num text-[#F5F5F5] rounded-[2px]">
+        <div className="pointer-events-none select-none whitespace-nowrap bg-[#111111]/95 border border-[#00D9FF] px-1.5 py-0.5 text-micro sm:text-2xs font-mono-num text-[#F5F5F5] rounded-[2px]">
           {p.meta.label}
         </div>
       </Html>

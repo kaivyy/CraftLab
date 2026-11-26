@@ -1,6 +1,7 @@
 import { CAM_FUEL_CHEMISTRY, CAM_MATERIALS, computeCamshaftAnalysis } from './camMath';
 import { buildCamshaftAssemblySpec } from './camEngineLayout';
 import { evaluateCamshaftHealth } from './camValidation';
+import { withPhysicalSpringGeometry } from './presets';
 import type {
   CamFuelTypeId,
   CamMaterialId,
@@ -162,6 +163,15 @@ function clampRound(value: number, min: number, max: number, decimals = 2): numb
   return Number(clamped.toFixed(decimals));
 }
 
+function refreshUpgradedSpringHeights(p: CamshaftDesignParams): CamshaftDesignParams {
+  return withPhysicalSpringGeometry({
+    ...p,
+    springInstalledHeightMm: undefined,
+    springSolidHeightMm: undefined,
+    springFreeLengthMm: undefined,
+  });
+}
+
 /**
  * Scale any engine configuration cleanly across OEM, Stage 1 Street, Stage 2 Road Race,
  * and Stage 3 Drag presets while preserving custom bore/stroke geometry and enforcing
@@ -194,6 +204,12 @@ export function applyCamStageTuning(
       springSeatForceN: baseline.springSeatForceN,
       springRateNPerMm: baseline.springRateNPerMm,
       springCoilBindClearanceMm: baseline.springCoilBindClearanceMm,
+      springInstalledHeightMm: baseline.springInstalledHeightMm,
+      springSolidHeightMm: baseline.springSolidHeightMm,
+      springFreeLengthMm: baseline.springFreeLengthMm,
+      springWireDiameterMm: baseline.springWireDiameterMm,
+      springMeanCoilDiaMm: baseline.springMeanCoilDiaMm,
+      springActiveCoils: baseline.springActiveCoils,
       effectiveValvetrainMassG: baseline.effectiveValvetrainMassG,
       shaftDiameterMm: baseline.shaftDiameterMm,
       shaftCoreBoreMm: baseline.shaftCoreBoreMm,
@@ -254,6 +270,7 @@ export function applyCamStageTuning(
     ),
     fuelType: isDiesel ? 'diesel_cetane51' : baseline.fuelType,
   };
+  candidate = refreshUpgradedSpringHeights(candidate);
 
   for (let iter = 0; iter < 4; iter++) {
     const analysis = computeCamshaftAnalysis(candidate);
@@ -375,7 +392,10 @@ export function applyCamStageTuning(
     if (!changed && health.criticalCount === 0) {
       break;
     }
+    if (changed) {
+      candidate = refreshUpgradedSpringHeights(candidate);
+    }
   }
 
-  return candidate;
+  return refreshUpgradedSpringHeights(candidate);
 }

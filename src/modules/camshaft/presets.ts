@@ -1,5 +1,47 @@
+import { resolveEffectiveRockerRatio } from './camValvetrainKinematics';
 import { INDONESIA_CAMSHAFT_PRESETS } from './indonesiaEngineCatalog';
 import type { CamshaftDesignParams, CustomSplineControlPoint } from './types';
+
+/**
+ * Derive physically self-consistent helical valve spring installed height, solid height,
+ * and free length so presets support lift-coupled coil bind analysis without inventing
+ * arbitrary aftermarket dimensions.
+ */
+export function withPhysicalSpringGeometry(p: CamshaftDesignParams): CamshaftDesignParams {
+  const effRatio = resolveEffectiveRockerRatio(p);
+  const minLash = Math.min(p.valveLashMm, p.exhaustValveLashMm ?? p.valveLashMm);
+  const peakValveLift = Math.max(
+    0,
+    Math.max(p.intakeCamLiftMm, p.exhaustCamLiftMm) * effRatio - minLash
+  );
+  const targetClearance =
+    typeof p.springCoilBindClearanceMm === 'number' && Number.isFinite(p.springCoilBindClearanceMm)
+      ? Math.max(0.2, p.springCoilBindClearanceMm)
+      : 2.0;
+  const solidHeight =
+    typeof p.springSolidHeightMm === 'number' && Number.isFinite(p.springSolidHeightMm) && p.springSolidHeightMm > 0
+      ? p.springSolidHeightMm
+      : Number(Math.max(16, peakValveLift * 1.45 + 6).toFixed(2));
+  const installedHeight =
+    typeof p.springInstalledHeightMm === 'number' &&
+    Number.isFinite(p.springInstalledHeightMm) &&
+    p.springInstalledHeightMm > solidHeight
+      ? p.springInstalledHeightMm
+      : Number((solidHeight + peakValveLift + targetClearance).toFixed(2));
+  const preloadComp = p.springSeatForceN / Math.max(5, p.springRateNPerMm);
+  const freeLength =
+    typeof p.springFreeLengthMm === 'number' &&
+    Number.isFinite(p.springFreeLengthMm) &&
+    p.springFreeLengthMm >= installedHeight
+      ? p.springFreeLengthMm
+      : Number((installedHeight + preloadComp).toFixed(2));
+  return {
+    ...p,
+    springInstalledHeightMm: installedHeight,
+    springSolidHeightMm: solidHeight,
+    springFreeLengthMm: freeLength,
+  };
+}
 
 export const DEFAULT_CUSTOM_SPLINE_POINTS: CustomSplineControlPoint[] = [
   { u: 0.15, liftFrac: 0.08 },
@@ -434,7 +476,7 @@ const CURATED_CAMSHAFT_PRESETS: CamshaftPreset[] = [
     reference: '65 deg V4 High-RPM Finger Follower Benchmark',
     params: {
       presetId: 'v4_superbike_dohc',
-      targetEnginePresetId: 'inline_4_2000',
+      targetEnginePresetId: 'v4_1100_superbike',
       engineConfig: 'v4',
       valvetrainArch: 'dohc',
       cylinderCount: 4,
@@ -524,7 +566,7 @@ const CURATED_CAMSHAFT_PRESETS: CamshaftPreset[] = [
       exhaustDurationAtCheckDegCA: 258,
       checkingLiftMm: 1.0,
       valveLashMm: 0.25,
-      rockerArmRatio: 1.52,
+      rockerArmRatio: 1.0,
       motionLaw: 'polynomial_345',
       followerType: 'mushroom_tappet',
       rollerRadiusMm: 8.0,
@@ -976,7 +1018,10 @@ const ENRICHED_CURATED_PRESETS: CamshaftPreset[] = CURATED_CAMSHAFT_PRESETS.map(
 export const CAMSHAFT_PRESETS: CamshaftPreset[] = [
   ...ENRICHED_CURATED_PRESETS,
   ...INDONESIA_CAMSHAFT_PRESETS.filter((p) => !CURATED_PRESET_IDS.has(p.id)),
-];
+].map((p) => ({
+  ...p,
+  params: withPhysicalSpringGeometry(p.params),
+}));
 
 export const DEFAULT_CAMSHAFT_PARAMS: CamshaftDesignParams = {
   ...CAMSHAFT_PRESETS[0].params,

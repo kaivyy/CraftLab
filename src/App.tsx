@@ -31,7 +31,7 @@ export function App() {
       {loading && !initialized ? (
         <div
           role="status"
-          className="flex-1 flex flex-col items-center justify-center gap-2 p-8 text-xs text-[#8A8A8A]"
+          className="flex-1 flex flex-col items-center justify-center gap-2 p-8 text-xs text-[#A1A1AA]"
         >
           <Loader2 className="w-5 h-5 text-[#00D9FF] animate-spin" aria-hidden="true" />
           <span>Loading CRAFTLAB Engineering Core and IndexedDB workspace...</span>

@@ -132,12 +132,12 @@ class WebGLErrorBoundary extends Component<
             <h3 className="text-xs font-semibold uppercase tracking-wider text-[#F2B84B]">
               3D WebGL Context Unavailable
             </h3>
-            <p className="text-xs text-[#8A8A8A] mt-1.5">
+            <p className="text-xs text-[#A1A1AA] mt-1.5">
               Three.js could not initialize a WebGL context in this browser environment.
               Parametric geometry generation and vertex symmetry validation remain active in the
               engineering core.
             </p>
-            <p className="text-[11px] font-mono-num text-[#8A8A8A] mt-2">{this.state.message}</p>
+            <p className="text-caption font-mono-num text-[#A1A1AA] mt-2">{this.state.message}</p>
           </div>
         </div>
       );
@@ -206,6 +206,14 @@ export function DesignViewport({
   const [mobileViewToolsOpen, setMobileViewToolsOpen] = useState(false);
   const [controlsDockOpen, setControlsDockOpen] = useState(true);
   const isPageVisible = usePageVisibility();
+  const webglCleanupRef = useRef<(() => void) | null>(null);
+  useEffect(
+    () => () => {
+      webglCleanupRef.current?.();
+      webglCleanupRef.current = null;
+    },
+    []
+  );
 
   useEffect(() => {
     const onFsChange = () => {
@@ -341,9 +349,9 @@ export function DesignViewport({
       ref={containerRef}
       className={`${
         cssFullscreen
-          ? 'fixed inset-0 z-50 h-dvh w-screen'
-          : 'relative w-full h-full min-h-[380px]'
-      } bg-[#F4F6F9] flex flex-col overflow-hidden`}
+          ? 'fixed inset-0 z-50 h-dvh w-screen overflow-hidden'
+          : 'relative w-full'
+      } bg-[#F4F6F9] flex flex-col`}
     >
       {/* Top CAD Viewport Toolbar */}
       <div className="shrink-0 bg-[#0D0D0D] border-b border-[#292929] px-2 py-1.5 flex flex-col md:flex-row md:items-center md:justify-between gap-1.5 z-30">
@@ -367,7 +375,7 @@ export function DesignViewport({
                   });
                 }}
                 aria-pressed={viewport.modelSource === choice.id}
-                className={`min-h-[36px] md:min-h-[30px] px-1.5 sm:px-2.5 text-[11px] font-medium text-center truncate transition-colors ${
+                className={`min-h-[36px] md:min-h-[30px] px-1.5 sm:px-2.5 text-caption font-medium text-center truncate transition-colors ${
                   viewport.modelSource === choice.id
                     ? 'bg-[#00D9FF] text-[#080808] font-semibold'
                     : 'bg-[#111111] text-[#D4D4D4] hover:text-[#F5F5F5]'
@@ -392,7 +400,7 @@ export function DesignViewport({
                     viewport.cameraProjection === 'perspective' ? 'orthographic' : 'perspective',
                 })
               }
-              className="min-h-[30px] px-2 text-[11px] font-mono-num rounded-[2px] border border-[#00D9FF]/50 bg-[#171717] text-[#00D9FF] hover:bg-[#1E1E1E]"
+              className="min-h-[30px] px-2 text-caption font-mono-num rounded-[2px] border border-[#00D9FF]/50 bg-[#171717] text-[#00D9FF] hover:bg-[#1E1E1E]"
               title="Toggle Perspective / Orthographic Projection"
             >
               {viewport.cameraProjection === 'perspective' ? 'PERSP' : 'ORTHO'}
@@ -402,7 +410,7 @@ export function DesignViewport({
                 key={v.id}
                 type="button"
                 onClick={() => triggerCameraPreset(v.id)}
-                className={`min-h-[30px] px-1.5 text-[11px] rounded-[2px] border transition-colors ${
+                className={`min-h-[30px] px-1.5 text-caption rounded-[2px] border transition-colors ${
                   viewport.cameraPreset === v.id
                     ? 'bg-[#171717] border-[#00D9FF]/60 text-[#00D9FF]'
                     : 'bg-[#111111] border-[#292929] text-[#D4D4D4] hover:border-[#3A3A3A]'
@@ -419,7 +427,7 @@ export function DesignViewport({
               type="button"
               onClick={() => setMobileViewToolsOpen(!mobileViewToolsOpen)}
               aria-expanded={mobileViewToolsOpen}
-              className="min-h-[36px] inline-flex items-center gap-1 px-2.5 text-[11px] rounded-[2px] border border-[#292929] bg-[#171717] text-[#F5F5F5]"
+              className="min-h-[36px] inline-flex items-center gap-1 px-2.5 text-caption rounded-[2px] border border-[#292929] bg-[#171717] text-[#F5F5F5]"
             >
               <SlidersHorizontal className="w-3.5 h-3.5 text-[#00D9FF]" aria-hidden="true" />
               <span>View</span>
@@ -466,7 +474,7 @@ export function DesignViewport({
               className={`min-h-[30px] min-w-[30px] inline-flex items-center justify-center rounded-[2px] border ${
                 viewport.showGrid
                   ? 'border-[#00D9FF]/60 bg-[#171717] text-[#00D9FF]'
-                  : 'border-[#292929] bg-[#111111] text-[#8A8A8A]'
+                  : 'border-[#292929] bg-[#111111] text-[#A1A1AA]'
               }`}
             >
               <Grid3X3 className="w-3.5 h-3.5" aria-hidden="true" />
@@ -481,7 +489,7 @@ export function DesignViewport({
               className={`min-h-[30px] min-w-[30px] inline-flex items-center justify-center rounded-[2px] border ${
                 viewport.showAxes
                   ? 'border-[#00D9FF]/60 bg-[#171717] text-[#00D9FF]'
-                  : 'border-[#292929] bg-[#111111] text-[#8A8A8A]'
+                  : 'border-[#292929] bg-[#111111] text-[#A1A1AA]'
               }`}
             >
               <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
@@ -496,7 +504,7 @@ export function DesignViewport({
               className={`min-h-[30px] min-w-[30px] inline-flex items-center justify-center rounded-[2px] border ${
                 viewport.showCenterline
                   ? 'border-[#00D9FF]/60 bg-[#171717] text-[#00D9FF]'
-                  : 'border-[#292929] bg-[#111111] text-[#8A8A8A]'
+                  : 'border-[#292929] bg-[#111111] text-[#A1A1AA]'
               }`}
             >
               <Crosshair className="w-3.5 h-3.5" aria-hidden="true" />
@@ -511,7 +519,7 @@ export function DesignViewport({
               className={`min-h-[30px] min-w-[30px] inline-flex items-center justify-center rounded-[2px] border ${
                 viewport.showBoundingBoxes
                   ? 'border-[#FF9B45]/70 bg-[#171717] text-[#FF9B45]'
-                  : 'border-[#292929] bg-[#111111] text-[#8A8A8A]'
+                  : 'border-[#292929] bg-[#111111] text-[#A1A1AA]'
               }`}
             >
               <Box className="w-3.5 h-3.5" aria-hidden="true" />
@@ -526,7 +534,7 @@ export function DesignViewport({
               className={`min-h-[30px] min-w-[30px] inline-flex items-center justify-center rounded-[2px] border ${
                 viewport.showLabels
                   ? 'border-[#00D9FF]/60 bg-[#171717] text-[#00D9FF]'
-                  : 'border-[#292929] bg-[#111111] text-[#8A8A8A]'
+                  : 'border-[#292929] bg-[#111111] text-[#A1A1AA]'
               }`}
             >
               <Tag className="w-3.5 h-3.5" aria-hidden="true" />
@@ -538,10 +546,10 @@ export function DesignViewport({
               aria-pressed={viewport.showCGMarker}
               aria-label="Toggle center of gravity marker"
               title="Toggle CG Marker"
-              className={`min-h-[30px] px-1.5 text-[11px] font-mono-num rounded-[2px] border ${
+              className={`min-h-[30px] px-1.5 text-caption font-mono-num rounded-[2px] border ${
                 viewport.showCGMarker
                   ? 'border-[#FF9B45]/70 bg-[#171717] text-[#FF9B45]'
-                  : 'border-[#292929] bg-[#111111] text-[#8A8A8A]'
+                  : 'border-[#292929] bg-[#111111] text-[#A1A1AA]'
               }`}
             >
               CG
@@ -554,7 +562,7 @@ export function DesignViewport({
             aria-pressed={fullscreenActive}
             aria-label={fullscreenActive ? 'Exit Fullscreen' : 'Fullscreen'}
             title={fullscreenActive ? 'Exit Fullscreen (Esc)' : 'Enter Fullscreen'}
-            className={`min-h-[30px] inline-flex items-center gap-1.5 px-2.5 text-[11px] font-medium rounded-[2px] border transition-colors ${
+            className={`min-h-[30px] inline-flex items-center gap-1.5 px-2.5 text-caption font-medium rounded-[2px] border transition-colors ${
               fullscreenActive
                 ? 'border-[#00D9FF] bg-[#00D9FF] text-[#080808] font-semibold'
                 : 'border-[#292929] bg-[#171717] text-[#F5F5F5] hover:border-[#00D9FF]'
@@ -693,7 +701,7 @@ export function DesignViewport({
                 })
               }
               aria-pressed={viewport.engineFocusIsolation === 'isolate_only'}
-              className="col-span-2 sm:col-span-1 min-h-[36px] md:min-h-[30px] px-2.5 text-[11px] rounded-[2px] border border-[#292929] bg-[#171717] text-[#FF9B45] hover:border-[#FF9B45]"
+              className="col-span-2 sm:col-span-1 min-h-[36px] md:min-h-[30px] px-2.5 text-caption rounded-[2px] border border-[#292929] bg-[#171717] text-[#FF9B45] hover:border-[#FF9B45]"
               title="Toggle whether unfocused sections are completely hidden or shown faint"
             >
               Mode Fokus:{' '}
@@ -708,7 +716,7 @@ export function DesignViewport({
             role="group"
             aria-label="Fokus Bagian Mesin"
           >
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-[#8A8A8A] mr-1 shrink-0">
+            <span className="text-2xs font-semibold uppercase tracking-wider text-[#A1A1AA] mr-1 shrink-0">
               Fokus:
             </span>
             {sectionOrder.map((secId) => {
@@ -721,7 +729,7 @@ export function DesignViewport({
                   onClick={() => setViewport({ engineSectionFocus: secId })}
                   aria-pressed={active}
                   title={info.label}
-                  className={`min-h-[32px] md:min-h-[28px] whitespace-nowrap px-2.5 text-[11px] rounded-[2px] border shrink-0 transition-colors ${
+                  className={`min-h-[32px] md:min-h-[28px] whitespace-nowrap px-2.5 text-caption rounded-[2px] border shrink-0 transition-colors ${
                     active
                       ? 'bg-[#171717] border-[#00D9FF] text-[#00D9FF] font-semibold'
                       : 'bg-[#0D0D0D] border-[#292929] text-[#D4D4D4] hover:border-[#3A3A3A]'
@@ -757,13 +765,23 @@ export function DesignViewport({
       )}
 
       {/* Three.js White Light-Studio Canvas */}
-      <div data-testid="design-canvas-stage" className="relative flex-1 min-h-[260px] overflow-hidden">
+      <div
+        data-testid="design-canvas-stage"
+        className={
+          cssFullscreen
+            ? 'relative flex-1 min-h-0 overflow-hidden'
+            : 'relative w-full h-[280px] sm:h-[340px] lg:h-[clamp(260px,44dvh,440px)] overflow-hidden'
+        }
+      >
         <WebGLErrorBoundary>
           <Canvas
             frameloop={isPageVisible ? 'always' : 'demand'}
             dpr={[1, 1.5]}
             gl={{ antialias: true, localClippingEnabled: true, powerPreference: 'high-performance' }}
-            onCreated={({ gl }) => attachWebGLContextRecovery(gl)}
+            onCreated={({ gl }) => {
+              webglCleanupRef.current?.();
+              webglCleanupRef.current = attachWebGLContextRecovery(gl);
+            }}
             onPointerMissed={() => setViewport({ selectedPartId: null })}
           >
             {/* Clean White Studio CAD Background so dark stealth F-22 geometry is crystal clear */}
@@ -944,7 +962,7 @@ export function DesignViewport({
                 </mesh>
                 {(viewport.showLabels || viewport.visualizationMode === 'measure') && (
                   <Html position={[cgWorld[0], cgWorld[1] + 0.18, cgWorld[2]]} center distanceFactor={2.6} zIndexRange={[10, 0]}>
-                    <div className="pointer-events-none select-none whitespace-nowrap bg-[#111111]/95 border border-[#FF9B45] px-1.5 py-0.5 text-[9px] sm:text-[10px] font-mono-num text-[#FF9B45] rounded-[2px]">
+                    <div className="pointer-events-none select-none whitespace-nowrap bg-[#111111]/95 border border-[#FF9B45] px-1.5 py-0.5 text-micro sm:text-2xs font-mono-num text-[#FF9B45] rounded-[2px]">
                       CG X:{cgMm.x.toFixed(0)} Z:{cgMm.z.toFixed(1)} mm
                     </div>
                   </Html>
@@ -973,7 +991,7 @@ export function DesignViewport({
                   distanceFactor={2.6}
                   zIndexRange={[10, 0]}
                 >
-                  <div className="pointer-events-none select-none whitespace-nowrap bg-[#111111]/95 border border-[#00D9FF] px-1.5 py-0.5 text-[9px] sm:text-[10px] font-mono-num text-[#00D9FF] rounded-[2px]">
+                  <div className="pointer-events-none select-none whitespace-nowrap bg-[#111111]/95 border border-[#00D9FF] px-1.5 py-0.5 text-micro sm:text-2xs font-mono-num text-[#00D9FF] rounded-[2px]">
                     Span: {g.wingspanMm} mm
                   </div>
                 </Html>
@@ -987,7 +1005,7 @@ export function DesignViewport({
                   lineWidth={1.6}
                 />
                 <Html position={[0, -0.22, spanHalfM + 0.3]} center distanceFactor={2.6} zIndexRange={[10, 0]}>
-                  <div className="pointer-events-none select-none whitespace-nowrap bg-[#111111]/95 border border-[#F2B84B] px-1.5 py-0.5 text-[9px] sm:text-[10px] font-mono-num text-[#F2B84B] rounded-[2px]">
+                  <div className="pointer-events-none select-none whitespace-nowrap bg-[#111111]/95 border border-[#F2B84B] px-1.5 py-0.5 text-micro sm:text-2xs font-mono-num text-[#F2B84B] rounded-[2px]">
                     Length: {g.overallLengthMm} mm
                   </div>
                 </Html>
@@ -1006,7 +1024,7 @@ export function DesignViewport({
       {/* Docked Mode Status, Axis Legend, CG Coordinate & Selected Part Rail (Unobstructed 3D Canvas) */}
       <div
         data-testid="design-hud-dock"
-        className="shrink-0 bg-[#0E1013] border-t border-[#292929] px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[10px] font-mono-num text-[#D4D4D4] z-20"
+        className="shrink-0 bg-[#0E1013] border-t border-[#292929] px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-2xs font-mono-num text-[#D4D4D4] z-20"
       >
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
           <div className="bg-[#141414] border border-[#292929] px-1.5 py-0.5 rounded-[2px] flex items-center gap-1.5 shrink-0">
@@ -1061,7 +1079,7 @@ export function DesignViewport({
         </div>
 
         {viewport.selectedPartId && (
-          <div className="bg-[#111111] border border-[#00D9FF]/70 px-2 py-0.5 rounded-[2px] text-[10px] sm:text-[11px] flex items-center gap-2 shrink-0 max-w-full">
+          <div className="bg-[#111111] border border-[#00D9FF]/70 px-2 py-0.5 rounded-[2px] text-2xs sm:text-caption flex items-center gap-2 shrink-0 max-w-full">
             <Layers className="w-3.5 h-3.5 text-[#00D9FF] shrink-0" aria-hidden="true" />
             <span className="font-mono-num text-[#F5F5F5] truncate">
               {selectedMeta?.label ?? viewport.selectedPartId}
@@ -1069,7 +1087,7 @@ export function DesignViewport({
             <button
               type="button"
               onClick={() => setViewport({ selectedPartId: null })}
-              className="text-[10px] text-[#9CA3AF] hover:text-[#F5F5F5] underline cursor-pointer shrink-0"
+              className="text-2xs text-[#9CA3AF] hover:text-[#F5F5F5] underline cursor-pointer shrink-0"
             >
               Clear
             </button>
@@ -1081,10 +1099,10 @@ export function DesignViewport({
       <div className="shrink-0 bg-[#111111] border-t border-[#292929] text-xs z-20">
         <div className="px-2.5 py-1.5 flex items-center justify-between gap-2 border-b border-[#292929]/70 bg-[#141414]">
           <div className="flex items-center gap-2 min-w-0">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#F5F5F5] truncate">
+            <span className="text-caption font-semibold uppercase tracking-wider text-[#F5F5F5] truncate">
               3D Assembly &amp; Flight FX Controls
             </span>
-            <span className="hidden sm:inline-block font-mono-num text-[11px] text-[#00D9FF] truncate">
+            <span className="hidden sm:inline-block font-mono-num text-caption text-[#00D9FF] truncate">
               {stageLabel} ({assemblyPct}%)
             </span>
           </div>
@@ -1093,7 +1111,7 @@ export function DesignViewport({
             onClick={() => setControlsDockOpen(!controlsDockOpen)}
             aria-expanded={controlsDockOpen}
             aria-label={controlsDockOpen ? 'Collapse 3D animation controls' : 'Expand 3D animation controls'}
-            className="min-h-[30px] inline-flex items-center gap-1 px-2 text-[11px] text-[#D4D4D4] hover:text-[#F5F5F5] rounded-[2px] border border-[#292929] bg-[#171717]"
+            className="min-h-[30px] inline-flex items-center gap-1 px-2 text-caption text-[#D4D4D4] hover:text-[#F5F5F5] rounded-[2px] border border-[#292929] bg-[#171717]"
           >
             <span>{controlsDockOpen ? 'Hide' : 'Show'}</span>
             {controlsDockOpen ? (
@@ -1112,7 +1130,7 @@ export function DesignViewport({
                 <button
                   type="button"
                   onClick={startDisassembly}
-                  className={`min-h-[38px] md:min-h-[32px] px-1.5 sm:px-2.5 py-1 text-[11px] sm:text-xs font-medium rounded-[2px] border text-center truncate transition-colors ${
+                  className={`min-h-[38px] md:min-h-[32px] px-1.5 sm:px-2.5 py-1 text-caption sm:text-xs font-medium rounded-[2px] border text-center truncate transition-colors ${
                     viewport.assemblyPlaying && viewport.assemblyDirection === 'disassemble'
                       ? 'bg-[#00D9FF] text-[#080808] border-[#00D9FF] font-semibold'
                       : 'bg-[#171717] text-[#F5F5F5] border-[#292929] hover:border-[#00D9FF]'
@@ -1123,7 +1141,7 @@ export function DesignViewport({
                 <button
                   type="button"
                   onClick={startAssembly}
-                  className={`min-h-[38px] md:min-h-[32px] px-1.5 sm:px-2.5 py-1 text-[11px] sm:text-xs font-medium rounded-[2px] border text-center truncate transition-colors ${
+                  className={`min-h-[38px] md:min-h-[32px] px-1.5 sm:px-2.5 py-1 text-caption sm:text-xs font-medium rounded-[2px] border text-center truncate transition-colors ${
                     viewport.assemblyPlaying && viewport.assemblyDirection === 'assemble'
                       ? 'bg-[#00D9FF] text-[#080808] border-[#00D9FF] font-semibold'
                       : 'bg-[#171717] text-[#F5F5F5] border-[#292929] hover:border-[#00D9FF]'
@@ -1135,7 +1153,7 @@ export function DesignViewport({
                   type="button"
                   onClick={viewport.assemblyPlaying ? stopAssembly : toggleAssemblyPlay}
                   aria-label={viewport.assemblyPlaying ? 'Stop animation' : 'Start animation'}
-                  className={`min-h-[38px] md:min-h-[32px] inline-flex items-center justify-center gap-1 px-1.5 sm:px-2.5 py-1 text-[11px] sm:text-xs font-medium rounded-[2px] border ${
+                  className={`min-h-[38px] md:min-h-[32px] inline-flex items-center justify-center gap-1 px-1.5 sm:px-2.5 py-1 text-caption sm:text-xs font-medium rounded-[2px] border ${
                     viewport.assemblyPlaying
                       ? 'border-[#EF5350]/70 bg-[#EF5350]/15 text-[#EF5350]'
                       : 'border-[#28C78A]/60 bg-[#28C78A]/10 text-[#28C78A]'
@@ -1158,10 +1176,10 @@ export function DesignViewport({
                   onClick={() => setViewport({ assemblyLoop: !viewport.assemblyLoop })}
                   aria-pressed={viewport.assemblyLoop}
                   title="Toggle Auto-Loop Assembly Cycle"
-                  className={`min-h-[38px] md:min-h-[32px] inline-flex items-center justify-center gap-1 px-1.5 sm:px-2 text-[11px] sm:text-xs rounded-[2px] border ${
+                  className={`min-h-[38px] md:min-h-[32px] inline-flex items-center justify-center gap-1 px-1.5 sm:px-2 text-caption sm:text-xs rounded-[2px] border ${
                     viewport.assemblyLoop
                       ? 'border-[#00D9FF] bg-[#171717] text-[#00D9FF]'
-                      : 'border-[#292929] bg-[#111111] text-[#8A8A8A]'
+                      : 'border-[#292929] bg-[#111111] text-[#A1A1AA]'
                   }`}
                 >
                   <Repeat className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -1194,7 +1212,7 @@ export function DesignViewport({
                   onChange={(val) => setAssemblyProgress(val / 100)}
                   className="flex-1 h-1.5 bg-[#292929] accent-[#00D9FF]"
                 />
-                <span className="font-mono-num text-[11px] text-[#00D9FF] w-9 text-right shrink-0">
+                <span className="font-mono-num text-caption text-[#00D9FF] w-9 text-right shrink-0">
                   {assemblyPct}%
                 </span>
               </div>
@@ -1240,7 +1258,7 @@ export function DesignViewport({
               )}
 
               <div className="col-span-2 sm:col-span-1 flex items-center gap-1.5 bg-[#0D0D0D] border border-[#292929] rounded-[2px] px-2 py-1 min-h-[38px] md:min-h-[32px]">
-                <label htmlFor="jet-throttle-slider" className="text-[11px] text-[#8A8A8A]">
+                <label htmlFor="jet-throttle-slider" className="text-caption text-[#A1A1AA]">
                   Thr
                 </label>
                 <SafeRangeSlider
@@ -1252,7 +1270,7 @@ export function DesignViewport({
                   onChange={(val) => setViewport({ engineThrottlePct: val })}
                   className="flex-1 sm:w-20 h-1.5 bg-[#292929] accent-[#FF9B45]"
                 />
-                <span className="font-mono-num text-[11px] text-[#FF9B45] w-8 text-right">
+                <span className="font-mono-num text-caption text-[#FF9B45] w-8 text-right">
                   {viewport.engineThrottlePct}%
                 </span>
               </div>
@@ -1323,7 +1341,7 @@ export function DesignViewport({
               <button
                 type="button"
                 onClick={resetViewportAndFx}
-                className="min-h-[38px] md:min-h-[32px] px-2.5 py-1 text-xs rounded-[2px] border border-[#292929] bg-[#171717] text-[#8A8A8A] hover:text-[#F5F5F5] hover:border-[#00D9FF] text-center"
+                className="min-h-[38px] md:min-h-[32px] px-2.5 py-1 text-xs rounded-[2px] border border-[#292929] bg-[#171717] text-[#A1A1AA] hover:text-[#F5F5F5] hover:border-[#00D9FF] text-center"
                 title="Reset 3D view, assembly progress, and FX"
               >
                 Reset 3D

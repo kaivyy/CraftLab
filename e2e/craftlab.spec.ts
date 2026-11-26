@@ -387,12 +387,24 @@ test.describe('CRAFTLAB Desktop, Tablet & Mobile Verification', () => {
     await expect(page.getByText(/Piston Engine CAD & Thermodynamics Studio/)).toBeVisible();
     await expect(page.getByRole('tab', { name: 'Weight & Balance' })).toHaveCount(0);
 
-    // Switch through authentic textured GLB engines: V12 6.5L, 2JZ-GTE I6, V8 & start engine
-    const pistonGroup = page.getByRole('group', { name: 'Piston Engine Architecture Selector' });
+    // Default mode opens in Live Kinematics with a single unified searchable engine dropdown
+    await expect(page.getByText(/KINEMATICS: Parametric 12-Cyl V_ANGLE/i).first()).toBeVisible();
+    await page.getByRole('button', { name: /Real 3D CAD/i }).click();
     await expect(page.getByText('6.5L 60 deg Supercar V12 Engine CAD').first()).toBeVisible();
-    await pistonGroup.getByRole('button', { name: /2JZ-GTE I6/ }).click();
+
+    const enginePicker = page.getByRole('button', { name: /^Engine:/ });
+    await enginePicker.click();
+    await page
+      .getByRole('listbox', { name: 'Piston Engine Architecture Selector' })
+      .getByRole('option', { name: /2JZ-GTE/ })
+      .click();
     await expect(page.getByText('Toyota 2JZ-GTE 3.0L Turbo Full PBR CAD (HKS Cam Gears)').first()).toBeVisible();
-    await pistonGroup.getByRole('button', { name: /V8 5.0L/ }).click();
+
+    await enginePicker.click();
+    await page
+      .getByRole('listbox', { name: 'Piston Engine Architecture Selector' })
+      .getByRole('option', { name: /V8 90 deg 5\.0L Cross-Plane/ })
+      .click();
     await expect(page.getByText('Animated 90 deg V8 Supercar Engine CAD').first()).toBeVisible();
     await page.getByRole('button', { name: 'Start Engine' }).click();
     await expect(page.getByRole('button', { name: 'Stop Engine' })).toBeVisible();
@@ -763,7 +775,7 @@ test.describe('CRAFTLAB Desktop, Tablet & Mobile Verification', () => {
     // 2. Sync to Piston ICE: lands in Piston Studio with Linked Camshaft badge & 3V/Air-Cooled/Horizontal Scooter spec
     await page.getByRole('button', { name: /Sync to Piston ICE/i }).click();
     await expect(page.getByText(/Piston Engine CAD & Thermodynamics Studio/)).toBeVisible();
-    await expect(page.getByText('Linked Camshaft', { exact: true })).toBeVisible();
+    await expect(page.getByText('Linked to Camshaft Studio', { exact: true })).toBeVisible();
     await expect(page.locator('button[title="Valve Count"]')).toContainText('3V');
     await expect(page.locator('button[title="Cooling Architecture"]')).toContainText('Air-Cooled Fins');
     await expect(page.locator('button[title="Cylinder Angle"]')).toContainText('Horizontal Scooter');
@@ -888,11 +900,14 @@ test.describe('CRAFTLAB Desktop, Tablet & Mobile Verification', () => {
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
 
-    // 2. Piston ICE Studio & Electric Motor Studio: attribution rail stays docked below canvas on Desktop & Mobile
+    // 2. Piston ICE Studio & Electric Motor Studio: opens in Kinematics by default, switches cleanly to GLB, rail stays docked
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.getByRole('button', { name: 'Piston Engines', exact: true }).click();
     const pistonStage = page.getByTestId('piston-canvas-stage');
     const pistonDock = page.getByTestId('piston-hud-dock');
+    await expect(pistonDock).toContainText('KINEMATICS:');
+    await expect(pistonStage).not.toContainText('KINEMATICS:');
+    await page.getByRole('button', { name: /Real 3D CAD/i }).click();
     await expect(pistonDock).toContainText('6.5L 60 deg Supercar V12 Engine CAD');
     await expect(pistonStage).not.toContainText('CAD GLB:');
     await page.setViewportSize({ width: 390, height: 844 });
@@ -947,7 +962,7 @@ test.describe('CRAFTLAB Desktop, Tablet & Mobile Verification', () => {
     await expect(camStage).not.toContainText('CAM CAD:');
 
     // Trigger extreme intake lift -> Danger alert must render synced inside camDock (NOT inside camStage and NO animate-pulse)
-    await page.locator('#cam-in-lift').fill('15.5');
+    await page.locator('#cam-in-lift').fill('14.8');
     const dangerBanner = camDock.getByRole('status', { name: 'Active Camshaft Engineering Danger Alerts' });
     await expect(dangerBanner).toBeVisible();
     await expect(dangerBanner).not.toHaveClass(/animate-pulse/);

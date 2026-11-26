@@ -24,14 +24,23 @@ export function usePageVisibility(): boolean {
 }
 
 /**
- * Prevents permanent black-canvas loss when mobile browsers reclaim GPU memory in background tabs.
+ * Prevents permanent black-canvas loss when mobile browsers reclaim GPU memory in background tabs,
+ * returning a cleanup callback that removes both WebGL context listeners cleanly on unmount.
  */
-export function attachWebGLContextRecovery(gl: { domElement: HTMLCanvasElement }): void {
-  gl.domElement.addEventListener(
-    'webglcontextlost',
-    (ev) => {
-      ev.preventDefault();
-    },
-    false
-  );
+export function attachWebGLContextRecovery(
+  gl: { domElement: HTMLCanvasElement },
+  onRestore?: () => void
+): () => void {
+  const onLost = (ev: Event) => {
+    ev.preventDefault();
+  };
+  const onRestored = () => {
+    onRestore?.();
+  };
+  gl.domElement.addEventListener('webglcontextlost', onLost, false);
+  gl.domElement.addEventListener('webglcontextrestored', onRestored, false);
+  return () => {
+    gl.domElement.removeEventListener('webglcontextlost', onLost, false);
+    gl.domElement.removeEventListener('webglcontextrestored', onRestored, false);
+  };
 }

@@ -107,10 +107,10 @@ class MotorWebGLErrorBoundary extends Component<
             <h3 className="text-xs font-semibold uppercase tracking-wider text-[#F2B84B]">
               3D WebGL Context Unavailable
             </h3>
-            <p className="text-xs text-[#8A8A8A] mt-1.5">
+            <p className="text-xs text-[#A1A1AA] mt-1.5">
               Electromagnetic and thermal calculations remain active in IEEE 112 solver.
             </p>
-            <p className="text-[11px] font-mono-num text-[#8A8A8A] mt-2">{this.state.message}</p>
+            <p className="text-caption font-mono-num text-[#A1A1AA] mt-2">{this.state.message}</p>
           </div>
         </div>
       );
@@ -165,6 +165,14 @@ export function ElectricMotorViewport() {
   ];
 
   const isPageVisible = usePageVisibility();
+  const webglCleanupRef = useRef<(() => void) | null>(null);
+  useEffect(
+    () => () => {
+      webglCleanupRef.current?.();
+      webglCleanupRef.current = null;
+    },
+    []
+  );
 
   const resetView = () => {
     setAssemblyProgress(0);
@@ -182,9 +190,9 @@ export function ElectricMotorViewport() {
     <div
       className={`${
         cssFullscreen
-          ? 'fixed inset-0 z-50 h-dvh w-screen'
-          : 'relative w-full h-full min-h-[380px]'
-      } bg-[#F4F6F9] flex flex-col overflow-hidden`}
+          ? 'fixed inset-0 z-50 h-dvh w-screen overflow-hidden'
+          : 'relative w-full'
+      } bg-[#F4F6F9] flex flex-col`}
     >
       <div className="shrink-0 bg-[#0D0D0D] border-b border-[#292929] px-2 py-1.5 space-y-1.5 z-30">
         <div className="flex flex-wrap items-center justify-between gap-1.5">
@@ -205,7 +213,7 @@ export function ElectricMotorViewport() {
                     });
                   }}
                   aria-pressed={active}
-                  className={`min-h-[30px] px-2.5 py-0.5 text-[11px] rounded-[2px] border inline-flex items-center gap-1 ${
+                  className={`min-h-[30px] px-2.5 py-0.5 text-caption rounded-[2px] border inline-flex items-center gap-1 ${
                     active
                       ? 'bg-[#00D9FF] text-[#080808] border-[#00D9FF] font-semibold'
                       : 'bg-[#141414] text-[#D4D4D4] border-[#292929] hover:border-[#00D9FF]/60'
@@ -214,7 +222,7 @@ export function ElectricMotorViewport() {
                   <span>{p.shortLabel}</span>
                   {hasRealCad && (
                     <span
-                      className={`text-[9px] px-1 rounded-[1px] font-mono-num ${
+                      className={`text-micro px-1 rounded-[1px] font-mono-num ${
                         active ? 'bg-[#080808]/20 text-[#080808]' : 'bg-[#28C78A]/15 text-[#28C78A]'
                       }`}
                     >
@@ -231,7 +239,7 @@ export function ElectricMotorViewport() {
               type="button"
               disabled={!realCadAsset}
               onClick={() => setViewport({ motorViewMode: 'real_cad', selectedPartId: null })}
-              className={`min-h-[30px] px-2.5 text-[11px] font-medium transition-colors ${
+              className={`min-h-[30px] px-2.5 text-caption font-medium transition-colors ${
                 showingRealCad
                   ? 'bg-[#28C78A] text-[#080808] font-semibold'
                   : realCadAsset
@@ -244,7 +252,7 @@ export function ElectricMotorViewport() {
             <button
               type="button"
               onClick={() => setViewport({ motorViewMode: 'electromagnetic', selectedPartId: null })}
-              className={`min-h-[30px] px-2.5 text-[11px] font-medium transition-colors ${
+              className={`min-h-[30px] px-2.5 text-caption font-medium transition-colors ${
                 !showingRealCad
                   ? 'bg-[#A78BFA] text-[#080808] font-semibold'
                   : 'bg-[#111111] text-[#D4D4D4] hover:text-[#F5F5F5]'
@@ -262,7 +270,7 @@ export function ElectricMotorViewport() {
                 key={v.id}
                 type="button"
                 onClick={() => triggerCameraPreset(v.id)}
-                className={`min-h-[28px] px-1.5 text-[11px] rounded-[2px] border ${
+                className={`min-h-[28px] px-1.5 text-caption rounded-[2px] border ${
                   viewport.cameraPreset === v.id
                     ? 'bg-[#171717] border-[#00D9FF]/60 text-[#00D9FF]'
                     : 'bg-[#111111] border-[#292929] text-[#D4D4D4]'
@@ -293,10 +301,10 @@ export function ElectricMotorViewport() {
               type="button"
               onClick={() => setViewport({ showGrid: !viewport.showGrid })}
               aria-pressed={viewport.showGrid}
-              className={`min-h-[28px] inline-flex items-center gap-1 px-2 text-[11px] rounded-[2px] border cursor-pointer ${
+              className={`min-h-[28px] inline-flex items-center gap-1 px-2 text-caption rounded-[2px] border cursor-pointer ${
                 viewport.showGrid
                   ? 'border-[#00D9FF]/60 bg-[#171717] text-[#00D9FF]'
-                  : 'border-[#292929] bg-[#111111] text-[#8A8A8A]'
+                  : 'border-[#292929] bg-[#111111] text-[#A1A1AA]'
               }`}
             >
               <Grid3X3 className="w-3.5 h-3.5" aria-hidden="true" />
@@ -307,10 +315,10 @@ export function ElectricMotorViewport() {
                 type="button"
                 onClick={() => setViewport({ showLabels: !viewport.showLabels })}
                 aria-pressed={viewport.showLabels}
-                className={`min-h-[28px] inline-flex items-center gap-1 px-2 text-[11px] rounded-[2px] border cursor-pointer ${
+                className={`min-h-[28px] inline-flex items-center gap-1 px-2 text-caption rounded-[2px] border cursor-pointer ${
                   viewport.showLabels
                     ? 'border-[#00D9FF]/60 bg-[#171717] text-[#00D9FF]'
-                    : 'border-[#292929] bg-[#111111] text-[#8A8A8A]'
+                    : 'border-[#292929] bg-[#111111] text-[#A1A1AA]'
                 }`}
               >
                 <Tag className="w-3.5 h-3.5" aria-hidden="true" />
@@ -320,14 +328,14 @@ export function ElectricMotorViewport() {
             <button
               type="button"
               onClick={resetView}
-              className="min-h-[28px] px-2 text-[11px] rounded-[2px] border border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF]"
+              className="min-h-[28px] px-2 text-caption rounded-[2px] border border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF]"
             >
               Reset 3D
             </button>
             <button
               type="button"
               onClick={() => setCssFullscreen(!cssFullscreen)}
-              className="min-h-[28px] inline-flex items-center gap-1 px-2 text-[11px] rounded-[2px] border border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF]"
+              className="min-h-[28px] inline-flex items-center gap-1 px-2 text-caption rounded-[2px] border border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF]"
             >
               {cssFullscreen ? (
                 <Minimize className="w-3.5 h-3.5" aria-hidden="true" />
@@ -340,14 +348,24 @@ export function ElectricMotorViewport() {
         </div>
       </div>
 
-      <div data-testid="motor-canvas-stage" className="relative flex-1 min-h-[260px] sm:min-h-[300px] overflow-hidden">
+      <div
+        data-testid="motor-canvas-stage"
+        className={
+          cssFullscreen
+            ? 'relative flex-1 min-h-0 overflow-hidden'
+            : 'relative w-full h-[280px] sm:h-[320px] lg:h-[clamp(260px,44dvh,440px)] overflow-hidden'
+        }
+      >
         <MotorWebGLErrorBoundary>
           <Canvas
             frameloop={isPageVisible ? 'always' : 'demand'}
             shadows
             dpr={[1, 1.5]}
             gl={{ antialias: true, localClippingEnabled: true, powerPreference: 'high-performance' }}
-            onCreated={({ gl }) => attachWebGLContextRecovery(gl)}
+            onCreated={({ gl }) => {
+              webglCleanupRef.current?.();
+              webglCleanupRef.current = attachWebGLContextRecovery(gl);
+            }}
           >
             <color attach="background" args={['#F4F6F9']} />
             {viewport.cameraProjection === 'perspective' ? (
@@ -433,7 +451,7 @@ export function ElectricMotorViewport() {
       {/* Docked CAD Attribution & Selected Part Rail (Unobstructed 3D Canvas) */}
       <div
         data-testid="motor-hud-dock"
-        className="shrink-0 bg-[#0E1013] border-t border-[#292929] px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[10px] font-mono-num text-[#D4D4D4] z-20"
+        className="shrink-0 bg-[#0E1013] border-t border-[#292929] px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-2xs font-mono-num text-[#D4D4D4] z-20"
       >
         <div className="min-w-0 flex-1">
           {showingRealCad && realCadAsset ? (
@@ -449,13 +467,13 @@ export function ElectricMotorViewport() {
         </div>
 
         {selectedMeta && (
-          <div className="bg-[#111111] border border-[#00D9FF]/70 px-2 py-0.5 rounded-[2px] text-[10px] sm:text-[11px] flex items-center gap-2 shrink-0 max-w-full">
+          <div className="bg-[#111111] border border-[#00D9FF]/70 px-2 py-0.5 rounded-[2px] text-2xs sm:text-caption flex items-center gap-2 shrink-0 max-w-full">
             <Layers className="w-3.5 h-3.5 text-[#00D9FF] shrink-0" aria-hidden="true" />
             <span className="font-mono-num text-[#F5F5F5] truncate">{selectedMeta}</span>
             <button
               type="button"
               onClick={() => setViewport({ selectedPartId: null })}
-              className="text-[10px] text-[#9CA3AF] hover:text-[#F5F5F5] underline cursor-pointer shrink-0"
+              className="text-2xs text-[#9CA3AF] hover:text-[#F5F5F5] underline cursor-pointer shrink-0"
             >
               Clear
             </button>
@@ -484,7 +502,7 @@ export function ElectricMotorViewport() {
           </button>
 
           <div className="flex items-center gap-1.5 bg-[#0D0D0D] border border-[#292929] rounded-[2px] px-2 py-1 min-h-[34px]">
-            <label htmlFor="em-throttle-slider" className="text-[11px] text-[#8A8A8A]">
+            <label htmlFor="em-throttle-slider" className="text-caption text-[#A1A1AA]">
               Duty
             </label>
             <SafeRangeSlider
@@ -496,14 +514,14 @@ export function ElectricMotorViewport() {
               onChange={(val) => setViewport({ engineThrottlePct: val })}
               className="w-24 h-1.5 bg-[#292929] accent-[#28C78A]"
             />
-            <span className="font-mono-num text-[11px] text-[#28C78A] w-8 text-right">
+            <span className="font-mono-num text-caption text-[#28C78A] w-8 text-right">
               {viewport.engineThrottlePct}%
             </span>
           </div>
         </div>
 
         <div className="flex items-center gap-2 bg-[#0D0D0D] border border-[#292929] rounded-[2px] px-2.5 py-1 min-h-[34px]">
-          <label htmlFor="em-explode-slider" className="text-[11px] text-[#8A8A8A]">
+          <label htmlFor="em-explode-slider" className="text-caption text-[#A1A1AA]">
             Explode Assembly
           </label>
           <SafeRangeSlider
@@ -519,7 +537,7 @@ export function ElectricMotorViewport() {
             }}
             className="w-28 h-1.5 bg-[#292929] accent-[#00D9FF]"
           />
-          <span className="font-mono-num text-[11px] text-[#00D9FF] w-9 text-right">
+          <span className="font-mono-num text-caption text-[#00D9FF] w-9 text-right">
             {explodePct}%
           </span>
         </div>

@@ -151,7 +151,7 @@ export function ComponentsLibraryView() {
           <h1 className="text-lg sm:text-xl font-semibold text-[#F5F5F5]">
             Reusable Components Library
           </h1>
-          <p className="text-xs text-[#8A8A8A] mt-0.5">
+          <p className="text-xs text-[#A1A1AA] mt-0.5">
             Define, duplicate, assign materials, import/export, and reuse 3D-bounded engineering components across projects.
           </p>
         </div>
@@ -188,7 +188,7 @@ export function ComponentsLibraryView() {
 
       <div className="flex flex-col sm:flex-row gap-2.5 bg-[#111111] border border-[#292929] p-2.5 rounded-[3px]">
         <div className="relative flex-1">
-          <Search className="w-4 h-4 text-[#8A8A8A] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+          <Search className="w-4 h-4 text-[#A1A1AA] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
           <label htmlFor="comp-search" className="sr-only">
             Search components
           </label>
@@ -226,22 +226,22 @@ export function ComponentsLibraryView() {
               subtitle={`${c.manufacturer} ${c.model} | ${COMPONENT_CATEGORY_LABELS[c.category]}`}
               action={<ProvenanceTag provenance={c.provenance} compact />}
             >
-              <dl className="grid grid-cols-2 gap-2 font-mono-num text-[11px] mb-2.5">
+              <dl className="grid grid-cols-2 gap-2 font-mono-num text-caption mb-2.5">
                 <div className="bg-[#171717] border border-[#292929] p-1.5 rounded-[2px]">
-                  <dt className="text-[#8A8A8A] font-sans text-[10px]">Mass</dt>
+                  <dt className="text-[#A1A1AA] font-sans text-2xs">Mass</dt>
                   <dd className="text-[#F5F5F5]">{c.massGrams} g</dd>
                 </div>
                 <div className="bg-[#171717] border border-[#292929] p-1.5 rounded-[2px]">
-                  <dt className="text-[#8A8A8A] font-sans text-[10px]">Bounding Box</dt>
+                  <dt className="text-[#A1A1AA] font-sans text-2xs">Bounding Box</dt>
                   <dd className="text-[#F5F5F5]">
                     {c.dimensionsMm.length}x{c.dimensionsMm.width}x{c.dimensionsMm.height} mm
                   </dd>
                 </div>
               </dl>
-              <div className="text-[11px] text-[#8A8A8A] mb-2">
+              <div className="text-caption text-[#A1A1AA] mb-2">
                 Material: <span className="text-[#D4D4D4]">{mat?.name ?? c.materialId}</span>
               </div>
-              <p className="text-[11px] text-[#8A8A8A] leading-relaxed">{c.notes}</p>
+              <p className="text-caption text-[#A1A1AA] leading-relaxed">{c.notes}</p>
               <div className="mt-3 pt-2 border-t border-[#292929] flex items-center justify-between gap-2">
                 <button
                   type="button"

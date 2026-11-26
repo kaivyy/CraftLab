@@ -45,7 +45,9 @@ export interface PistonCamCoupling {
   overlapDegCA: number;
   ivcAbdcDegCA: number;
   peakValveLiftMm: number;
+  exhaustPeakValveLiftMm?: number;
   meanValveLiftMm: number;
+  lobeAngularTrimDegCam?: number;
   intakeValveDiaMm: number;
   exhaustValveDiaMm: number;
   intakeValvesPerCyl: 1 | 2;

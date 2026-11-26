@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { ChevronDown, ChevronUp, HelpCircle, Printer, Sliders } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronUp, HelpCircle, Printer, Sliders } from 'lucide-react';
 import { useAppStore } from '@/stores/useAppStore';
 import {
   CAM_FUEL_CHEMISTRY,
@@ -14,6 +14,7 @@ import {
   computeEngineDisplacementCc,
   getCylinderCountForConfig,
 } from '@/modules/camshaft/camEngineLayout';
+import { resolveEffectiveRockerRatio } from '@/modules/camshaft/camValvetrainKinematics';
 import { evaluateCamshaftHealth } from '@/modules/camshaft/camValidation';
 import { downloadCamshaftExport } from '@/modules/camshaft/camExport';
 import {
@@ -53,6 +54,7 @@ import {
   Panel,
   ProvenanceTag,
   ResetButton,
+  StudioInspectorSidebar,
 } from '@/components/ui/CadPrimitives';
 
 const CAMSHAFT_UI_STORAGE_KEY = 'craftlab.camshaftUi.v1';
@@ -76,13 +78,19 @@ function loadSavedCamshaftUi(): SavedCamshaftUi {
 
 export function CamshaftStudioView() {
   const {
+    preferences,
+    updatePreferences,
     camshaftParams,
+    camshaftRecoveryWarnings,
+    clearCamshaftRecoveryWarnings,
     updateCamshaftParam,
     applyCamshaftPreset,
     resetCamshaftParams,
     syncPistonEngineFromCamshaft,
     setRoute,
   } = useAppStore();
+
+  const inspectorScrollRef = useRef<HTMLDivElement>(null);
 
   const [savedInitialUi] = useState<SavedCamshaftUi>(() => loadSavedCamshaftUi());
   const [unitSystem, setUnitSystem] = useState<CamUnitSystem>(() =>
@@ -122,11 +130,32 @@ export function CamshaftStudioView() {
     lobeAngularTrimDegCam: number;
     fuelType: CamFuelTypeId;
   } | null>(null);
+  const engineRunning = useAppStore((s) => s.viewport.engineRunning);
   const [isDesktop, setIsDesktop] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
   );
+  const persistedCrankRef = useRef<number>(manualCrankDeg);
 
   useEffect(() => {
+    try {
+      if (typeof window === 'undefined' || !window.localStorage) return;
+      window.localStorage.setItem(
+        CAMSHAFT_UI_STORAGE_KEY,
+        JSON.stringify({
+          unitSystem,
+          manualCrankDeg: persistedCrankRef.current,
+          sourceTab,
+          mobileSheetExpanded,
+        })
+      );
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [unitSystem, sourceTab, mobileSheetExpanded]);
+
+  useEffect(() => {
+    if (engineRunning) return;
+    persistedCrankRef.current = manualCrankDeg;
     try {
       if (typeof window === 'undefined' || !window.localStorage) return;
       window.localStorage.setItem(
@@ -136,7 +165,7 @@ export function CamshaftStudioView() {
     } catch {
       // ignore storage quota errors
     }
-  }, [unitSystem, manualCrankDeg, sourceTab, mobileSheetExpanded]);
+  }, [manualCrankDeg, engineRunning, unitSystem, sourceTab, mobileSheetExpanded]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -228,6 +257,7 @@ export function CamshaftStudioView() {
   const vtSnap = analysis.valveTiming.snapshot;
   const vtDcr = analysis.valveTiming.phaseComparison.adjustedDcr;
   const dyn = analysis.dynamics;
+  const effectiveRatio = resolveEffectiveRockerRatio(camshaftParams);
   const displacementCc = useMemo(
     () =>
       computeEngineDisplacementCc(
@@ -270,6 +300,29 @@ export function CamshaftStudioView() {
 
   const inspectorContent = (
     <div className="space-y-3">
+      {camshaftRecoveryWarnings.length > 0 && (
+        <div className="space-y-1">
+          <AlertBanner
+            tone="warning"
+            title="Persisted / Input Data Recovered"
+            message={camshaftRecoveryWarnings.slice(0, 3).join(' ')}
+          />
+          <button
+            type="button"
+            onClick={clearCamshaftRecoveryWarnings}
+            className="min-h-[36px] sm:min-h-[24px] px-2 py-0.5 text-2xs rounded-[2px] border border-[#F2B84B]/50 bg-[#141414] text-[#F2B84B] hover:bg-[#1E1E1E]"
+          >
+            Dismiss Notice
+          </button>
+        </div>
+      )}
+      {analysis.inputValidation && !analysis.inputValidation.valid && (
+        <AlertBanner
+          tone="error"
+          title="Invalid Engineering Input"
+          message={analysis.inputValidation.issues.map((i) => i.message).slice(0, 3).join(' ')}
+        />
+      )}
       {/* Engineering Validation Status & Provenance Boundary */}
       <div
         className={`rounded-[2px] border p-2.5 space-y-2 ${
@@ -282,7 +335,7 @@ export function CamshaftStudioView() {
       >
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#F5F5F5]">
+            <div className="text-caption font-semibold uppercase tracking-wider text-[#F5F5F5]">
               Camshaft Kinematic &amp; Dynamic Health
             </div>
             <div className="text-xs text-[#D4D4D4] mt-0.5">{health.headline}</div>
@@ -310,7 +363,7 @@ export function CamshaftStudioView() {
           </div>
         </div>
 
-        <div className="grid grid-cols-3 gap-1.5 font-mono-num text-[11px] text-center">
+        <div className="grid grid-cols-3 gap-1.5 font-mono-num text-caption text-center">
           <div className="bg-[#0D0D0D] border border-[#28C78A]/40 px-2 py-1 rounded-[2px] text-[#28C78A]">
             {health.optimalCount} Optimal
           </div>
@@ -322,7 +375,7 @@ export function CamshaftStudioView() {
           </div>
         </div>
 
-        <div className="text-[10px] text-[#8A8A8A] border-t border-[#292929]/70 pt-1.5 text-justify leading-relaxed">
+        <div className="text-2xs text-[#A1A1AA] border-t border-[#292929]/70 pt-1.5 text-justify leading-relaxed">
           Notice: Kinematic derivatives, Hertzian contact stress, EHL oil film, and float RPM are
           theoretical analytical models. Validate PTV clay clearance, coil bind, and spintron durability
           before engine dyno or drag pass operation.
@@ -334,14 +387,14 @@ export function CamshaftStudioView() {
               analysis.dangers.severity === 'danger' ? 'border-[#EF4444]/60' : 'border-[#F2B84B]/50'
             }`}
           >
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#EF4444]">
+            <div className="text-caption font-semibold uppercase tracking-wider text-[#EF4444]">
               Physics Danger Telemetry ({analysis.dangers.dangerCount} Danger / {analysis.dangers.warningCount} Warn)
             </div>
             <ul className="space-y-1.5">
               {analysis.dangers.flags.map((fl) => (
                 <li
                   key={fl.id}
-                  className={`p-1.5 rounded-[2px] border text-[10px] space-y-0.5 ${
+                  className={`p-1.5 rounded-[2px] border text-2xs space-y-0.5 ${
                     fl.severity === 'danger'
                       ? 'border-[#EF4444]/70 bg-[#450A0A]/50 text-[#FECACA]'
                       : 'border-[#F2B84B]/60 bg-[#422006]/40 text-[#FDE68A]'
@@ -362,7 +415,7 @@ export function CamshaftStudioView() {
         )}
 
         {(health.criticalCount > 0 || health.warningCount > 0) && (
-          <ul className="space-y-1 pt-1 border-t border-[#292929]/70 text-[11px]">
+          <ul className="space-y-1 pt-1 border-t border-[#292929]/70 text-caption">
             {health.systemChecks
               .filter((c) => c.status !== 'optimal')
               .map((chk) => (
@@ -379,7 +432,7 @@ export function CamshaftStudioView() {
         {health.coupledRecommendations.length > 0 && (
           <div className="pt-1.5 border-t border-[#292929]/70 space-y-1">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-semibold text-[#00D9FF]">
+              <span className="text-caption font-semibold text-[#00D9FF]">
                 Coupled Valvetrain Fixes
               </span>
               <button
@@ -392,7 +445,7 @@ export function CamshaftStudioView() {
                     );
                   }
                 }}
-                className="px-2 py-0.5 text-[10px] font-semibold rounded-[2px] border border-[#00D9FF]/60 bg-[#00D9FF]/15 text-[#00D9FF] hover:bg-[#00D9FF]/25 shrink-0"
+                className="px-2 py-0.5 text-2xs font-semibold rounded-[2px] border border-[#00D9FF]/60 bg-[#00D9FF]/15 text-[#00D9FF] hover:bg-[#00D9FF]/25 shrink-0"
               >
                 Terapkan Semua
               </button>
@@ -401,7 +454,7 @@ export function CamshaftStudioView() {
               {health.coupledRecommendations.map((rec) => (
                 <li
                   key={rec.id}
-                  className="bg-[#0A1116] border border-[#00D9FF]/30 rounded-[2px] p-1.5 space-y-0.5 text-[11px]"
+                  className="bg-[#0A1116] border border-[#00D9FF]/30 rounded-[2px] p-1.5 space-y-0.5 text-caption"
                 >
                   <div className="flex items-start justify-between gap-1.5">
                     <span className="font-medium text-[#F5F5F5] text-justify leading-relaxed">{rec.actionText}</span>
@@ -413,12 +466,12 @@ export function CamshaftStudioView() {
                           rec.suggestedValue as never
                         )
                       }
-                      className="shrink-0 px-1.5 py-0.5 text-[10px] font-semibold rounded-[2px] border border-[#00D9FF]/60 bg-[#00D9FF]/15 text-[#00D9FF] hover:bg-[#00D9FF]/25"
+                      className="shrink-0 px-1.5 py-0.5 text-2xs font-semibold rounded-[2px] border border-[#00D9FF]/60 bg-[#00D9FF]/15 text-[#00D9FF] hover:bg-[#00D9FF]/25"
                     >
                       Terapkan
                     </button>
                   </div>
-                  <div className="text-[10px] text-[#8A8A8A]">{rec.journalReference}</div>
+                  <div className="text-2xs text-[#A1A1AA]">{rec.journalReference}</div>
                 </li>
               ))}
             </ul>
@@ -427,7 +480,9 @@ export function CamshaftStudioView() {
       </div>
 
       {/* 1. Target Engine, Preset / Custom Workshop Measurement & Multi-Cam Architecture */}
+      <div id="cam-sec-preset" aria-hidden="true" />
       <Panel
+        collapsible
         title="Engine Configuration, Presets & Ukur Sendiri"
         subtitle={
           camshaftParams.presetId === 'custom_measured'
@@ -461,7 +516,7 @@ export function CamshaftStudioView() {
               role="tab"
               aria-selected={sourceTab === 'preset'}
               onClick={() => setSourceTab('preset')}
-              className={`min-h-[30px] px-2 py-1 text-[11px] font-medium rounded-[2px] border ${
+              className={`min-h-[36px] sm:min-h-[30px] px-2 py-1 text-caption font-medium rounded-[2px] border ${
                 sourceTab === 'preset'
                   ? 'border-[#00D9FF] bg-[#00D9FF]/15 text-[#00D9FF]'
                   : 'border-[#292929] bg-[#141414] text-[#D4D4D4]'
@@ -474,7 +529,7 @@ export function CamshaftStudioView() {
               role="tab"
               aria-selected={sourceTab === 'custom_measure'}
               onClick={() => setSourceTab('custom_measure')}
-              className={`min-h-[30px] px-2 py-1 text-[11px] font-medium rounded-[2px] border ${
+              className={`min-h-[36px] sm:min-h-[30px] px-2 py-1 text-caption font-medium rounded-[2px] border ${
                 sourceTab === 'custom_measure'
                   ? 'border-[#28C78A] bg-[#28C78A]/15 text-[#28C78A]'
                   : 'border-[#292929] bg-[#141414] text-[#D4D4D4]'
@@ -486,7 +541,7 @@ export function CamshaftStudioView() {
 
           {sourceTab === 'preset' ? (
             <div>
-              <span className="block text-[10px] uppercase tracking-wider text-[#8A8A8A] mb-1">
+              <span className="block text-2xs uppercase tracking-wider text-[#A1A1AA] mb-1">
                 Drag Race / OEM Camshaft Preset
               </span>
               <CadDropdown
@@ -535,10 +590,10 @@ export function CamshaftStudioView() {
 
           <div>
             <div className="flex items-center justify-between gap-2 mb-1">
-              <span className="text-[10px] uppercase tracking-wider text-[#8A8A8A]">
+              <span className="text-2xs uppercase tracking-wider text-[#A1A1AA]">
                 DIY Stage Tuning
               </span>
-              <span className="text-[10px] font-mono-num text-[#94A3B8]">
+              <span className="text-2xs font-mono-num text-[#94A3B8]">
                 {activeStage
                   ? CAM_TUNING_STAGES.find((s) => s.id === activeStage)?.shortLabel
                   : 'Custom Tuned'}
@@ -583,7 +638,7 @@ export function CamshaftStudioView() {
                         fuelType: next.fuelType,
                       });
                     }}
-                    className={`min-h-[36px] px-1.5 py-1 text-[11px] font-medium rounded-[2px] border text-center leading-tight transition-colors ${
+                    className={`min-h-[36px] px-1.5 py-1 text-caption font-medium rounded-[2px] border text-center leading-tight transition-colors ${
                       isActive
                         ? stage.id === 'oem'
                           ? 'border-[#28C78A] bg-[#28C78A]/15 text-[#28C78A]'
@@ -600,10 +655,10 @@ export function CamshaftStudioView() {
 
           <div>
             <div className="flex items-center justify-between gap-2 mb-1">
-              <span className="text-[10px] uppercase tracking-wider text-[#8A8A8A] truncate">
+              <span className="text-2xs uppercase tracking-wider text-[#A1A1AA] truncate">
                 Link Target Piston Engine
               </span>
-              <span className="text-[10px] font-mono-num font-semibold text-[#00D9FF] whitespace-nowrap shrink-0">
+              <span className="text-2xs font-mono-num font-semibold text-[#00D9FF] whitespace-nowrap shrink-0">
                 Total: {displacementCc.toFixed(1)} cc
               </span>
             </div>
@@ -653,11 +708,11 @@ export function CamshaftStudioView() {
 
           <div className="bg-[#0D0D0D] border border-[#292929] p-2 rounded-[2px] space-y-1.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-[#B8B8B8]">
+              <span className="text-2xs font-semibold uppercase tracking-wider text-[#B8B8B8]">
                 Spec Mesin Target (Edit Bore-Up / Stroke-Up)
               </span>
               <div className="flex items-center gap-1.5 shrink-0">
-                <span className="text-[10px] font-mono-num text-[#28C78A]">
+                <span className="text-2xs font-mono-num text-[#28C78A]">
                   {displacementCc.toFixed(1)} cc ({camshaftParams.cylinderCount} Cyl)
                 </span>
                 <MetrologyTooltipButton
@@ -682,13 +737,13 @@ export function CamshaftStudioView() {
               </div>
             </div>
             {activeTargetProfile && (
-              <div className="text-[10px] text-[#8A8A8A] truncate">
+              <div className="text-2xs text-[#A1A1AA] truncate">
                 Ref: {activeTargetProfile.sourceReference}
               </div>
             )}
             <div className="grid grid-cols-2 gap-1.5">
               <label className="block space-y-0.5">
-                <span className="block text-[10px] text-[#8A8A8A]">
+                <span className="block text-2xs text-[#A1A1AA]">
                   Bore ({lenUnit})
                 </span>
                 <input
@@ -706,11 +761,11 @@ export function CamshaftStudioView() {
                       130
                     )
                   }
-                  className="w-full bg-[#141414] border border-[#292929] px-1.5 py-1 text-[11px] font-mono-num text-[#F5F5F5] rounded-[2px] focus:border-[#00D9FF] outline-none"
+                  className="w-full bg-[#141414] border border-[#292929] px-1.5 py-1 text-caption font-mono-num text-[#F5F5F5] rounded-[2px] focus:border-[#00D9FF] outline-none"
                 />
               </label>
               <label className="block space-y-0.5">
-                <span className="block text-[10px] text-[#8A8A8A]">
+                <span className="block text-2xs text-[#A1A1AA]">
                   Stroke ({lenUnit})
                 </span>
                 <input
@@ -728,11 +783,11 @@ export function CamshaftStudioView() {
                       125
                     )
                   }
-                  className="w-full bg-[#141414] border border-[#292929] px-1.5 py-1 text-[11px] font-mono-num text-[#F5F5F5] rounded-[2px] focus:border-[#00D9FF] outline-none"
+                  className="w-full bg-[#141414] border border-[#292929] px-1.5 py-1 text-caption font-mono-num text-[#F5F5F5] rounded-[2px] focus:border-[#00D9FF] outline-none"
                 />
               </label>
               <label className="block space-y-0.5">
-                <span className="block text-[10px] text-[#8A8A8A]">
+                <span className="block text-2xs text-[#A1A1AA]">
                   ConRod ({lenUnit})
                 </span>
                 <input
@@ -750,11 +805,11 @@ export function CamshaftStudioView() {
                       200
                     )
                   }
-                  className="w-full bg-[#141414] border border-[#292929] px-1.5 py-1 text-[11px] font-mono-num text-[#F5F5F5] rounded-[2px] focus:border-[#00D9FF] outline-none"
+                  className="w-full bg-[#141414] border border-[#292929] px-1.5 py-1 text-caption font-mono-num text-[#F5F5F5] rounded-[2px] focus:border-[#00D9FF] outline-none"
                 />
               </label>
               <label className="block space-y-0.5">
-                <span className="block text-[10px] text-[#8A8A8A]">
+                <span className="block text-2xs text-[#A1A1AA]">
                   Static CR (:1)
                 </span>
                 <input
@@ -772,11 +827,11 @@ export function CamshaftStudioView() {
                       20.0
                     )
                   }
-                  className="w-full bg-[#141414] border border-[#292929] px-1.5 py-1 text-[11px] font-mono-num text-[#F5F5F5] rounded-[2px] focus:border-[#00D9FF] outline-none"
+                  className="w-full bg-[#141414] border border-[#292929] px-1.5 py-1 text-caption font-mono-num text-[#F5F5F5] rounded-[2px] focus:border-[#00D9FF] outline-none"
                 />
               </label>
               <label className="block space-y-0.5">
-                <span className="block text-[10px] text-[#8A8A8A]">
+                <span className="block text-2xs text-[#A1A1AA]">
                   In Valve Dia ({lenUnit})
                 </span>
                 <input
@@ -794,11 +849,11 @@ export function CamshaftStudioView() {
                       65
                     )
                   }
-                  className="w-full bg-[#141414] border border-[#292929] px-1.5 py-1 text-[11px] font-mono-num text-[#F5F5F5] rounded-[2px] focus:border-[#00D9FF] outline-none"
+                  className="w-full bg-[#141414] border border-[#292929] px-1.5 py-1 text-caption font-mono-num text-[#F5F5F5] rounded-[2px] focus:border-[#00D9FF] outline-none"
                 />
               </label>
               <label className="block space-y-0.5">
-                <span className="block text-[10px] text-[#8A8A8A]">
+                <span className="block text-2xs text-[#A1A1AA]">
                   Ex Valve Dia ({lenUnit})
                 </span>
                 <input
@@ -816,11 +871,11 @@ export function CamshaftStudioView() {
                       55
                     )
                   }
-                  className="w-full bg-[#141414] border border-[#292929] px-1.5 py-1 text-[11px] font-mono-num text-[#F5F5F5] rounded-[2px] focus:border-[#00D9FF] outline-none"
+                  className="w-full bg-[#141414] border border-[#292929] px-1.5 py-1 text-caption font-mono-num text-[#F5F5F5] rounded-[2px] focus:border-[#00D9FF] outline-none"
                 />
               </label>
               <div>
-                <span className="block text-[10px] text-[#8A8A8A] mb-0.5">
+                <span className="block text-2xs text-[#A1A1AA] mb-0.5">
                   Valves / Cyl
                 </span>
                 <CadDropdown
@@ -855,7 +910,7 @@ export function CamshaftStudioView() {
                 />
               </div>
               <label className="block space-y-0.5">
-                <span className="block text-[10px] text-[#8A8A8A]">
+                <span className="block text-2xs text-[#A1A1AA]">
                   Valve Included (deg)
                 </span>
                 <input
@@ -873,7 +928,7 @@ export function CamshaftStudioView() {
                       62
                     )
                   }
-                  className="w-full bg-[#141414] border border-[#292929] px-1.5 py-1 text-[11px] font-mono-num text-[#F5F5F5] rounded-[2px] focus:border-[#00D9FF] outline-none"
+                  className="w-full bg-[#141414] border border-[#292929] px-1.5 py-1 text-caption font-mono-num text-[#F5F5F5] rounded-[2px] focus:border-[#00D9FF] outline-none"
                 />
               </label>
             </div>
@@ -881,7 +936,7 @@ export function CamshaftStudioView() {
 
           <div className="grid grid-cols-2 gap-1.5">
             <div>
-              <span className="block text-[10px] text-[#8A8A8A] mb-1">Cylinder Architecture</span>
+              <span className="block text-2xs text-[#A1A1AA] mb-1">Cylinder Architecture</span>
               <CadDropdown
                 ariaLabel="Camshaft Engine Architecture"
                 value={camshaftParams.engineConfig}
@@ -935,7 +990,7 @@ export function CamshaftStudioView() {
             </div>
 
             <div>
-              <span className="block text-[10px] text-[#8A8A8A] mb-1">Valvetrain</span>
+              <span className="block text-2xs text-[#A1A1AA] mb-1">Valvetrain</span>
               <CadDropdown
                 ariaLabel="Valvetrain Architecture"
                 value={camshaftParams.valvetrainArch}
@@ -974,7 +1029,7 @@ export function CamshaftStudioView() {
             </div>
           </div>
 
-          <div className="bg-[#0D0D0D] border border-[#292929] p-2 rounded-[2px] text-[10px] font-mono-num space-y-0.5">
+          <div className="bg-[#0D0D0D] border border-[#292929] p-2 rounded-[2px] text-2xs font-mono-num space-y-0.5">
             <div className="text-[#00D9FF]">
               Layout: {assembly.totalCamshaftCount}x Camshaft(s) | {assembly.totalLobeCount} Lobes
             </div>
@@ -987,7 +1042,9 @@ export function CamshaftStudioView() {
       </Panel>
 
       {/* 2. Camshaft Timing Card (Explicit Crankshaft degCA vs Camshaft degCam) */}
+      <div id="cam-sec-timing" aria-hidden="true" />
       <Panel
+        collapsible
         title="Cam Timing Card (Crank vs Cam Deg)"
         subtitle="4-Stroke Ratio 2:1 (720 CA = 360 Cam)"
         action={
@@ -1109,7 +1166,9 @@ export function CamshaftStudioView() {
       </Panel>
 
       {/* 3. Motion Law, Follower System & Shaft/Lobe Geometry */}
+      <div id="cam-sec-lobe" aria-hidden="true" />
       <Panel
+        collapsible
         title="Profile Motion Law, Follower & Geometry"
         subtitle="Conjugate Lobe Synthesis & Curvature Control"
         action={
@@ -1138,11 +1197,28 @@ export function CamshaftStudioView() {
       >
         <div className="space-y-2.5">
           <div>
-            <span className="block text-[10px] text-[#8A8A8A] mb-1">Cam Motion Law</span>
+            <div className="flex items-center justify-between mb-1">
+              <span className="text-2xs text-[#A1A1AA]">Cam Motion Law</span>
+              <MetrologyTooltipButton
+                title="Hukum Gerak Lobe (Cam Motion Law & Automotive 2-4-5-6-7 Poly)"
+                summary="Menentukan kurva akselerasi dan kehalusan ujung hidung noken as. Automotive Rise-Return (2-4-5-6-7 Poly) menjaga perlambatan negatif halus di puncak tanpa plateau datar (a_nose = 0) seperti 4-5-6-7 murni."
+                diagramId="automotive_poly_nose"
+                recommendedTool="Grafik Velocity / Accel / Jerk di CraftLab + tab Mechanic Blueprint + Mesin Copy-Cam CNC / Gerinda Cam."
+                howToUse="Pilih Automotive Rise-Return (2-4-5-6-7) untuk mesin bensin/diesel otomotif harian hingga balap karena radius nose R_nose bisa diatur langsung; pakai Custom Spline bila ingin input hasil dial 4 titik sendiri."
+                implementationSteps={[
+                  'Bandingkan bentuk akselerasi puncak di tab Velocity / Accel / Jerk antara 4-5-6-7 Poly dan Automotive Rise-Return.',
+                  'Jika memakai Custom Monotone Hermite Spline, edit titik di tab Custom Spline Editor agar tetap halus tanpa lonjakan jerk.',
+                  'Verifikasi indikator Undercut dan Pressure Angle setelah memilih motion law.',
+                ]}
+                fallbackSingleTool="Saat memapas manual dengan master copy-cam: hindari bagian ujung hidung yang terlalu datar (tumpul) atau lancip; ikuti kehalusan kurva Automotive 2-4-5-6-7."
+                sourceCitation="Blair SAE R-186, Norton Cam Design & Fritsch-Carlson (1980)"
+              />
+            </div>
             <CadDropdown
               ariaLabel="Cam Motion Law"
               value={camshaftParams.motionLaw}
               options={[
+                { value: 'automotive_poly' as CamMotionLawId, label: 'Automotive Rise-Return (2-4-5-6-7 Poly)' },
                 { value: 'polynomial_4567' as CamMotionLawId, label: '4-5-6-7 Polynomial (Zero Bdy Jerk)' },
                 { value: 'modified_sine' as CamMotionLawId, label: 'Modified Sine (Norton SCCA)' },
                 { value: 'cycloidal' as CamMotionLawId, label: 'Cycloidal Motion' },
@@ -1155,7 +1231,23 @@ export function CamshaftStudioView() {
           </div>
 
           <div>
-            <span className="block text-[10px] text-[#8A8A8A] mb-1">Follower Architecture</span>
+            <div className="flex items-center justify-between mb-1">
+              <span className="text-2xs text-[#A1A1AA]">Follower Architecture</span>
+              <MetrologyTooltipButton
+                title="Arsitektur Follower (Direct Bucket, Roller, Finger & Rocker Arm)"
+                summary="Memilih mekanisme penggerak klep di kepala silinder. Flat/Mushroom Tappet penggerak langsung otomatis mengunci rasio efektif di 1.00:1, sedangkan Finger Follower dan Rocker Arm memperbolehkan sudut tekan hingga <= 35 deg (vs <= 30 deg pada tappet geser)."
+                diagramId="eccentric_oscillating_follower"
+                recommendedTool="Jangka Sorong / Penggaris Vernier untuk mengukur radius roller, diameter wajah bucket, serta panjang lengan rocker."
+                howToUse="Sesuaikan dengan konstruksi kepala silinder mesin Anda agar perhitungan sudut tekan, radius kelengkungan minimum, dan gaya pegas dihitung dengan benar."
+                implementationSteps={[
+                  'Mesin DOHC direct bucket (contoh CBR/Satria/2JZ shim-bucket): pilih Flat atau Mushroom Tappet agar Eff Ratio tepat 1.00:1.',
+                  'Mesin DOHC RRA modern atau V4/sportbike berpelatuk jari: pilih DOHC Roller Finger Follower.',
+                  'Mesin SOHC skuter/bebek atau OHV pushrod: pilih Pivot Rocker Arm lalu ukur rasio L_v / L_c.',
+                ]}
+                fallbackSingleTool="Cek fisik bentuk kontak di head: apakah noken as langsung menekan koin/bucket rata atau mendorong pelatuk ber bearing roller."
+                sourceCitation="Norton Cam Design Handbook (2009) Eq. 8.21-8.42 & Rothbart (2004)"
+              />
+            </div>
             <CadDropdown
               ariaLabel="Cam Follower Architecture"
               value={camshaftParams.followerType}
@@ -1250,7 +1342,7 @@ export function CamshaftStudioView() {
             step={isImp ? 0.02 : 0.5}
             onChange={(v) => updateCamshaftParam('shaftCoreBoreMm', fromDispLen(v))}
           />
-          <div className="bg-[#0D0D0D] border border-[#292929] px-2 py-1.5 rounded-[2px] text-[10px] font-mono-num text-[#CBD5E1] flex flex-wrap justify-between gap-1">
+          <div className="bg-[#0D0D0D] border border-[#292929] px-2 py-1.5 rounded-[2px] text-2xs font-mono-num text-[#CBD5E1] flex flex-wrap justify-between gap-1">
             <span>Wall {dyn.shaftWallThicknessMm.toFixed(1)} mm</span>
             <span>Twist {dyn.shaftTwistDeg.toFixed(3)} deg</span>
             <span>Mass -{dyn.hollowWeightSavingsPct.toFixed(1)}%</span>
@@ -1292,11 +1384,106 @@ export function CamshaftStudioView() {
               onChange={(v) => updateCamshaftParam('rollerRadiusMm', fromDispLen(v))}
             />
           )}
+          <NumberInputRow
+            id="cam-nose-radius"
+            label="Nose Curvature Target"
+            labelExtra={
+              <MetrologyTooltipButton
+                title="Target Radius Kelengkungan Hidung (Nose Curvature)"
+                summary="Menentukan kelengkungan minimum ujung hidung bubungan (mm). Pada hukum gerak Automotive Rise-Return, nilai ini mengendalikan koefisien c2 sehingga ujung hidung tetap mulus tanpa tegangan kontak berlebihan atau sudut runcing."
+                diagramId="automotive_poly_nose"
+                recommendedTool="Mal Radius Gauge (Radius Leaf Gauge) atau perbandingan kontur DXF 1:1 di bengkel."
+                howToUse="Pertahankan target R_nose >= 2.0 mm pada roller/finger atau >= 3.0 mm pada tappet rata; menurunkan nilainya membuat durasi penuh lebih gemuk namun menaikkan Hertz Stress dan risiko cusp undercut."
+                implementationSteps={[
+                  'Aktifkan Automotive Rise-Return (2-4-5-6-7 Poly) agar slider Nose Curvature Target langsung membentuk radius apex.',
+                  'Periksa indikator Min R dan status SHARP NOSE / CONCAVE UNDERCUT di tab Health sebelum menggerinda.',
+                  'Cocokkan profil ujung hidung terhadap Radius Gauge atau cetak mal DXF skala 1:1.',
+                ]}
+                fallbackSingleTool="Jika belum punya Radius Gauge: ukur lebar hidung memakai jangka sorong dan bandingkan terhadap mal cetak DXF 1:1."
+                sourceCitation="Blair SAE R-186 & Norton Cam Design Eq. 8.27-8.35"
+              />
+            }
+            value={toDispLen(camshaftParams.noseRadiusTargetMm)}
+            defaultValue={toDispLen(activePreset.params.noseRadiusTargetMm)}
+            unit={lenUnit}
+            min={toDispLen(1.2)}
+            max={toDispLen(10.0)}
+            step={isImp ? 0.01 : 0.1}
+            onChange={(v) => updateCamshaftParam('noseRadiusTargetMm', fromDispLen(v))}
+          />
+          <NumberInputRow
+            id="cam-closing-ratio"
+            label="Closing / Opening Flank Ratio"
+            labelExtra={
+              <MetrologyTooltipButton
+                title="Rasio Sisi Tutup / Buka Asimetris (Closing Ratio)"
+                summary="Mengatur perbandingan durasi lereng penutupan terhadap pembukaan (0.75x - 1.35x). Angka > 1.00x membuat katup membuka cepat demi tarikan napas dan menutup lebih landai agar mengurangi pantulan dudukan klep."
+                diagramId="asymmetric_flank_ratio"
+                recommendedTool="Dial Gauge 0.01 mm + Busur Derajat untuk membaca perbedaan simetri di sisi naik vs sisi turun."
+                howToUse="Gunakan 1.00x untuk profil simetris standar, atau naikkan ke 1.04x - 1.15x pada mesin RPM tinggi agar pendaratan klep di sitting lebih lembut tanpa mengorbankan luas bukaan awal."
+                implementationSteps={[
+                  'Uji perubahan rasio lalu lihat perubahan bentuk kontur lobe pada tab Cam Lift & Pressure Angle dan Mechanic Blueprint.',
+                  'Pastikan puncak akselerasi di sisi opening (Velocity / Accel) tidak menimbulkan valve float atau lonjakan tekanan kontak Hertz.',
+                  'Saat dial fisik di mesin, cek sudut buka dan tutup terhadap nilai asymetris pada Timing Card.',
+                ]}
+                fallbackSingleTool="Jika pakai gerinda copy-cam konvensional: ikuti garis mal DXF/CSV karena papas manual berisiko membuat simetri kiri-kanan tidak konsisten."
+                sourceCitation="Blair SAE R-186 & Rothbart Cam Design Handbook (Asymmetric Profiles)"
+              />
+            }
+            value={camshaftParams.closingDurationRatio ?? 1.0}
+            defaultValue={activePreset.params.closingDurationRatio ?? 1.0}
+            unit="x"
+            min={0.75}
+            max={1.35}
+            step={0.02}
+            onChange={(v) => updateCamshaftParam('closingDurationRatio', v)}
+          />
+          {!isFlatFollower && (
+            <NumberInputRow
+              id="cam-follower-offset"
+              label="Follower Offset (Eccentricity)"
+              labelExtra={
+                <MetrologyTooltipButton
+                  title="Eksentrisitas / Offset Follower (e)"
+                  summary="Menggeser sumbu tappet/roller secara menyamping relatif terhadap pusat poros cam. Offset positif pada arah putaran yang tepat membantu menurunkan sudut tekan (phi) sisi buka dan meratakan keausan."
+                  diagramId="eccentric_oscillating_follower"
+                  recommendedTool="Jangka Sorong / Depth Micrometer untuk mengukur jarak geser titik sumbu tappet dari as noken as."
+                  howToUse="Isi 0 mm bila sumbu follower segaris langsung di atas sumbu noken as; isi nilai sesuai gambar kepala silinder bila posisi bor tappet atau pivot rocker memang bergeser menyamping."
+                  implementationSteps={[
+                    'Ukur jarak menyamping antara garis tengah batang klep/bore lifter terhadap garis tengah bearing camshaft.',
+                    'Pastikan tanda +/- offset memperkecil Max Pressure Angle pada sisi pembukaan bukaan tinggi.',
+                    'Jaga |e| tidak melebihi batas Prime Circle agar tidak timbul lonjakan kelengkungan pitch.',
+                  ]}
+                  fallbackSingleTool="Gunakan mistar siku atau jangka sorong kedalaman dari bidang datar dudukan cam cap ke sumbu batang tappet."
+                  sourceCitation="Norton Cam Design Handbook (2009) Eq. 8.21-8.42"
+                />
+              }
+              value={toDispLen(camshaftParams.followerOffsetMm)}
+              defaultValue={toDispLen(activePreset.params.followerOffsetMm)}
+              unit={lenUnit}
+              min={-toDispLen(
+                Math.max(
+                  2,
+                  (camshaftParams.baseCircleDiameterMm * 0.5 + camshaftParams.rollerRadiusMm) * 0.75
+                )
+              )}
+              max={toDispLen(
+                Math.max(
+                  2,
+                  (camshaftParams.baseCircleDiameterMm * 0.5 + camshaftParams.rollerRadiusMm) * 0.75
+                )
+              )}
+              step={isImp ? 0.02 : 0.5}
+              onChange={(v) => updateCamshaftParam('followerOffsetMm', fromDispLen(v))}
+            />
+          )}
         </div>
       </Panel>
 
       {/* 4. Drag-Race Valve Springs, Metallurgy, Oil ZDDP & Fuel Chemistry */}
+      <div id="cam-sec-spring" aria-hidden="true" />
       <Panel
+        collapsible
         title="Spring Dynamics, Metallurgy & Fuel Chemistry"
         subtitle="Blair Float / Hertz Stress / Dowson-Higginson EHL"
         action={
@@ -1369,20 +1556,82 @@ export function CamshaftStudioView() {
             onChange={(v) => updateCamshaftParam('effectiveValvetrainMassG', v / massScale)}
           />
           <NumberInputRow
-            id="cam-coil-bind"
-            label="Spring Coil Bind Clearance"
-            value={toDispLen(camshaftParams.springCoilBindClearanceMm)}
-            defaultValue={toDispLen(activePreset.params.springCoilBindClearanceMm)}
+            id="cam-installed-height"
+            label="Spring Installed Height"
+            labelExtra={
+              <MetrologyTooltipButton
+                title="Geometri Tinggi Pegas Katup (Free, Installed, Open & Solid Height)"
+                summary="Menghitung tinggi terbuka aktual (Open H = Installed Height - Peak Valve Lift) dan sisa jarak aman antar ulir sebelum mentok (Bind Clr = Open H - Solid Height). Sisa jarak wajib >= 1.5 mm (peringatan) dan kritis bila < 1.0 mm."
+                diagramId="spring_heights_coilbind"
+                recommendedTool="Valve Spring Micrometer (alat ukur tinggi terpasang per) + Jangka Sorong / Ragum uji Solid Height + Feeler Gauge."
+                howToUse="Ukur panjang bebas per (Free Length), tekan per di ragum sampai semua ulir rapat tanpa celah untuk mendapat Solid Height, lalu ukur jarak dudukan bawah ke retainer saat klep terpasang di head (Installed Height)."
+                implementationSteps={[
+                  'Pastikan Spring Free Length >= Installed Height agar ada preload duduk katup.',
+                  'Pasang per + retainer di head tanpa pelatuk lalu ukur Installed Height.',
+                  'Cek kolom Open H dan Bind Clr: bila Bind Clr < 1.5 mm, ganti retainer yang lebih tinggi, papas dudukan per, atau ganti tipe per progresif/racing.',
+                ]}
+                fallbackSingleTool="Gunakan Jangka Sorong kedalaman dari bibir duduk bawah ke bawah retainer di head, serta Feeler Gauge 1.2 - 1.5 mm di antara ulir saat klep ditekan penuh."
+                sourceCitation="Budynas & Nisbett Shigley Ch. 10 & Engine Builder Spring Standard"
+              />
+            }
+            value={toDispLen(camshaftParams.springInstalledHeightMm ?? 42)}
+            defaultValue={toDispLen(activePreset.params.springInstalledHeightMm ?? 42)}
             unit={lenUnit}
-            min={toDispLen(0.4)}
-            max={toDispLen(4.5)}
-            step={isImp ? 0.01 : 0.1}
-            onChange={(v) => updateCamshaftParam('springCoilBindClearanceMm', fromDispLen(v))}
+            min={toDispLen(22)}
+            max={toDispLen(80)}
+            step={isImp ? 0.01 : 0.25}
+            onChange={(v) => updateCamshaftParam('springInstalledHeightMm', fromDispLen(v))}
           />
+          <NumberInputRow
+            id="cam-solid-height"
+            label="Spring Solid (Bind) Height"
+            value={toDispLen(camshaftParams.springSolidHeightMm ?? 28)}
+            defaultValue={toDispLen(activePreset.params.springSolidHeightMm ?? 28)}
+            unit={lenUnit}
+            min={toDispLen(14)}
+            max={toDispLen(
+              Math.max(15, (camshaftParams.springInstalledHeightMm ?? 42) - 1.0)
+            )}
+            step={isImp ? 0.01 : 0.25}
+            onChange={(v) => updateCamshaftParam('springSolidHeightMm', fromDispLen(v))}
+          />
+          <NumberInputRow
+            id="cam-free-length"
+            label="Spring Free Length"
+            value={toDispLen(camshaftParams.springFreeLengthMm ?? 49)}
+            defaultValue={toDispLen(activePreset.params.springFreeLengthMm ?? 49)}
+            unit={lenUnit}
+            min={toDispLen(camshaftParams.springInstalledHeightMm ?? 24)}
+            max={toDispLen(110)}
+            step={isImp ? 0.01 : 0.25}
+            onChange={(v) => updateCamshaftParam('springFreeLengthMm', fromDispLen(v))}
+          />
+          <div className="bg-[#0D0D0D] border border-[#292929] px-2 py-1.5 rounded-[2px] text-2xs font-mono-num text-[#CBD5E1] flex flex-wrap justify-between gap-1">
+            <span>
+              Open H{' '}
+              {dyn.springOpenHeightMm !== null
+                ? `${toDispLen(dyn.springOpenHeightMm).toFixed(isImp ? 3 : 2)} ${lenUnit}`
+                : 'N/E'}
+            </span>
+            <span
+              className={
+                dyn.springCoilBindClearanceMm !== null && dyn.springCoilBindClearanceMm < 1.0
+                  ? 'text-[#FCA5A5]'
+                  : dyn.springCoilBindClearanceMm !== null && dyn.springCoilBindClearanceMm < 1.5
+                    ? 'text-[#F2B84B]'
+                    : 'text-[#28C78A]'
+              }
+            >
+              Bind Clr{' '}
+              {dyn.springCoilBindClearanceMm !== null
+                ? `${toDispLen(dyn.springCoilBindClearanceMm).toFixed(isImp ? 3 : 2)} ${lenUnit}`
+                : 'Not Evaluated'}
+            </span>
+          </div>
 
           <div className="grid grid-cols-2 gap-1.5">
             <div>
-              <span className="block text-[10px] text-[#8A8A8A] mb-1">Cam Alloy</span>
+              <span className="block text-2xs text-[#A1A1AA] mb-1">Cam Alloy</span>
               <CadDropdown
                 ariaLabel="Camshaft Material"
                 value={camshaftParams.camMaterialId}
@@ -1395,7 +1644,7 @@ export function CamshaftStudioView() {
               />
             </div>
             <div>
-              <span className="block text-[10px] text-[#8A8A8A] mb-1">Fuel Chemistry</span>
+              <span className="block text-2xs text-[#A1A1AA] mb-1">Fuel Chemistry</span>
               <CadDropdown
                 ariaLabel="Fuel Chemistry"
                 menuAlign="right"
@@ -1412,7 +1661,7 @@ export function CamshaftStudioView() {
 
           <div className="grid grid-cols-2 gap-1.5">
             <div>
-              <span className="block text-[10px] text-[#8A8A8A] mb-1">Motor Oil Grade</span>
+              <span className="block text-2xs text-[#A1A1AA] mb-1">Motor Oil Grade</span>
               <CadDropdown
                 ariaLabel="Motor Oil Grade"
                 value={camshaftParams.oilGrade}
@@ -1443,9 +1692,9 @@ export function CamshaftStudioView() {
   );
 
   return (
-    <div className="flex-1 flex flex-col min-h-0">
+    <div className="flex-1 flex flex-col min-h-0 lg:h-full lg:overflow-hidden">
       {/* Header Bar with Metric / Imperial Unit Toggle & Cross-Link to Piston Studio */}
-      <div className="bg-[#0D0D0D] border-b border-[#292929] px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+      <div className="shrink-0 bg-[#0D0D0D] border-b border-[#292929] px-3 py-2 flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
           <h1 className="text-xs sm:text-sm font-semibold text-[#F5F5F5] truncate">
             Camshaft Designer &amp; Valvetrain Engineering (
@@ -1454,7 +1703,7 @@ export function CamshaftStudioView() {
               : activePreset.label}
             )
           </h1>
-          <p className="text-[11px] text-[#8A8A8A] truncate">
+          <p className="text-caption text-[#A1A1AA] truncate">
             Conjugate Profile Synthesis, Drag/Race Cam Cards, Hertz Contact &amp; Spring Float Solver
           </p>
         </div>
@@ -1466,7 +1715,7 @@ export function CamshaftStudioView() {
               syncPistonEngineFromCamshaft();
               setRoute('piston_studio');
             }}
-            className="cursor-pointer w-full sm:w-auto min-h-[30px] sm:min-h-[28px] inline-flex items-center justify-center gap-1 px-2 sm:px-2.5 text-[10px] sm:text-[11px] font-semibold rounded-[2px] border border-[#28C78A]/70 bg-[#28C78A]/15 text-[#28C78A] hover:bg-[#28C78A]/25 text-center leading-tight"
+            className="cursor-pointer w-full sm:w-auto min-h-[36px] sm:min-h-[28px] inline-flex items-center justify-center gap-1 px-2 sm:px-2.5 text-2xs sm:text-caption font-semibold rounded-[2px] border border-[#28C78A]/70 bg-[#28C78A]/15 text-[#28C78A] hover:bg-[#28C78A]/25 text-center leading-tight"
           >
             <span>Sync to Piston ICE</span>
           </button>
@@ -1484,7 +1733,7 @@ export function CamshaftStudioView() {
                 downloadWorkshopJobSheet(camshaftParams, analysis, assembly, unitSystem);
               }
             }}
-            className="cursor-pointer w-full sm:w-auto min-h-[30px] sm:min-h-[28px] inline-flex items-center justify-center gap-1 px-2 sm:px-2.5 text-[10px] sm:text-[11px] font-medium rounded-[2px] border border-[#F2B84B]/60 bg-[#F2B84B]/10 text-[#F2B84B] hover:bg-[#F2B84B]/20 text-center leading-tight"
+            className="cursor-pointer w-full sm:w-auto min-h-[36px] sm:min-h-[28px] inline-flex items-center justify-center gap-1 px-2 sm:px-2.5 text-2xs sm:text-caption font-medium rounded-[2px] border border-[#F2B84B]/60 bg-[#F2B84B]/10 text-[#F2B84B] hover:bg-[#F2B84B]/20 text-center leading-tight"
           >
             <Printer className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" aria-hidden="true" />
             <span>Print Job Sheet</span>
@@ -1493,7 +1742,7 @@ export function CamshaftStudioView() {
           <button
             type="button"
             onClick={() => setShowMetrologyGuide(true)}
-            className="cursor-pointer w-full sm:w-auto min-h-[30px] sm:min-h-[28px] inline-flex items-center justify-center gap-1 px-2 sm:px-2.5 text-[10px] sm:text-[11px] font-medium rounded-[2px] border border-[#00D9FF]/60 bg-[#00D9FF]/10 text-[#00D9FF] hover:bg-[#00D9FF]/20 text-center leading-tight"
+            className="cursor-pointer w-full sm:w-auto min-h-[36px] sm:min-h-[28px] inline-flex items-center justify-center gap-1 px-2 sm:px-2.5 text-2xs sm:text-caption font-medium rounded-[2px] border border-[#00D9FF]/60 bg-[#00D9FF]/10 text-[#00D9FF] hover:bg-[#00D9FF]/20 text-center leading-tight"
           >
             <HelpCircle className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" aria-hidden="true" />
             <span>Panduan Alat &amp; Ukur</span>
@@ -1502,7 +1751,7 @@ export function CamshaftStudioView() {
           <button
             type="button"
             onClick={() => setShowEquations(!showEquations)}
-            className="cursor-pointer w-full sm:w-auto min-h-[30px] sm:min-h-[28px] inline-flex items-center justify-center px-2 sm:px-2.5 text-[10px] sm:text-[11px] rounded-[2px] border border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF] text-center leading-tight"
+            className="cursor-pointer w-full sm:w-auto min-h-[36px] sm:min-h-[28px] inline-flex items-center justify-center px-2 sm:px-2.5 text-2xs sm:text-caption rounded-[2px] border border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF] text-center leading-tight"
           >
             {showEquations ? 'Hide Equations' : 'Equations & Ref'}
           </button>
@@ -1510,13 +1759,13 @@ export function CamshaftStudioView() {
       </div>
 
       {showEquations && (
-        <div className="bg-[#0A1014] border-b border-[#00D9FF]/30 px-3 py-2 text-[11px] space-y-1.5">
+        <div className="shrink-0 max-h-[35vh] overflow-y-auto bg-[#0A1014] border-b border-[#00D9FF]/30 px-3 py-2 text-caption space-y-1.5">
           <AlertBanner
             tone="info"
             title="Theoretical Equations, Assumptions & Experimental Separation"
             message="Analytical motion laws (Cycloidal, SHM, Modified Sine SCCA, 3-4-5 & 4-5-6-7 Polynomials, Monotone Hermite Spline), conjugate cam surfaces (Norton Eq. 8.21-8.35), Hertzian line contact stress, Dowson-Higginson isothermal EHL film, Heywood trapped DCR, Taylor Inlet Mach Index Z, and Blair Specific Time-Area (STA) provide theoretical sizing. Experimental bench verification (spintron, dyno, piston-to-valve clay check) is mandatory prior to machining."
           />
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-2 font-mono-num text-[10px] text-[#D4D4D4] text-justify leading-relaxed">
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-2 font-mono-num text-2xs text-[#D4D4D4] text-justify leading-relaxed">
             <div className="bg-[#111111] border border-[#292929] p-1.5 rounded-[2px]">
               Timing Conversions: 1 degCam = 2 degCA | 0/720 TDC OVL, 180 BDC In, 360 TDC Fire, 540 BDC Pwr | ECL = 2*LSA - ICL
             </div>
@@ -1534,8 +1783,8 @@ export function CamshaftStudioView() {
       )}
 
       {/* Main Split Workspace */}
-      <div className="flex-1 flex flex-col lg:flex-row min-h-0">
-        <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-y-auto">
+      <div className="flex-1 flex flex-col lg:flex-row min-h-0 lg:overflow-hidden">
+        <div className="flex-1 flex flex-col min-w-0 min-h-0 lg:overflow-y-auto lg:overscroll-contain">
           <div className="w-full shrink-0">
             <CamshaftViewport
               params={camshaftParams}
@@ -1553,7 +1802,7 @@ export function CamshaftStudioView() {
           {/* Live Workshop & Racing KPI Strip */}
           <div className="shrink-0 bg-[#0D0D0D] border-t border-[#292929] px-3 py-2">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#8A8A8A]">
+              <span className="text-caption font-semibold uppercase tracking-wider text-[#A1A1AA]">
                 Theoretical Valvetrain Kinematics, Tribology &amp; Drag Powerband Metrics
               </span>
               <div className="flex items-center gap-1.5">
@@ -1581,7 +1830,9 @@ export function CamshaftStudioView() {
                 label="Peak Valve Lift (In/Ex)"
                 value={`${(vtSnap.intakePeakLiftMm * lenScale).toFixed(isImp ? 3 : 1)}/${(vtSnap.exhaustPeakLiftMm * lenScale).toFixed(isImp ? 3 : 1)}`}
                 unit={lenUnit}
-                subtext={`Ratio ${camshaftParams.rockerArmRatio.toFixed(2)}:1 | ${
+                subtext={`Eff ${effectiveRatio.toFixed(2)}:1${
+                  Math.abs(effectiveRatio - camshaftParams.rockerArmRatio) > 1e-3 ? ' (Direct)' : ''
+                } | ${
                   !vtSnap.overlap.available
                     ? 'Overlap N/A'
                     : vtSnap.overlap.hasOverlap
@@ -1595,10 +1846,26 @@ export function CamshaftStudioView() {
                 subtext={`+${dyn.maxIntakeValveAccelG.toFixed(0)}g / -${dyn.maxIntakeNegAccelG.toFixed(0)}g`}
               />
               <MetricCell
-                label="Valve Float / Surge"
-                value={`${dyn.predictedValveFloatRpm.toLocaleString()} RPM`}
-                status={dyn.predictedValveFloatRpm >= camshaftParams.designRpm * 1.1 ? 'ok' : dyn.predictedValveFloatRpm >= camshaftParams.designRpm ? 'warning' : 'error'}
-                subtext={`Nat ${dyn.springSurgeNaturalHz} Hz (${dyn.springSurgeHarmonicOrder}x)`}
+                label="Quasi-Static Float / Surge"
+                labelExtra={
+                  <MetrologyTooltipButton
+                    title="Quasi-Static Valve Float & Harmonic Spring Surge"
+                    summary="Menghitung batas RPM pemisahan katup berbasis keseimbangan gaya pegas 0.85 * F_spring terhadap gaya inersia negatif m_eq * |a_neg|, ditambah frekuensi gelombang kejut helikal per (Shigley Eq. 10-37)."
+                    diagramId="quasistatic_float_kinematics"
+                    recommendedTool="Spring Tester + Jangka Sorong diameter kawat per + Timbangan digital 0.1 g (klep/retainer/kuku)."
+                    howToUse="Pastikan angka Quasi-Static Float minimal 10% di atas target Redline RPM dan rasio Surge Harmonic >= 6.0x; angka ini merupakan estimasi batas gaya statis, bukan simulasi ODE pantulan klep penuh."
+                    implementationSteps={[
+                      'Ringankan komponen bergerak (klep/retainer/pengunci) atau naikkan Spring Seat Force untuk mendongkrak batas Float RPM.',
+                      'Jika mesin balap memakai profil agresif dan berputar tinggi, konfirmasi langsung ketiadaan bounce via uji Spintron atau pegas ganda berdamper.',
+                      'Periksa kurva akselerasi dan jerk penuh di tab grafik Velocity / Accel / Jerk.',
+                    ]}
+                    fallbackSingleTool="Patokan bengkel manual: pertahankan batas float teoritis >= 1.15x target RPM dan hindari spring coil bind."
+                    sourceCitation="Blair SAE R-186 Ch. 8, Shigley Eq. 10-37 & SAE Valvetrain Dynamics"
+                  />
+                }
+                value={`${dyn.quasiStaticFloatRpm.toLocaleString()} RPM`}
+                status={dyn.quasiStaticFloatRpm >= camshaftParams.designRpm * 1.1 ? 'ok' : dyn.quasiStaticFloatRpm >= camshaftParams.designRpm ? 'warning' : 'error'}
+                subtext={`Force-balance bound | Surge ${dyn.springSurgeNaturalHz} Hz (${dyn.springSurgeHarmonicOrder}x)`}
               />
               <MetricCell
                 label="Hertz Contact / Curv"
@@ -1645,35 +1912,70 @@ export function CamshaftStudioView() {
         </div>
 
         {isDesktop ? (
-          <aside
-            aria-label="Camshaft Engineering Parameters Inspector"
-            className="w-[350px] shrink-0 bg-[#0D0D0D] border-l border-[#292929] p-3 overflow-y-auto max-h-[calc(100dvh-100px)]"
+          <StudioInspectorSidebar
+            ariaLabel="Camshaft Engineering Parameters Inspector"
+            title="Camshaft Parameter Inspector"
+            collapsed={Boolean(preferences.inspectorCollapsed)}
+            widthMode={preferences.inspectorWidth ?? 'standard'}
+            onToggleCollapsed={() =>
+              updatePreferences({ inspectorCollapsed: !preferences.inspectorCollapsed })
+            }
+            scrollRef={inspectorScrollRef}
+            topContent={
+              <div
+                className="grid grid-cols-4 gap-1"
+                role="navigation"
+                aria-label="Camshaft Inspector Quick Sections"
+              >
+                {[
+                  { id: 'cam-sec-preset', label: 'Preset' },
+                  { id: 'cam-sec-timing', label: 'Timing' },
+                  { id: 'cam-sec-lobe', label: 'Lobe' },
+                  { id: 'cam-sec-spring', label: 'Spring' },
+                ].map((sec) => (
+                  <button
+                    key={sec.id}
+                    type="button"
+                    onClick={() => {
+                      const container = inspectorScrollRef.current;
+                      const target = container?.querySelector<HTMLElement>(`#${sec.id}`);
+                      if (!container || !target) return;
+                      if (typeof container.scrollTo === 'function') {
+                        container.scrollTo({ top: Math.max(0, target.offsetTop - 8), behavior: 'smooth' });
+                      } else {
+                        target.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+                      }
+                    }}
+                    className="min-h-[28px] px-1.5 py-0.5 text-caption font-medium rounded-[2px] border border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF] hover:text-[#00D9FF]"
+                  >
+                    {sec.label}
+                  </button>
+                ))}
+              </div>
+            }
           >
-            <div className="text-xs font-semibold uppercase tracking-wider text-[#F5F5F5] mb-2.5 flex items-center gap-1.5">
-              <Sliders className="w-3.5 h-3.5 text-[#00D9FF]" aria-hidden="true" />
-              <span>Camshaft Parameter Inspector</span>
-            </div>
             {inspectorContent}
-          </aside>
+          </StudioInspectorSidebar>
         ) : (
           <div className="border-t border-[#292929] bg-[#111111]">
             <button
               type="button"
               onClick={() => setMobileSheetExpanded(!mobileSheetExpanded)}
               aria-expanded={mobileSheetExpanded}
-              className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between text-xs font-semibold text-[#F5F5F5] bg-[#141414]"
+              className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between text-xs font-semibold text-[#F5F5F5] bg-[#141414] transition-colors"
             >
               <span className="inline-flex items-center gap-2">
                 <Sliders className="w-4 h-4 text-[#00D9FF]" aria-hidden="true" />
                 <span>Camshaft Timing, Lobe &amp; Spring Parameters</span>
               </span>
-              {mobileSheetExpanded ? (
-                <ChevronDown className="w-4 h-4 text-[#00D9FF]" aria-hidden="true" />
-              ) : (
-                <ChevronUp className="w-4 h-4 text-[#00D9FF]" aria-hidden="true" />
-              )}
+              <ChevronUp
+                className={`w-4 h-4 text-[#00D9FF] transition-transform duration-200 ease-out ${
+                  mobileSheetExpanded ? 'rotate-180' : ''
+                }`}
+                aria-hidden="true"
+              />
             </button>
-            {mobileSheetExpanded && <div className="p-3 pb-8">{inspectorContent}</div>}
+            {mobileSheetExpanded && <div className="p-3 pb-8 animate-craftlab-expand">{inspectorContent}</div>}
           </div>
         )}
       </div>

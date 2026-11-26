@@ -8,6 +8,7 @@ import {
 } from '@/modules/camshaft/camEngineLayout';
 import { createMillimeterLobeGeometry } from '@/modules/camshaft/camExport';
 import { sampleCamProfileAtDegCam } from '@/modules/camshaft/camMath';
+import { computeMechanismKinematicsAtSample } from '@/modules/camshaft/camValvetrainKinematics';
 import { computeSliderCrankDepthMm } from '@/modules/camshaft/valveTiming';
 import type {
   CamshaftAnalysisResult,
@@ -43,6 +44,8 @@ interface BankValvetrainRefs {
   exRoller: THREE.Group | null;
   inRocker: THREE.Group | null;
   exRocker: THREE.Group | null;
+  inPushrod: THREE.Mesh | null;
+  exPushrod: THREE.Mesh | null;
   inValve: THREE.Group | null;
   exValve: THREE.Group | null;
   inSpring: THREE.Group | null;
@@ -57,6 +60,8 @@ function createEmptyBankRefs(): BankValvetrainRefs {
     exRoller: null,
     inRocker: null,
     exRocker: null,
+    inPushrod: null,
+    exPushrod: null,
     inValve: null,
     exValve: null,
     inSpring: null,
@@ -473,18 +478,30 @@ export function CamshaftAssemblyModel({
     ? resolveBankStations(1)
     : { intakeShaft: undefined, exhaustShaft: undefined, inLobe: undefined, exLobe: undefined };
 
-  const rBase = params.baseCircleDiameterMm * 0.5 * MM_TO_SCENE;
-  const rShaft = params.shaftDiameterMm * 0.5 * MM_TO_SCENE;
-  const rShaftCore =
-    Math.max(0, Math.min(params.shaftDiameterMm - 2, params.shaftCoreBoreMm ?? 0)) *
-    0.5 *
-    MM_TO_SCENE;
-  const rJournal = params.journalDiameterMm * 0.5 * MM_TO_SCENE;
-  const journalW = params.journalWidthMm * MM_TO_SCENE;
-  const lobeW = params.lobeWidthMm * MM_TO_SCENE;
-  const rRoller = params.rollerRadiusMm * MM_TO_SCENE;
-  const rTappetFace = params.tappetFaceDiameterMm * 0.5 * MM_TO_SCENE;
-  const rBore = params.boreMm * 0.5 * MM_TO_SCENE;
+  const finitePosMm = (v: number | undefined, fallback: number, min = 1) =>
+    typeof v === 'number' && Number.isFinite(v) ? Math.max(min, v) : fallback;
+  const baseDiaMm = finitePosMm(params.baseCircleDiameterMm, 32, 10);
+  const shaftDiaMm = finitePosMm(params.shaftDiameterMm, 22, 8);
+  const coreBoreMm = Math.max(
+    0,
+    Math.min(shaftDiaMm - 2, typeof params.shaftCoreBoreMm === 'number' && Number.isFinite(params.shaftCoreBoreMm) ? params.shaftCoreBoreMm : 0)
+  );
+  const journalDiaMm = finitePosMm(params.journalDiameterMm, 28, 10);
+  const journalWMm = finitePosMm(params.journalWidthMm, 15, 4);
+  const lobeWMm = finitePosMm(params.lobeWidthMm, 12, 4);
+  const rollerRadMm = finitePosMm(params.rollerRadiusMm, 7.5, 4);
+  const tappetFaceDiaMm = finitePosMm(params.tappetFaceDiameterMm, 24, 10);
+  const boreMmSafe = finitePosMm(params.boreMm, 80, 20);
+
+  const rBase = baseDiaMm * 0.5 * MM_TO_SCENE;
+  const rShaft = shaftDiaMm * 0.5 * MM_TO_SCENE;
+  const rShaftCore = coreBoreMm * 0.5 * MM_TO_SCENE;
+  const rJournal = journalDiaMm * 0.5 * MM_TO_SCENE;
+  const journalW = journalWMm * MM_TO_SCENE;
+  const lobeW = lobeWMm * MM_TO_SCENE;
+  const rRoller = rollerRadMm * MM_TO_SCENE;
+  const rTappetFace = tappetFaceDiaMm * 0.5 * MM_TO_SCENE;
+  const rBore = boreMmSafe * 0.5 * MM_TO_SCENE;
   const inMaxLift = analysis.timingCard.intakePeakValveLiftMm * MM_TO_SCENE;
   const springRestH = hg.springRestHeightMm * MM_TO_SCENE;
   const springCoilR = hg.springCoilRadiusMm * MM_TO_SCENE;
@@ -511,10 +528,7 @@ export function CamshaftAssemblyModel({
   const exDCamLever = Math.max(0.032, hg.exhaustCamLeverMm * MM_TO_SCENE);
   const exDValveLever = Math.max(0.035, hg.exhaustValveLeverMm * MM_TO_SCENE);
 
-  const ohvHeadLiftH = Math.max(
-    0.26,
-    (params.strokeMm * 0.45 + params.conRodLengthMm * 0.62) * MM_TO_SCENE
-  );
+  const ohvHeadLiftH = pistonEnv.ohvHeadLiftHMm * MM_TO_SCENE;
 
   // Axially center each cutaway bank's valves inside its cylinder bore
   const computeBankOffsetsX = (st: ReturnType<typeof resolveBankStations>) => {
@@ -748,14 +762,48 @@ export function CamshaftAssemblyModel({
     camGearOuterR,
   ]);
 
+  const animatePushrodMesh = (
+    mesh: THREE.Mesh | null,
+    bankIdx: 0 | 1,
+    headOffsetX: number,
+    dCamLever: number,
+    camY: number,
+    sinAlpha: number
+  ) => {
+    if (!mesh) return;
+    const yRockerPivot = ohvHeadLiftH + rRoller * 1.1;
+    const cosAlpha = Math.sqrt(Math.max(0.01, 1 - sinAlpha * sinAlpha));
+    const eccZ =
+      (bankIdx === 1 ? -1 : 1) *
+      (typeof params.followerOffsetMm === 'number' && Number.isFinite(params.followerOffsetMm)
+        ? params.followerOffsetMm
+        : 0) *
+      MM_TO_SCENE;
+    const botX = 0;
+    const botY = rBase + camY + rRoller * 1.6 + explodeProgress * 0.08;
+    const botZ = eccZ;
+    const topX = headOffsetX;
+    const topY = yRockerPivot + explodeProgress * 0.14 + dCamLever * sinAlpha;
+    const topZ = dCamLever * (1 - cosAlpha);
+    const dx = topX - botX;
+    const dy = topY - botY;
+    const dz = topZ - botZ;
+    const len = Math.max(0.01, Math.hypot(dx, dy, dz));
+    mesh.position.set((botX + topX) * 0.5, (botY + topY) * 0.5, (botZ + topZ) * 0.5);
+    mesh.scale.set(1, len, 1);
+    const dir = new THREE.Vector3(dx / len, dy / len, dz / len);
+    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+  };
+
   const animateBankRefs = (
     refs: BankValvetrainRefs,
     inLobe: typeof b0.inLobe,
     exLobe: typeof b0.exLobe,
-    bankMirror: 1 | -1,
-    degCam: number,
-    elapsedTime: number
+    bankIdx: 0 | 1,
+    offX: { inOffX: number; exOffX: number },
+    degCam: number
   ) => {
+    const bankMirror: 1 | -1 = bankIdx === 0 ? 1 : -1;
     const inSample = inLobe
       ? sampleCamProfileAtDegCam(analysis.intakeProfile, degCam - inLobe.camPhaseDeg)
       : null;
@@ -763,29 +811,25 @@ export function CamshaftAssemblyModel({
       ? sampleCamProfileAtDegCam(analysis.exhaustProfile, degCam - exLobe.camPhaseDeg)
       : null;
 
-    const inCamRawY = (inSample?.camLiftMm ?? 0) * MM_TO_SCENE;
-    const exCamRawY = (exSample?.camLiftMm ?? 0) * MM_TO_SCENE;
-    const floatInLoft =
-      analysis.dangers.hasValveFloat &&
-      (inSample?.valveLiftMm ?? 0) > analysis.timingCard.intakePeakValveLiftMm * 0.35
-        ? running
-          ? 0.015 * Math.abs(Math.sin(elapsedTime * 20)) + 0.004
-          : 0.008
-        : 0;
-    const floatExLoft =
-      analysis.dangers.hasValveFloat &&
-      (exSample?.valveLiftMm ?? 0) > analysis.timingCard.exhaustPeakValveLiftMm * 0.35
-        ? running
-          ? 0.015 * Math.abs(Math.sin(elapsedTime * 20 + 1.2)) + 0.004
-          : 0.008
-        : 0;
+    const inCamLiftMm = inSample?.camLiftMm ?? 0;
+    const exCamLiftMm = exSample?.camLiftMm ?? 0;
+    const inKin = computeMechanismKinematicsAtSample({
+      camLiftMm: inCamLiftMm,
+      valveLiftMm: inSample?.valveLiftMm ?? 0,
+      camLeverMm: inDCamLever / MM_TO_SCENE,
+    });
+    const exKin = computeMechanismKinematicsAtSample({
+      camLiftMm: exCamLiftMm,
+      valveLiftMm: exSample?.valveLiftMm ?? 0,
+      camLeverMm: exDCamLever / MM_TO_SCENE,
+    });
 
-    const inCamY = inCamRawY + floatInLoft;
-    const exCamY = exCamRawY + floatExLoft;
-    const inSinAlpha = Math.min(0.85, Math.max(-0.1, inCamY / inDCamLever));
-    const exSinAlpha = Math.min(0.85, Math.max(-0.1, exCamY / exDCamLever));
-    const inLeverValY = inDValveLever * inSinAlpha;
-    const exLeverValY = exDValveLever * exSinAlpha;
+    const inCamY = inCamLiftMm * MM_TO_SCENE;
+    const exCamY = exCamLiftMm * MM_TO_SCENE;
+    const inSinAlpha = inKin.leverSinAlpha;
+    const exSinAlpha = exKin.leverSinAlpha;
+    const inValveDispY = inKin.valveDisplacementMm * MM_TO_SCENE;
+    const exValveDispY = exKin.valveDisplacementMm * MM_TO_SCENE;
     const rollerRollRad = (degCam * DEG_TO_RAD * rBase) / Math.max(0.005, rRoller);
 
     if (isLeverStyle) {
@@ -797,6 +841,8 @@ export function CamshaftAssemblyModel({
         if (refs.exRocker) refs.exRocker.rotation.x = Math.asin(exSinAlpha);
         if (refs.inFollower) refs.inFollower.position.y = rBase + inCamY + explodeProgress * 0.08;
         if (refs.exFollower) refs.exFollower.position.y = rBase + exCamY + explodeProgress * 0.08;
+        animatePushrodMesh(refs.inPushrod, bankIdx, offX.inOffX, inDCamLever, inCamY, inSinAlpha);
+        animatePushrodMesh(refs.exPushrod, bankIdx, offX.exOffX, exDCamLever, exCamY, exSinAlpha);
       } else if (rockerReachesInward) {
         if (refs.inRocker) refs.inRocker.rotation.x = -Math.asin(inSinAlpha) * bankMirror;
         if (refs.exRocker) refs.exRocker.rotation.x = Math.asin(exSinAlpha) * bankMirror;
@@ -807,28 +853,26 @@ export function CamshaftAssemblyModel({
 
       if (refs.inRoller) refs.inRoller.rotation.x = rollerRollRad;
       if (refs.exRoller) refs.exRoller.rotation.x = rollerRollRad;
-      if (refs.inValve) refs.inValve.position.y = -inLeverValY - explodeProgress * 0.16;
-      if (refs.exValve) refs.exValve.position.y = -exLeverValY - explodeProgress * 0.16;
+      if (refs.inValve) refs.inValve.position.y = -inValveDispY - explodeProgress * 0.16;
+      if (refs.exValve) refs.exValve.position.y = -exValveDispY - explodeProgress * 0.16;
       if (refs.inSpring) {
-        refs.inSpring.scale.y = Math.max(0.3, (springRestH - inLeverValY) / springRestH);
+        refs.inSpring.scale.y = Math.max(0.3, (springRestH - inValveDispY) / springRestH);
       }
       if (refs.exSpring) {
-        refs.exSpring.scale.y = Math.max(0.3, (springRestH - exLeverValY) / springRestH);
+        refs.exSpring.scale.y = Math.max(0.3, (springRestH - exValveDispY) / springRestH);
       }
     } else {
-      const directInLift = (inSample?.valveLiftMm ?? 0) * MM_TO_SCENE + floatInLoft;
-      const directExLift = (exSample?.valveLiftMm ?? 0) * MM_TO_SCENE + floatExLoft;
       if (refs.inFollower) refs.inFollower.position.y = -(rBase + inCamY) - explodeProgress * 0.09;
       if (refs.exFollower) refs.exFollower.position.y = -(rBase + exCamY) - explodeProgress * 0.09;
       if (refs.inRoller) refs.inRoller.rotation.x = -rollerRollRad;
       if (refs.exRoller) refs.exRoller.rotation.x = -rollerRollRad;
-      if (refs.inValve) refs.inValve.position.y = -directInLift - explodeProgress * 0.18;
-      if (refs.exValve) refs.exValve.position.y = -directExLift - explodeProgress * 0.18;
+      if (refs.inValve) refs.inValve.position.y = -inValveDispY - explodeProgress * 0.18;
+      if (refs.exValve) refs.exValve.position.y = -exValveDispY - explodeProgress * 0.18;
       if (refs.inSpring) {
-        refs.inSpring.scale.y = Math.max(0.3, (springRestH - directInLift) / springRestH);
+        refs.inSpring.scale.y = Math.max(0.3, (springRestH - inValveDispY) / springRestH);
       }
       if (refs.exSpring) {
-        refs.exSpring.scale.y = Math.max(0.3, (springRestH - directExLift) / springRestH);
+        refs.exSpring.scale.y = Math.max(0.3, (springRestH - exValveDispY) / springRestH);
       }
     }
   };
@@ -908,7 +952,7 @@ export function CamshaftAssemblyModel({
         );
       }
     }
-  });
+  }, [running, manualCrankDeg, showDualBankCutaway, analysis, pistonEnv, b0, b1]);
 
   useFrame((state, delta) => {
     const dt = Math.min(0.05, delta);
@@ -935,7 +979,7 @@ export function CamshaftAssemblyModel({
       crankGearRef.current.rotation.x = -degCA * DEG_TO_RAD;
     }
 
-    animateBankRefs(bank0Refs.current, b0.inLobe, b0.exLobe, 1, degCam, state.clock.elapsedTime);
+    animateBankRefs(bank0Refs.current, b0.inLobe, b0.exLobe, 0, b0OffX, degCam);
     updatePistonCrownRef(
       pistonCrown0Ref.current,
       pistonCrownMat0Ref.current,
@@ -945,7 +989,7 @@ export function CamshaftAssemblyModel({
       degCam
     );
     if (showDualBankCutaway) {
-      animateBankRefs(bank1Refs.current, b1.inLobe, b1.exLobe, -1, degCam, state.clock.elapsedTime);
+      animateBankRefs(bank1Refs.current, b1.inLobe, b1.exLobe, 1, b1OffX, degCam);
       updatePistonCrownRef(
         pistonCrown1Ref.current,
         pistonCrownMat1Ref.current,
@@ -1030,6 +1074,10 @@ export function CamshaftAssemblyModel({
       if (isIn) bankRefs.current.inSpring = el;
       else bankRefs.current.exSpring = el;
     };
+    const setPushrod = (el: THREE.Mesh | null) => {
+      if (isIn) bankRefs.current.inPushrod = el;
+      else bankRefs.current.exPushrod = el;
+    };
 
     // 1. OHV Pushrod + Inline Bore-Centered Seesaw Rocker + Canted/Vertical Valve
     if (isOhv) {
@@ -1068,14 +1116,16 @@ export function CamshaftAssemblyModel({
                 <meshStandardMaterial color="#475569" metalness={0.85} roughness={0.26} />
               </mesh>
             </group>
-            <mesh
-              position={[headOffsetX * 0.5, rRoller * 1.6 + pushrodDy * 0.5, 0]}
-              rotation={[0, 0, pushrodTiltZ]}
-            >
-              <cylinderGeometry args={[rRoller * 0.24, rRoller * 0.24, pushrodLen, 12]} />
-              <meshStandardMaterial color="#CBD5E1" metalness={0.92} roughness={0.18} />
-            </mesh>
           </group>
+          <mesh
+            ref={setPushrod}
+            position={[headOffsetX * 0.5, pushrodBotY + pushrodDy * 0.5, 0]}
+            scale={[1, pushrodLen, 1]}
+            rotation={[0, 0, pushrodTiltZ]}
+          >
+            <cylinderGeometry args={[rRoller * 0.24, rRoller * 0.24, 1, 12]} />
+            <meshStandardMaterial color="#CBD5E1" metalness={0.92} roughness={0.18} />
+          </mesh>
 
           <group position={[headOffsetX, 0, 0]}>
             <mesh
@@ -1667,7 +1717,7 @@ export function CamshaftAssemblyModel({
                     )}
                     {showDimensions && (selectedShaftId !== 'all' || lobeFocusMode) && (
                       <Html position={[0, -(rBase + 0.045), 0]} center distanceFactor={2.2} zIndexRange={[10, 0]}>
-                        <div className="pointer-events-none select-none whitespace-nowrap bg-[#0D0D0D]/90 border border-[#292929] px-1 py-0.5 text-[8px] font-mono-num text-[#CBD5E1] rounded-[2px]">
+                        <div className="pointer-events-none select-none whitespace-nowrap bg-[#0D0D0D]/90 border border-[#292929] px-1 py-0.5 text-micro font-mono-num text-[#CBD5E1] rounded-[2px]">
                           #{lb.cylinderIndex + 1} {lb.kind === 'intake' ? 'IN' : 'EX'} ({lb.camPhaseDeg.toFixed(0)}C)
                         </div>
                       </Html>
@@ -1819,7 +1869,7 @@ export function CamshaftAssemblyModel({
             distanceFactor={2.5}
             zIndexRange={[10, 0]}
           >
-            <div className="pointer-events-none select-none whitespace-nowrap bg-[#0D0D0D]/95 border border-[#00D9FF] px-1.5 py-0.5 text-[9px] sm:text-[10px] font-mono-num text-[#00D9FF] rounded-[2px]">
+            <div className="pointer-events-none select-none whitespace-nowrap bg-[#0D0D0D]/95 border border-[#00D9FF] px-1.5 py-0.5 text-micro sm:text-2xs font-mono-num text-[#00D9FF] rounded-[2px]">
               Shaft L: {fmtDim(assembly.maxShaftLengthMm)} | {assembly.totalCamshaftCount}x Cams ({assembly.totalLobeCount} Lobes)
             </div>
           </Html>
@@ -1834,7 +1884,7 @@ export function CamshaftAssemblyModel({
               distanceFactor={2.5}
               zIndexRange={[10, 0]}
             >
-              <div className="pointer-events-none select-none whitespace-nowrap bg-[#0D0D0D]/95 border border-[#28C78A] px-1.5 py-0.5 text-[9px] sm:text-[10px] font-mono-num text-[#28C78A] rounded-[2px]">
+              <div className="pointer-events-none select-none whitespace-nowrap bg-[#0D0D0D]/95 border border-[#28C78A] px-1.5 py-0.5 text-micro sm:text-2xs font-mono-num text-[#28C78A] rounded-[2px]">
                 Base {fmtDim(params.baseCircleDiameterMm)} | Lift {fmtDim(params.intakeCamLiftMm)} | Incl {blueprint.valveIncludedAngleDeg.toFixed(1)} deg
               </div>
             </Html>

@@ -9,12 +9,12 @@ import {
 } from 'lucide-react';
 import {
   VALVE_TIMING_STANDARD_THRESHOLDS_MM,
-  crankToCamAngleDeg,
   evaluateValveLiftAtCrankAngle,
   getFourStrokeAtCrankAngle,
   normalizeCrankAngleDeg,
   wrapSignedCrankDeg,
 } from '@/modules/camshaft/valveTiming';
+import { MetrologyTooltipButton } from '@/components/camshaft/CamshaftMeasurementTools';
 import { SafeRangeSlider } from '@/components/ui/CadPrimitives';
 import type {
   CamshaftAnalysisResult,
@@ -315,7 +315,7 @@ export function LinearTimingDiagram720Svg({
 
   return (
     <div className="border border-[#292929] bg-[#080808] rounded-[2px] p-2.5 space-y-2">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 text-[11px]">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 text-caption">
         <div className="font-semibold text-[#F5F5F5]">
           720 degCA Linear Valve Timing Diagram (0/720 = TDC Overlap, 360 = TDC Fire)
         </div>
@@ -326,6 +326,7 @@ export function LinearTimingDiagram720Svg({
 
       <svg
         ref={svgRef}
+        data-preserve-dark="true"
         viewBox={`0 0 ${svgWidth} ${svgHeight}`}
         role="slider"
         tabIndex={0}
@@ -726,38 +727,38 @@ export function LinearTimingDiagram720Svg({
       </svg>
 
       {/* Live cursor telemetry + quick stroke snap bar */}
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5 text-[11px] font-mono-num">
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5 text-caption font-mono-num">
         <div className="bg-[#141414] border border-[#292929] px-2 py-1.5 rounded-[2px]">
-          <span className="block text-[10px] text-[#94A3B8] font-sans">Crank / Cam</span>
+          <span className="block text-2xs text-[#94A3B8] font-sans">Crank / Cam</span>
           <span className="text-[#28C78A] font-semibold">
             {liveInspection.crankAngleDeg.toFixed(1)} CA / {liveInspection.camAngleDeg.toFixed(1)} Cam
           </span>
         </div>
         <div className="bg-[#141414] border border-[#292929] px-2 py-1.5 rounded-[2px]">
-          <span className="block text-[10px] text-[#94A3B8] font-sans">Stroke</span>
+          <span className="block text-2xs text-[#94A3B8] font-sans">Stroke</span>
           <span className="text-[#F5F5F5] font-semibold">
             {liveInspection.stroke}
             {liveInspection.isOverlapNow ? ' (Overlap)' : ''}
           </span>
         </div>
         <div className="bg-[#141414] border border-[#292929] px-2 py-1.5 rounded-[2px]">
-          <span className="block text-[10px] text-[#94A3B8] font-sans">Intake Valve</span>
+          <span className="block text-2xs text-[#94A3B8] font-sans">Intake Valve</span>
           <div className="flex items-center justify-between gap-1">
             <span className="text-[#00D9FF] font-semibold">
               {(liveInspection.intakeValveLiftMm * lenScale).toFixed(isImp ? 3 : 2)} {lenUnit}
             </span>
-            <span className={`px-1 py-0.5 text-[9px] rounded-[2px] border ${getStateBadgeClasses(liveInspection.intakeState)}`}>
+            <span className={`px-1 py-0.5 text-micro rounded-[2px] border ${getStateBadgeClasses(liveInspection.intakeState)}`}>
               {liveInspection.intakeState}
             </span>
           </div>
         </div>
         <div className="bg-[#141414] border border-[#292929] px-2 py-1.5 rounded-[2px]">
-          <span className="block text-[10px] text-[#94A3B8] font-sans">Exhaust Valve</span>
+          <span className="block text-2xs text-[#94A3B8] font-sans">Exhaust Valve</span>
           <div className="flex items-center justify-between gap-1">
             <span className="text-[#FB923C] font-semibold">
               {(liveInspection.exhaustValveLiftMm * lenScale).toFixed(isImp ? 3 : 2)} {lenUnit}
             </span>
-            <span className={`px-1 py-0.5 text-[9px] rounded-[2px] border ${getStateBadgeClasses(liveInspection.exhaustState)}`}>
+            <span className={`px-1 py-0.5 text-micro rounded-[2px] border ${getStateBadgeClasses(liveInspection.exhaustState)}`}>
               {liveInspection.exhaustState}
             </span>
           </div>
@@ -773,7 +774,7 @@ export function LinearTimingDiagram720Svg({
               key={snapBtn.label}
               type="button"
               onClick={() => onChangeCrankDeg?.(snapBtn.deg)}
-              className="min-h-[36px] sm:min-h-[24px] px-1 text-[10px] rounded-[2px] border border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF] hover:text-[#00D9FF]"
+              className="min-h-[36px] sm:min-h-[24px] px-1 text-2xs rounded-[2px] border border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF] hover:text-[#00D9FF]"
             >
               {snapBtn.label}
             </button>
@@ -796,8 +797,8 @@ function EventOverviewCard({
   return (
     <div className="bg-[#141414] border border-[#292929] rounded-[2px] p-2.5 space-y-1 min-w-0">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] font-semibold text-[#D4D4D4]">{title}</span>
-        <span className="text-[10px] font-mono-num text-[#94A3B8]">
+        <span className="text-caption font-semibold text-[#D4D4D4]">{title}</span>
+        <span className="text-2xs font-mono-num text-[#94A3B8]">
           @ {event.thresholdMm < 0.2 ? event.thresholdMm.toFixed(4).replace(/0+$/, '').replace(/\.$/, '.0') : event.thresholdMm.toFixed(2)} mm
         </span>
       </div>
@@ -806,10 +807,10 @@ function EventOverviewCard({
           <div className="text-sm font-mono-num font-semibold" style={{ color: accentColor }}>
             {event.relativeLabel}
           </div>
-          <div className="text-[11px] font-mono-num text-[#F5F5F5]">
+          <div className="text-caption font-mono-num text-[#F5F5F5]">
             {event.crankAngleDeg.toFixed(1)} degCA | {event.camAngleDeg.toFixed(1)} degCam
           </div>
-          <div className="text-[10px] text-[#94A3B8] truncate" title={event.method}>
+          <div className="text-2xs text-[#94A3B8] truncate" title={event.method}>
             {event.method}
             {event.crossingCount > 1 ? ` (${event.crossingCount} crossings)` : ''}
           </div>
@@ -817,7 +818,7 @@ function EventOverviewCard({
       ) : (
         <>
           <div className="text-sm font-mono-num font-semibold text-[#F2B84B]">Unavailable</div>
-          <div className="text-[11px] text-[#D4D4D4] leading-snug">{event.method}</div>
+          <div className="text-caption text-[#D4D4D4] leading-snug">{event.method}</div>
         </>
       )}
     </div>
@@ -898,16 +899,30 @@ export function ValveTimingPanel({
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2 min-w-0">
             {statusMeta.icon}
-            <span className={`px-1.5 py-0.5 text-[10px] font-mono-num font-semibold rounded-[2px] border ${statusMeta.badge}`}>
+            <span className={`px-1.5 py-0.5 text-2xs font-mono-num font-semibold rounded-[2px] border ${statusMeta.badge}`}>
               {valveTiming.validationStatus}
             </span>
             <span className="text-xs font-medium text-[#F5F5F5]">
               Curve-Derived Timing @ {formatThresholdDisplay(valveTiming.thresholdMm, unitSystem)}
             </span>
+            <MetrologyTooltipButton
+              title="Pembacaan Timing Kurva Katup & Peringatan Multi-Puncak"
+              summary="Menghitung IVO/IVC/EVO/EVC, durasi bersih (degCA), overlap, ICL/ECL, serta menandai bila kurva cam memiliki lebih dari satu puncak (MULTI_PEAK_PROFILE) di atas ketinggian cek."
+              diagramId="piston_cam_live_link"
+              recommendedTool="Dial Gauge 0.01 mm + Busur Derajat >= 180 mm + Piston Stop (atau ekspor Timing .md / .json)."
+              howToUse="Pilih standar cek (SAE J604, Euro 0.10, JIS 1.00, SAE 0.050 in), ubah geseran fase Cam Trim bila perlu, dan perhatikan badge Warning bila muncul profil dua-puncak atau melewati batas cek."
+              implementationSteps={[
+                'Pilih standar cek yang sesuai manual pabrikan motor/mobil Anda (umumnya 1.00 mm untuk motor Jepang atau 1.27 mm / 0.050 in untuk mesin balap/mobil).',
+                'Pastikan status menunjukkan Valid; bila muncul INTAKE_MULTI_PEAK_PROFILE atau EXHAUST_MULTI_PEAK_PROFILE, haluskan kembali kurva spline atau ubah bentuk nose.',
+                'Ekspor laporan Timing .md atau .json untuk arsip dial kartu spesifikasi di bengkel.',
+              ]}
+              fallbackSingleTool="Gunakan bilah feeler gauge setebal 1.00 mm di celah pelatuk pada nol-lash sebagai pengganti dial indicator untuk menentukan sudut awal buka/tutup."
+              sourceCitation="SAE J604 Valve Timing Convention & Blair SAE R-186"
+            />
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[10px] font-mono-num text-[#D4D4D4]">
+            <span className="text-2xs font-mono-num text-[#D4D4D4]">
               In Lash {(intakeLashMm * lenScale).toFixed(isImp ? 4 : 2)} {lenUnit} | Ex Lash{' '}
               {(exhaustLashMm * lenScale).toFixed(isImp ? 4 : 2)} {lenUnit}
             </span>
@@ -917,7 +932,7 @@ export function ValveTimingPanel({
                   type="button"
                   onClick={() => onExportTimingReport('timing_md')}
                   aria-label="Export Valve Timing Markdown Report"
-                  className="min-h-[36px] sm:min-h-[26px] inline-flex items-center gap-1 px-2 text-[10px] font-medium rounded-[2px] border border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF] hover:text-[#00D9FF]"
+                  className="min-h-[36px] sm:min-h-[26px] inline-flex items-center gap-1 px-2 text-2xs font-medium rounded-[2px] border border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF] hover:text-[#00D9FF]"
                 >
                   <Download className="w-3 h-3" aria-hidden="true" />
                   <span>Timing .md</span>
@@ -926,7 +941,7 @@ export function ValveTimingPanel({
                   type="button"
                   onClick={() => onExportTimingReport('timing_json')}
                   aria-label="Export Valve Timing JSON Report"
-                  className="min-h-[36px] sm:min-h-[26px] inline-flex items-center gap-1 px-2 text-[10px] font-medium rounded-[2px] border border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF] hover:text-[#00D9FF]"
+                  className="min-h-[36px] sm:min-h-[26px] inline-flex items-center gap-1 px-2 text-2xs font-medium rounded-[2px] border border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF] hover:text-[#00D9FF]"
                 >
                   <Download className="w-3 h-3" aria-hidden="true" />
                   <span>Timing .json</span>
@@ -937,10 +952,10 @@ export function ValveTimingPanel({
         </div>
 
         {valveTiming.issues.length > 0 && (
-          <ul className="space-y-0.5 text-[11px] text-[#F5F5F5] pl-6 list-disc">
+          <ul className="space-y-0.5 text-caption text-[#F5F5F5] pl-6 list-disc">
             {valveTiming.issues.map((issue) => (
               <li key={issue.code}>
-                <span className="font-mono-num text-[10px] text-[#FDE68A] mr-1.5">[{issue.code}]</span>
+                <span className="font-mono-num text-2xs text-[#FDE68A] mr-1.5">[{issue.code}]</span>
                 <span>{issue.message}</span>
               </li>
             ))}
@@ -954,7 +969,7 @@ export function ValveTimingPanel({
           <span className="text-xs font-semibold text-[#F5F5F5]">
             Timing Reference &amp; Lift Detection Threshold
           </span>
-          <span className="text-[10px] font-mono-num text-[#94A3B8]">
+          <span className="text-2xs font-mono-num text-[#94A3B8]">
             Cycle Convention: 0/720 TDC Overlap | 180 BDC Intake | 360 TDC Fire | 540 BDC Power
           </span>
         </div>
@@ -964,7 +979,7 @@ export function ValveTimingPanel({
             type="button"
             aria-pressed={valveTiming.detectionMode === 'seat'}
             onClick={() => onChangeTimingMode('seat')}
-            className={`min-h-[44px] sm:min-h-[32px] px-2.5 py-1.5 text-[11px] font-medium rounded-[2px] border text-left sm:text-center transition-colors ${
+            className={`min-h-[44px] sm:min-h-[32px] px-2.5 py-1.5 text-caption font-medium rounded-[2px] border text-left sm:text-center transition-colors ${
               valveTiming.detectionMode === 'seat'
                 ? 'border-[#00D9FF] bg-[#00D9FF]/15 text-[#00D9FF]'
                 : 'border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF]/60'
@@ -977,7 +992,7 @@ export function ValveTimingPanel({
             type="button"
             aria-pressed={valveTiming.detectionMode === 'checking_height'}
             onClick={() => onChangeTimingMode('checking_height')}
-            className={`min-h-[44px] sm:min-h-[32px] px-2.5 py-1.5 text-[11px] font-medium rounded-[2px] border text-left sm:text-center transition-colors ${
+            className={`min-h-[44px] sm:min-h-[32px] px-2.5 py-1.5 text-caption font-medium rounded-[2px] border text-left sm:text-center transition-colors ${
               valveTiming.detectionMode === 'checking_height'
                 ? 'border-[#00D9FF] bg-[#00D9FF]/15 text-[#00D9FF]'
                 : 'border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF]/60'
@@ -990,7 +1005,7 @@ export function ValveTimingPanel({
             type="button"
             aria-pressed={valveTiming.detectionMode === 'custom_threshold'}
             onClick={() => onChangeTimingMode('custom_threshold')}
-            className={`min-h-[44px] sm:min-h-[32px] px-2.5 py-1.5 text-[11px] font-medium rounded-[2px] border text-left sm:text-center transition-colors ${
+            className={`min-h-[44px] sm:min-h-[32px] px-2.5 py-1.5 text-caption font-medium rounded-[2px] border text-left sm:text-center transition-colors ${
               valveTiming.detectionMode === 'custom_threshold'
                 ? 'border-[#00D9FF] bg-[#00D9FF]/15 text-[#00D9FF]'
                 : 'border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF]/60'
@@ -1003,7 +1018,7 @@ export function ValveTimingPanel({
         {/* Custom threshold input + quick industry presets */}
         <div className="flex flex-col lg:flex-row lg:items-center gap-2 pt-1 border-t border-[#1D1D1D]">
           <div className="flex items-center gap-2 shrink-0">
-            <label htmlFor="vt-custom-threshold-mm" className="text-[11px] text-[#D4D4D4]">
+            <label htmlFor="vt-custom-threshold-mm" className="text-caption text-[#D4D4D4]">
               Threshold (mm)
             </label>
             <input
@@ -1036,7 +1051,7 @@ export function ValveTimingPanel({
               }`}
             />
             {customInputInvalid && (
-              <span className="text-[10px] text-[#FCA5A5]">Enter &gt; 0 mm</span>
+              <span className="text-2xs text-[#FCA5A5]">Enter &gt; 0 mm</span>
             )}
           </div>
 
@@ -1053,7 +1068,7 @@ export function ValveTimingPanel({
                     onChangeCustomThresholdMm(preset.valueMm);
                     onChangeTimingMode('custom_threshold');
                   }}
-                  className={`min-h-[40px] sm:min-h-[26px] px-2 py-1 text-[10px] font-mono-num rounded-[2px] border transition-colors ${
+                  className={`min-h-[40px] sm:min-h-[26px] px-2 py-1 text-2xs font-mono-num rounded-[2px] border transition-colors ${
                     active
                       ? 'border-[#F2B84B] bg-[#F2B84B]/15 text-[#F2B84B] font-semibold'
                       : 'border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF]/60'
@@ -1094,7 +1109,7 @@ export function ValveTimingPanel({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2">
           <div className="bg-[#141414] border border-[#292929] rounded-[2px] p-2.5 space-y-1">
-            <span className="block text-[11px] font-semibold text-[#D4D4D4]">
+            <span className="block text-caption font-semibold text-[#D4D4D4]">
               Intake &amp; Exhaust Duration
             </span>
             <div className="font-mono-num text-xs text-[#00D9FF]">
@@ -1112,7 +1127,7 @@ export function ValveTimingPanel({
           </div>
 
           <div className="bg-[#141414] border border-[#292929] rounded-[2px] p-2.5 space-y-1">
-            <span className="block text-[11px] font-semibold text-[#D4D4D4]">
+            <span className="block text-caption font-semibold text-[#D4D4D4]">
               Valve Overlap
             </span>
             {!snap.overlap.available ? (
@@ -1127,16 +1142,16 @@ export function ValveTimingPanel({
                 0.0 degCA (No Overlap)
               </div>
             )}
-            <p className="text-[10px] text-[#94A3B8] leading-snug">{snap.overlap.explanation}</p>
+            <p className="text-2xs text-[#94A3B8] leading-snug">{snap.overlap.explanation}</p>
           </div>
 
           <div className="bg-[#141414] border border-[#292929] rounded-[2px] p-2.5 space-y-1">
             <div className="flex items-center justify-between gap-1">
-              <span className="text-[11px] font-semibold text-[#D4D4D4]">
+              <span className="text-caption font-semibold text-[#D4D4D4]">
                 LSA, ICL &amp; ECL
               </span>
               <span
-                className={`px-1.5 py-0.5 text-[9px] font-mono-num rounded-[2px] border ${
+                className={`px-1.5 py-0.5 text-micro font-mono-num rounded-[2px] border ${
                   isAsymmetric
                     ? 'border-[#F2B84B]/60 bg-[#F2B84B]/15 text-[#F2B84B]'
                     : 'border-[#28C78A]/50 bg-[#28C78A]/15 text-[#28C78A]'
@@ -1156,7 +1171,7 @@ export function ValveTimingPanel({
                 <div className="font-mono-num text-xs text-[#F5F5F5]">
                   ICL {snap.centerlines.iclDegCA.toFixed(1)} CA | ECL {snap.centerlines.eclDegCA.toFixed(1)} CA
                 </div>
-                <div className="text-[10px] text-[#94A3B8] truncate" title={snap.centerlines.method}>
+                <div className="text-2xs text-[#94A3B8] truncate" title={snap.centerlines.method}>
                   {snap.centerlines.method}
                 </div>
               </>
@@ -1168,7 +1183,7 @@ export function ValveTimingPanel({
           </div>
 
           <div className="bg-[#141414] border border-[#292929] rounded-[2px] p-2.5 space-y-1">
-            <span className="block text-[11px] font-semibold text-[#D4D4D4]">
+            <span className="block text-caption font-semibold text-[#D4D4D4]">
               Peak Valve Lift &amp; Angles
             </span>
             <div className="font-mono-num text-xs text-[#00D9FF]">
@@ -1183,7 +1198,7 @@ export function ValveTimingPanel({
                 ? `${snap.exhaustPeakCrankAngleDeg.toFixed(1)} CA`
                 : 'N/A'}
             </div>
-            <div className="text-[10px] font-mono-num text-[#94A3B8]">
+            <div className="text-2xs font-mono-num text-[#94A3B8]">
               Dynamic CR: {Number.isFinite(cmp.adjustedDcr) ? `${cmp.adjustedDcr.toFixed(2)}:1` : 'N/A'}
             </div>
           </div>
@@ -1209,7 +1224,7 @@ export function ValveTimingPanel({
                 Camshaft Advance &amp; Retard Analyzer (1 degCam = 2 degCA)
               </span>
               <span
-                className={`px-1.5 py-0.5 text-[10px] font-mono-num rounded-[2px] border ${
+                className={`px-1.5 py-0.5 text-2xs font-mono-num rounded-[2px] border ${
                   cmp.direction === 'Straight-Up'
                     ? 'border-[#292929] bg-[#141414] text-[#D4D4D4]'
                     : cmp.direction === 'Advanced'
@@ -1222,13 +1237,13 @@ export function ValveTimingPanel({
                   `${Math.abs(cmp.installedAdvanceDegCam).toFixed(1)} Cam (${Math.abs(cmp.installedAdvanceDegCA).toFixed(1)} CA)`}
               </span>
             </div>
-            <p className="text-[11px] text-[#94A3B8]">
+            <p className="text-caption text-[#94A3B8]">
               Negative trim advances cam timing (earlier IVC, higher DCR); positive trim retards timing.
             </p>
           </div>
 
           <span
-            className={`inline-flex items-center gap-1 px-2 py-1 text-[10px] font-mono-num rounded-[2px] border self-start sm:self-auto ${
+            className={`inline-flex items-center gap-1 px-2 py-1 text-2xs font-mono-num rounded-[2px] border self-start sm:self-auto ${
               cmp.lobeShapePreserved
                 ? 'border-[#28C78A]/50 bg-[#28C78A]/12 text-[#28C78A]'
                 : 'border-[#F2B84B]/50 bg-[#F2B84B]/12 text-[#F2B84B]'
@@ -1245,7 +1260,7 @@ export function ValveTimingPanel({
 
         <div className="flex flex-col lg:flex-row lg:items-center gap-2.5 bg-[#111111] border border-[#242424] rounded-[2px] p-2">
           <div className="flex items-center gap-2 flex-1 min-w-0">
-            <label htmlFor="vt-phase-trim-input" className="text-[11px] text-[#D4D4D4] shrink-0">
+            <label htmlFor="vt-phase-trim-input" className="text-caption text-[#D4D4D4] shrink-0">
               Phase Trim (degCam)
             </label>
             <SafeRangeSlider
@@ -1282,7 +1297,7 @@ export function ValveTimingPanel({
                   key={p.label}
                   type="button"
                   onClick={() => onChangePhaseTrimDegCam(p.trimDegCam)}
-                  className={`min-h-[40px] sm:min-h-[26px] inline-flex items-center justify-center gap-1 px-2 py-1 text-[10px] font-mono-num rounded-[2px] border ${
+                  className={`min-h-[40px] sm:min-h-[26px] inline-flex items-center justify-center gap-1 px-2 py-1 text-2xs font-mono-num rounded-[2px] border ${
                     isSel
                       ? 'border-[#00D9FF] bg-[#00D9FF]/15 text-[#00D9FF] font-semibold'
                       : 'border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF]/60'
@@ -1298,8 +1313,8 @@ export function ValveTimingPanel({
 
         {/* Original vs Adjusted Comparison Table */}
         <div className="border border-[#292929] bg-[#0B0B0B] rounded-[2px] overflow-x-auto">
-          <table className="w-full text-left border-collapse font-mono-num text-[11px]">
-            <thead className="bg-[#141414] text-[#94A3B8] border-b border-[#292929] text-[10px]">
+          <table className="w-full text-left border-collapse font-mono-num text-caption">
+            <thead className="bg-[#141414] text-[#94A3B8] border-b border-[#292929] text-2xs">
               <tr>
                 <th className="px-2.5 py-1.5 font-semibold">Metric</th>
                 <th className="px-2.5 py-1.5 font-semibold">Original (0 Trim)</th>

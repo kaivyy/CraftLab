@@ -77,10 +77,10 @@ export function MetrologyTooltipButton({
         aria-expanded={open}
         aria-label={`Info alat & cara ukur: ${title}`}
         title={`Cara ukur, implementasi & referensi: ${title}`}
-        className={`inline-flex items-center justify-center w-5 h-5 rounded-full border transition-colors ${
+        className={`cursor-pointer inline-flex items-center justify-center w-5 h-5 rounded-full border transition-[color,background-color,border-color,transform] duration-150 ease-out active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#00D9FF] focus-visible:outline-offset-1 ${
           open
             ? 'border-[#00D9FF] bg-[#00D9FF]/20 text-[#00D9FF]'
-            : 'border-[#333333] bg-[#141414] text-[#8A8A8A] hover:border-[#00D9FF]/70 hover:text-[#00D9FF]'
+            : 'border-[#333333] bg-[#141414] text-[#94A3B8] hover:border-[#00D9FF]/70 hover:text-[#00D9FF]'
         }`}
       >
         <HelpCircle className="w-3.5 h-3.5" aria-hidden="true" />
@@ -90,7 +90,7 @@ export function MetrologyTooltipButton({
         <div
           role="dialog"
           aria-label={`Tooltip Ukur: ${title}`}
-          className="fixed inset-x-3 bottom-20 sm:inset-auto sm:right-6 sm:bottom-6 sm:w-[420px] max-h-[78dvh] overflow-y-auto z-[70] bg-[#0D1014] border border-[#00D9FF]/70 rounded-[3px] p-3 shadow-2xl text-[11px] space-y-2 text-left"
+          className="animate-craftlab-modal-in fixed inset-x-3 bottom-20 sm:inset-auto sm:right-6 sm:bottom-6 sm:w-[420px] max-h-[78dvh] overflow-y-auto z-[70] bg-[#0D1014] border border-[#00D9FF]/70 rounded-[3px] p-3 shadow-2xl text-caption space-y-2 text-left"
         >
           <div className="flex items-start justify-between gap-2 border-b border-[#292929] pb-1.5">
             <span className="font-semibold text-[#00D9FF] leading-tight">{title}</span>
@@ -98,7 +98,7 @@ export function MetrologyTooltipButton({
               type="button"
               onClick={() => setOpen(false)}
               aria-label="Tutup tooltip"
-              className="text-[#8A8A8A] hover:text-[#F5F5F5] shrink-0"
+              className="cursor-pointer p-1 -m-1 rounded-[2px] text-[#94A3B8] hover:text-[#F5F5F5] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#00D9FF] shrink-0"
             >
               <X className="w-3.5 h-3.5" aria-hidden="true" />
             </button>
@@ -106,7 +106,7 @@ export function MetrologyTooltipButton({
 
           {summary && (
             <div className="bg-[#11151B] border border-[#1E293B] rounded-[2px] p-1.5">
-              <span className="text-[#94A3B8] block text-[10px] uppercase">Fungsi &amp; Pengaruh:</span>
+              <span className="text-[#94A3B8] block text-2xs uppercase">Fungsi &amp; Pengaruh:</span>
               <span className="text-[#E2E8F0] block text-justify leading-relaxed">{summary}</span>
             </div>
           )}
@@ -114,18 +114,18 @@ export function MetrologyTooltipButton({
           {diagramId && <CamReferenceDiagram diagramId={diagramId} compact />}
 
           <div>
-            <span className="text-[#8A8A8A] block text-[10px] uppercase">Alat Rekomendasi:</span>
+            <span className="text-[#A1A1AA] block text-2xs uppercase">Alat Rekomendasi:</span>
             <span className="text-[#F5F5F5] block text-justify leading-relaxed">{recommendedTool}</span>
           </div>
 
           <div>
-            <span className="text-[#8A8A8A] block text-[10px] uppercase">Cara Ukur / Cara Pakai:</span>
+            <span className="text-[#A1A1AA] block text-2xs uppercase">Cara Ukur / Cara Pakai:</span>
             <span className="text-[#D4D4D4] block text-justify leading-relaxed">{howToUse}</span>
           </div>
 
           {implementationSteps && implementationSteps.length > 0 && (
             <div className="bg-[#0B1117] border border-[#00D9FF]/35 rounded-[2px] p-1.5 space-y-1">
-              <span className="text-[#00D9FF] font-semibold block text-[10px] uppercase">
+              <span className="text-[#00D9FF] font-semibold block text-2xs uppercase">
                 Langkah Implementasi Bengkel:
               </span>
               <ol className="list-decimal pl-4 space-y-0.5 text-[#D4D4D4] text-justify leading-relaxed">
@@ -137,13 +137,13 @@ export function MetrologyTooltipButton({
           )}
 
           <div className="bg-[#111914] border border-[#28C78A]/40 rounded-[2px] p-1.5">
-            <span className="text-[#28C78A] font-semibold block text-[10px] uppercase">
+            <span className="text-[#28C78A] font-semibold block text-2xs uppercase">
               Jika Bengkel Rumahan / 1 Alat:
             </span>
             <span className="text-[#D1FAE5] block text-justify leading-relaxed">{fallbackSingleTool}</span>
           </div>
 
-          <div className="text-[10px] font-mono-num text-[#F2B84B] border-t border-[#292929] pt-1">
+          <div className="text-2xs font-mono-num text-[#F2B84B] border-t border-[#292929] pt-1">
             Sumber: {sourceCitation}
           </div>
         </div>
@@ -227,14 +227,14 @@ export function CamshaftMetrologyGuideModal({
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="font-semibold text-[#F5F5F5]">{inst.name}</div>
-                    <span className="shrink-0 px-1.5 py-0.5 text-[10px] rounded-[2px] border border-[#00D9FF]/50 bg-[#00D9FF]/10 text-[#00D9FF]">
+                    <span className="shrink-0 px-1.5 py-0.5 text-2xs rounded-[2px] border border-[#00D9FF]/50 bg-[#00D9FF]/10 text-[#00D9FF]">
                       {inst.tierLabel}
                     </span>
                   </div>
-                  <div className="text-[11px] font-mono-num text-[#28C78A]">{inst.accuracySummary}</div>
-                  <div className="text-[10px] font-mono-num text-[#F2B84B]">{inst.standardRef}</div>
+                  <div className="text-caption font-mono-num text-[#28C78A]">{inst.accuracySummary}</div>
+                  <div className="text-2xs font-mono-num text-[#F2B84B]">{inst.standardRef}</div>
                   <div>
-                    <span className="text-[10px] uppercase text-[#8A8A8A] block">Dapat Mengukur:</span>
+                    <span className="text-2xs uppercase text-[#A1A1AA] block">Dapat Mengukur:</span>
                     <ul className="list-disc pl-4 space-y-0.5 text-[#D4D4D4]">
                       {inst.canMeasure.map((m, i) => (
                         <li key={i}>{m}</li>
@@ -242,18 +242,32 @@ export function CamshaftMetrologyGuideModal({
                     </ul>
                   </div>
                   <div>
-                    <span className="text-[10px] uppercase text-[#EF4444] block">Batasan Metrologi:</span>
+                    <span className="text-2xs uppercase text-[#EF4444] block">Batasan Metrologi:</span>
                     <ul className="list-disc pl-4 space-y-0.5 text-[#FCA5A5]">
                       {inst.limitations.map((m, i) => (
                         <li key={i}>{m}</li>
                       ))}
                     </ul>
                   </div>
-                  <div className="text-[10px] text-[#94A3B8] border-t border-[#292929] pt-1">
+                  <div className="text-2xs text-[#94A3B8] border-t border-[#292929] pt-1">
                     Sumber: {inst.sourceCitation}
                   </div>
                 </div>
               ))}
+            </div>
+
+            <div className="pt-2 border-t border-[#292929] space-y-2">
+              <div className="font-semibold text-[#00D9FF]">
+                Referensi Visual Fitur Teknik Lanjutan (6 Diagram CAD)
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                <CamReferenceDiagram diagramId="automotive_poly_nose" />
+                <CamReferenceDiagram diagramId="asymmetric_flank_ratio" />
+                <CamReferenceDiagram diagramId="eccentric_oscillating_follower" />
+                <CamReferenceDiagram diagramId="spring_heights_coilbind" />
+                <CamReferenceDiagram diagramId="quasistatic_float_kinematics" />
+                <CamReferenceDiagram diagramId="piston_cam_live_link" />
+              </div>
             </div>
           </div>
         )}
@@ -276,22 +290,22 @@ export function CamshaftMetrologyGuideModal({
                       <div className="font-semibold text-[#00D9FF]">
                         Tahap {phase.phaseNumber}: {phase.title}
                       </div>
-                      <div className="text-[11px] text-[#94A3B8]">{phase.subtitle}</div>
+                      <div className="text-caption text-[#94A3B8]">{phase.subtitle}</div>
                     </div>
-                    <span className="text-[10px] font-mono-num px-1.5 py-0.5 border border-[#28C78A]/40 bg-[#28C78A]/10 text-[#28C78A] rounded-[2px]">
+                    <span className="text-2xs font-mono-num px-1.5 py-0.5 border border-[#28C78A]/40 bg-[#28C78A]/10 text-[#28C78A] rounded-[2px]">
                       Fase #{phase.phaseNumber}
                     </span>
                   </div>
 
                   <CamReferenceDiagram diagramId={phase.diagramId} />
 
-                  <div className="text-[11px]">
-                    <span className="text-[#8A8A8A] uppercase text-[10px] block">Alat Dibutuhkan:</span>
+                  <div className="text-caption">
+                    <span className="text-[#A1A1AA] uppercase text-2xs block">Alat Dibutuhkan:</span>
                     <span className="text-[#F5F5F5] block text-justify leading-relaxed">{phase.toolsRequired}</span>
                   </div>
 
                   <div>
-                    <span className="text-[#8A8A8A] uppercase text-[10px] block mb-0.5">
+                    <span className="text-[#A1A1AA] uppercase text-2xs block mb-0.5">
                       Langkah Kerja di Bengkel:
                     </span>
                     <ol className="list-decimal pl-4 space-y-0.5 text-[#D4D4D4] text-justify leading-relaxed">
@@ -301,18 +315,32 @@ export function CamshaftMetrologyGuideModal({
                     </ol>
                   </div>
 
-                  <div className="bg-[#1A1209] border border-[#F2B84B]/45 rounded-[2px] p-2 text-[11px] text-[#FDE68A] text-justify leading-relaxed">
-                    <span className="font-semibold uppercase text-[10px] block text-[#F2B84B]">
+                  <div className="bg-[#1A1209] border border-[#F2B84B]/45 rounded-[2px] p-2 text-caption text-[#FDE68A] text-justify leading-relaxed">
+                    <span className="font-semibold uppercase text-2xs block text-[#F2B84B]">
                       Pagar Keselamatan (Mandatory Gate):
                     </span>
                     {phase.safetyGate}
                   </div>
 
-                  <div className="text-[10px] font-mono-num text-[#94A3B8]">
+                  <div className="text-2xs font-mono-num text-[#94A3B8]">
                     Sumber: {phase.sourceCitation}
                   </div>
                 </div>
               ))}
+            </div>
+
+            <div className="pt-2 border-t border-[#292929] space-y-2">
+              <div className="font-semibold text-[#00D9FF]">
+                Referensi Visual Fitur Teknik Lanjutan (6 Diagram CAD)
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                <CamReferenceDiagram diagramId="automotive_poly_nose" />
+                <CamReferenceDiagram diagramId="asymmetric_flank_ratio" />
+                <CamReferenceDiagram diagramId="eccentric_oscillating_follower" />
+                <CamReferenceDiagram diagramId="spring_heights_coilbind" />
+                <CamReferenceDiagram diagramId="quasistatic_float_kinematics" />
+                <CamReferenceDiagram diagramId="piston_cam_live_link" />
+              </div>
             </div>
           </div>
         )}
@@ -332,7 +360,7 @@ export function CamshaftMetrologyGuideModal({
                   <h3 className="font-semibold text-[#00D9FF]">
                     Kalkulator Ketidakpastian Pengukuran GUM (JCGM 100:2008 Sec. 4.3.7)
                   </h3>
-                  <p className="text-[11px] text-[#8A8A8A]">
+                  <p className="text-caption text-[#A1A1AA]">
                     Evaluasi Tipe B distribusi segiempat u = a / sqrt(3) untuk pengurangan dua titik Cam Lift = H_total - D_base.
                   </p>
                 </div>
@@ -350,29 +378,29 @@ export function CamshaftMetrologyGuideModal({
                 />
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono-num text-[11px]">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono-num text-caption">
                 <div className="bg-[#141414] border border-[#292929] p-2 rounded-[2px]">
-                  <span className="block text-[10px] text-[#8A8A8A] font-sans">u_spec (MPE/sqrt3)</span>
+                  <span className="block text-2xs text-[#A1A1AA] font-sans">u_spec (MPE/sqrt3)</span>
                   <span className="text-[#F5F5F5]">{gum.uSpecMm.toFixed(4)} mm</span>
                 </div>
                 <div className="bg-[#141414] border border-[#292929] p-2 rounded-[2px]">
-                  <span className="block text-[10px] text-[#8A8A8A] font-sans">u_res + Parallax</span>
+                  <span className="block text-2xs text-[#A1A1AA] font-sans">u_res + Parallax</span>
                   <span className="text-[#F5F5F5]">
                     {Math.hypot(gum.uResolutionMm, gum.uParallaxMm).toFixed(4)} mm
                   </span>
                 </div>
                 <div className="bg-[#141414] border border-[#292929] p-2 rounded-[2px]">
-                  <span className="block text-[10px] text-[#8A8A8A] font-sans">u_c(Lift = H - B)</span>
+                  <span className="block text-2xs text-[#A1A1AA] font-sans">u_c(Lift = H - B)</span>
                   <span className="text-[#00D9FF]">{gum.uCombinedLiftMm.toFixed(4)} mm</span>
                 </div>
                 <div className="bg-[#141414] border border-[#292929] p-2 rounded-[2px]">
-                  <span className="block text-[10px] text-[#8A8A8A] font-sans">Expanded U95 (k=2)</span>
+                  <span className="block text-2xs text-[#A1A1AA] font-sans">Expanded U95 (k=2)</span>
                   <span className={gum.suitableForOemWearLimit ? 'text-[#28C78A]' : 'text-[#F2B84B]'}>
                     +/-{gum.expandedU95LiftMm.toFixed(3)} mm
                   </span>
                 </div>
               </div>
-              <div className="text-[11px] flex items-center gap-2 text-[#D4D4D4]">
+              <div className="text-caption flex items-center gap-2 text-[#D4D4D4]">
                 {gum.suitableForOemWearLimit ? (
                   <CheckCircle2 className="w-4 h-4 text-[#28C78A] shrink-0" aria-hidden="true" />
                 ) : (
@@ -388,12 +416,12 @@ export function CamshaftMetrologyGuideModal({
                 <Compass className="w-4 h-4" aria-hidden="true" />
                 <span>Kalkulator True TDC Biseksi Piston Stop (A. Graham Bell / COMP Cams)</span>
               </div>
-              <p className="text-[11px] text-[#8A8A8A] text-justify leading-relaxed">
+              <p className="text-caption text-[#A1A1AA] text-justify leading-relaxed">
                 Jangan andalkan tanda spul/magnet standar pabrik saat dial cam. Gunakan baut piston stop di lubang busi, putar kruk as searah jarum jam hingga mentok (Deg_1), lalu putar balik berlawanan arah hingga mentok (Deg_2).
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 items-end font-mono-num">
-                <label className="block text-[11px]">
-                  <span className="text-[#8A8A8A] block mb-1">Deg_1 Searah (CW)</span>
+                <label className="block text-caption">
+                  <span className="text-[#A1A1AA] block mb-1">Deg_1 Searah (CW)</span>
                   <input
                     type="number"
                     value={tdcCwDeg}
@@ -401,8 +429,8 @@ export function CamshaftMetrologyGuideModal({
                     className="w-full bg-[#141414] border border-[#292929] rounded-[2px] px-2 py-1 text-[#F5F5F5]"
                   />
                 </label>
-                <label className="block text-[11px]">
-                  <span className="text-[#8A8A8A] block mb-1">Deg_2 Berlawanan (CCW)</span>
+                <label className="block text-caption">
+                  <span className="text-[#A1A1AA] block mb-1">Deg_2 Berlawanan (CCW)</span>
                   <input
                     type="number"
                     value={tdcCcwDeg}
@@ -411,11 +439,11 @@ export function CamshaftMetrologyGuideModal({
                   />
                 </label>
                 <div className="bg-[#141414] border border-[#FF9B45]/50 px-2.5 py-1.5 rounded-[2px] text-[#FF9B45]">
-                  <span className="block text-[10px] text-[#8A8A8A] font-sans">Koreksi True TDC</span>
+                  <span className="block text-2xs text-[#A1A1AA] font-sans">Koreksi True TDC</span>
                   <span className="font-semibold">{bisection.tdcMidpointDeg} degCA</span>
                 </div>
               </div>
-              <div className="text-[11px] font-mono-num text-[#CBD5E1]">{bisection.formulaText}</div>
+              <div className="text-caption font-mono-num text-[#CBD5E1]">{bisection.formulaText}</div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 pt-1">
                 <CamReferenceDiagram diagramId="tdc_piston_stop" />
                 <CamReferenceDiagram diagramId="rocker_ratio_geometry" />
@@ -435,6 +463,20 @@ export function CamshaftMetrologyGuideModal({
                 </div>
               ))}
             </div>
+
+            <div className="pt-2 border-t border-[#292929] space-y-2">
+              <div className="font-semibold text-[#00D9FF]">
+                Referensi Visual Fitur Teknik Lanjutan (6 Diagram CAD)
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                <CamReferenceDiagram diagramId="automotive_poly_nose" />
+                <CamReferenceDiagram diagramId="asymmetric_flank_ratio" />
+                <CamReferenceDiagram diagramId="eccentric_oscillating_follower" />
+                <CamReferenceDiagram diagramId="spring_heights_coilbind" />
+                <CamReferenceDiagram diagramId="quasistatic_float_kinematics" />
+                <CamReferenceDiagram diagramId="piston_cam_live_link" />
+              </div>
+            </div>
           </div>
         )}
 
@@ -447,14 +489,14 @@ export function CamshaftMetrologyGuideModal({
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="font-semibold text-[#00D9FF]">{sc.title}</h3>
-                  <span className="text-[10px] font-mono-num px-1.5 py-0.5 border border-[#292929] bg-[#141414] text-[#F2B84B] rounded-[2px]">
+                  <span className="text-2xs font-mono-num px-1.5 py-0.5 border border-[#292929] bg-[#141414] text-[#F2B84B] rounded-[2px]">
                     {sc.toolsAvailable}
                   </span>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                   <div>
-                    <span className="text-[10px] uppercase text-[#28C78A] font-semibold block">
+                    <span className="text-2xs uppercase text-[#28C78A] font-semibold block">
                       Yang Bisa Diukur Akurat:
                     </span>
                     <ul className="list-disc pl-4 space-y-0.5 text-[#D4D4D4]">
@@ -464,7 +506,7 @@ export function CamshaftMetrologyGuideModal({
                     </ul>
                   </div>
                   <div>
-                    <span className="text-[10px] uppercase text-[#F2B84B] font-semibold block">
+                    <span className="text-2xs uppercase text-[#F2B84B] font-semibold block">
                       Batasan & Solusi Alternatif:
                     </span>
                     <ul className="list-disc pl-4 space-y-0.5 text-[#CBD5E1]">
@@ -476,7 +518,7 @@ export function CamshaftMetrologyGuideModal({
                 </div>
 
                 <div className="bg-[#111418] border border-[#292929] p-2 rounded-[2px] space-y-1 text-justify leading-relaxed">
-                  <span className="text-[10px] uppercase text-[#8A8A8A] block">Langkah Kerja Praktis:</span>
+                  <span className="text-2xs uppercase text-[#A1A1AA] block">Langkah Kerja Praktis:</span>
                   {sc.workflowSteps.map((w, idx) => (
                     <div key={idx} className="text-[#D4D4D4]">
                       {w}
@@ -487,7 +529,7 @@ export function CamshaftMetrologyGuideModal({
                   </div>
                 </div>
 
-                <div className="text-[10px] font-mono-num text-[#94A3B8]">
+                <div className="text-2xs font-mono-num text-[#94A3B8]">
                   Akurasi: {sc.accuracyNote} | Sumber: {sc.sourceCitation}
                 </div>
               </div>
@@ -502,7 +544,7 @@ export function CamshaftMetrologyGuideModal({
                 key={r.id}
                 className="bg-[#0B0D10] border border-[#292929] rounded-[3px] p-2.5 space-y-0.5"
               >
-                <div className="font-mono-num text-[11px] font-semibold text-[#00D9FF]">
+                <div className="font-mono-num text-caption font-semibold text-[#00D9FF]">
                   {r.code}
                 </div>
                 <div className="font-medium text-[#F5F5F5]">{r.title}</div>
@@ -581,7 +623,7 @@ export function CustomWorkshopMeasurementPanel({
         <button
           type="button"
           onClick={onOpenMetrologyGuide}
-          className="w-full min-h-[32px] inline-flex items-center justify-center gap-1 px-2 py-1 text-[10px] font-medium rounded-[2px] border border-[#00D9FF]/60 bg-[#00D9FF]/12 text-[#00D9FF] hover:bg-[#00D9FF]/20 text-center"
+          className="w-full min-h-[32px] inline-flex items-center justify-center gap-1 px-2 py-1 text-2xs font-medium rounded-[2px] border border-[#00D9FF]/60 bg-[#00D9FF]/12 text-[#00D9FF] hover:bg-[#00D9FF]/20 text-center"
         >
           <HelpCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
           <span>Panduan Alat &amp; Bengkel 1 Alat</span>
@@ -589,7 +631,7 @@ export function CustomWorkshopMeasurementPanel({
         <button
           type="button"
           onClick={resetFromActive}
-          className="w-full min-h-[32px] inline-flex items-center justify-center px-2 py-1 text-[10px] rounded-[2px] border border-[#292929] bg-[#141414] text-[#CBD5E1] hover:border-[#00D9FF] text-center"
+          className="w-full min-h-[32px] inline-flex items-center justify-center px-2 py-1 text-2xs rounded-[2px] border border-[#292929] bg-[#141414] text-[#CBD5E1] hover:border-[#00D9FF] text-center"
         >
           Salin Angka Mesin Aktif
         </button>
@@ -598,7 +640,7 @@ export function CustomWorkshopMeasurementPanel({
       {/* Instrument Selector & Live GUM U95 Badge */}
       <div>
         <div className="flex items-center justify-between mb-1">
-          <span className="text-[10px] uppercase tracking-wider text-[#8A8A8A]">
+          <span className="text-2xs uppercase tracking-wider text-[#A1A1AA]">
             Alat Ukur yang Tersedia
           </span>
           <MetrologyTooltipButton
@@ -626,14 +668,14 @@ export function CustomWorkshopMeasurementPanel({
           ]}
           onChange={(t) => setInput((prev) => ({ ...prev, toolId: t }))}
         />
-        <div className="mt-1 text-[10px] font-mono-num text-[#F2B84B] bg-[#141108] border border-[#F2B84B]/30 px-2 py-1 rounded-[2px]">
+        <div className="mt-1 text-2xs font-mono-num text-[#F2B84B] bg-[#141108] border border-[#F2B84B]/30 px-2 py-1 rounded-[2px]">
           GUM {result.uncertainty.standardRef}: U95 Lift = +/-{result.uncertainty.expandedU95LiftMm.toFixed(3)} mm
         </div>
       </div>
 
       {/* Mode Switch */}
       <div>
-        <span className="block text-[10px] uppercase tracking-wider text-[#8A8A8A] mb-1">
+        <span className="block text-2xs uppercase tracking-wider text-[#A1A1AA] mb-1">
           Metode Pengukuran Bengkel
         </span>
         <div className="grid grid-cols-3 gap-1">
@@ -648,7 +690,7 @@ export function CustomWorkshopMeasurementPanel({
               key={m.id}
               type="button"
               onClick={() => setInput((prev) => ({ ...prev, mode: m.id }))}
-              className={`min-h-[30px] px-1.5 py-1 text-[10px] font-medium rounded-[2px] border text-center leading-tight ${
+              className={`min-h-[30px] px-1.5 py-1 text-2xs font-medium rounded-[2px] border text-center leading-tight ${
                 input.mode === m.id
                   ? 'border-[#00D9FF] bg-[#00D9FF]/15 text-[#00D9FF]'
                   : 'border-[#292929] bg-[#141414] text-[#D4D4D4]'
@@ -664,7 +706,7 @@ export function CustomWorkshopMeasurementPanel({
       <div className="grid grid-cols-2 gap-1.5 bg-[#0A0C0F] border border-[#292929] p-2 rounded-[2px]">
         <div>
           <div className="flex items-center justify-between mb-0.5">
-            <label htmlFor="meas-dbase" className="text-[10px] text-[#CBD5E1]">
+            <label htmlFor="meas-dbase" className="text-2xs text-[#CBD5E1]">
               Base Circle ({lenUnit})
             </label>
             <MetrologyTooltipButton
@@ -687,13 +729,13 @@ export function CustomWorkshopMeasurementPanel({
             step={isImp ? 0.002 : 0.05}
             value={toDisp(input.baseCircleDiameterMm)}
             onChange={(e) => setNum('baseCircleDiameterMm', fromDisp(Number(e.target.value)))}
-            className="w-full font-mono-num bg-[#141414] border border-[#292929] rounded-[2px] px-2 py-1 text-[11px] text-[#F5F5F5]"
+            className="w-full font-mono-num bg-[#141414] border border-[#292929] rounded-[2px] px-2 py-1 text-caption text-[#F5F5F5]"
           />
         </div>
 
         <div>
           <div className="flex items-center justify-between mb-0.5">
-            <label htmlFor="meas-lobe-w" className="text-[10px] text-[#CBD5E1]">
+            <label htmlFor="meas-lobe-w" className="text-2xs text-[#CBD5E1]">
               Lebar Lobe W ({lenUnit})
             </label>
             <MetrologyTooltipButton
@@ -710,13 +752,13 @@ export function CustomWorkshopMeasurementPanel({
             step={isImp ? 0.01 : 0.1}
             value={toDisp(input.lobeWidthMm)}
             onChange={(e) => setNum('lobeWidthMm', fromDisp(Number(e.target.value)))}
-            className="w-full font-mono-num bg-[#141414] border border-[#292929] rounded-[2px] px-2 py-1 text-[11px] text-[#F5F5F5]"
+            className="w-full font-mono-num bg-[#141414] border border-[#292929] rounded-[2px] px-2 py-1 text-caption text-[#F5F5F5]"
           />
         </div>
 
         <div>
           <div className="flex items-center justify-between mb-0.5">
-            <label htmlFor="meas-hin" className="text-[10px] text-[#38BDF8]">
+            <label htmlFor="meas-hin" className="text-2xs text-[#38BDF8]">
               Tinggi Total IN ({lenUnit})
             </label>
             <MetrologyTooltipButton
@@ -739,13 +781,13 @@ export function CustomWorkshopMeasurementPanel({
             step={isImp ? 0.002 : 0.05}
             value={toDisp(input.totalLobeHeightInMm)}
             onChange={(e) => setNum('totalLobeHeightInMm', fromDisp(Number(e.target.value)))}
-            className="w-full font-mono-num bg-[#141414] border border-[#38BDF8]/40 rounded-[2px] px-2 py-1 text-[11px] text-[#F5F5F5]"
+            className="w-full font-mono-num bg-[#141414] border border-[#38BDF8]/40 rounded-[2px] px-2 py-1 text-caption text-[#F5F5F5]"
           />
         </div>
 
         <div>
           <div className="flex items-center justify-between mb-0.5">
-            <label htmlFor="meas-hex" className="text-[10px] text-[#FB923C]">
+            <label htmlFor="meas-hex" className="text-2xs text-[#FB923C]">
               Tinggi Total EX ({lenUnit})
             </label>
             <MetrologyTooltipButton
@@ -762,31 +804,31 @@ export function CustomWorkshopMeasurementPanel({
             step={isImp ? 0.002 : 0.05}
             value={toDisp(input.totalLobeHeightExMm)}
             onChange={(e) => setNum('totalLobeHeightExMm', fromDisp(Number(e.target.value)))}
-            className="w-full font-mono-num bg-[#141414] border border-[#FB923C]/40 rounded-[2px] px-2 py-1 text-[11px] text-[#F5F5F5]"
+            className="w-full font-mono-num bg-[#141414] border border-[#FB923C]/40 rounded-[2px] px-2 py-1 text-caption text-[#F5F5F5]"
           />
         </div>
 
         <div>
-          <span className="text-[10px] text-[#8A8A8A] block mb-0.5">Diameter As ({lenUnit})</span>
+          <span className="text-2xs text-[#A1A1AA] block mb-0.5">Diameter As ({lenUnit})</span>
           <input
             id="meas-shaft-dia"
             type="number"
             step={isImp ? 0.01 : 0.2}
             value={toDisp(input.shaftDiameterMm)}
             onChange={(e) => setNum('shaftDiameterMm', fromDisp(Number(e.target.value)))}
-            className="w-full font-mono-num bg-[#141414] border border-[#292929] rounded-[2px] px-2 py-1 text-[11px] text-[#F5F5F5]"
+            className="w-full font-mono-num bg-[#141414] border border-[#292929] rounded-[2px] px-2 py-1 text-caption text-[#F5F5F5]"
           />
         </div>
 
         <div>
-          <span className="text-[10px] text-[#8A8A8A] block mb-0.5">Diameter Journal ({lenUnit})</span>
+          <span className="text-2xs text-[#A1A1AA] block mb-0.5">Diameter Journal ({lenUnit})</span>
           <input
             id="meas-journal-dia"
             type="number"
             step={isImp ? 0.01 : 0.2}
             value={toDisp(input.journalDiameterMm)}
             onChange={(e) => setNum('journalDiameterMm', fromDisp(Number(e.target.value)))}
-            className="w-full font-mono-num bg-[#141414] border border-[#292929] rounded-[2px] px-2 py-1 text-[11px] text-[#F5F5F5]"
+            className="w-full font-mono-num bg-[#141414] border border-[#292929] rounded-[2px] px-2 py-1 text-caption text-[#F5F5F5]"
           />
         </div>
       </div>
@@ -794,7 +836,7 @@ export function CustomWorkshopMeasurementPanel({
       {/* Optional Rocker Ratio Calculation from Caliper Arms */}
       <div className="bg-[#0A0C0F] border border-[#292929] p-2 rounded-[2px] space-y-1.5">
         <div className="flex items-center justify-between gap-2">
-          <label className="inline-flex items-center gap-1.5 cursor-pointer text-[11px] text-[#D4D4D4]">
+          <label className="inline-flex items-center gap-1.5 cursor-pointer text-caption text-[#D4D4D4]">
             <input
               type="checkbox"
               checked={input.useRockerCaliperCalc}
@@ -822,24 +864,24 @@ export function CustomWorkshopMeasurementPanel({
         </div>
         {input.useRockerCaliperCalc && (
           <div className="grid grid-cols-2 gap-1.5">
-            <label className="block text-[10px]">
-              <span className="text-[#8A8A8A] block mb-0.5">L_klep ({lenUnit})</span>
+            <label className="block text-2xs">
+              <span className="text-[#A1A1AA] block mb-0.5">L_klep ({lenUnit})</span>
               <input
                 type="number"
                 step={0.1}
                 value={toDisp(input.rockerValveArmMm)}
                 onChange={(e) => setNum('rockerValveArmMm', fromDisp(Number(e.target.value)))}
-                className="w-full font-mono-num bg-[#141414] border border-[#292929] rounded-[2px] px-2 py-1 text-[11px] text-[#F5F5F5]"
+                className="w-full font-mono-num bg-[#141414] border border-[#292929] rounded-[2px] px-2 py-1 text-caption text-[#F5F5F5]"
               />
             </label>
-            <label className="block text-[10px]">
-              <span className="text-[#8A8A8A] block mb-0.5">L_cam ({lenUnit})</span>
+            <label className="block text-2xs">
+              <span className="text-[#A1A1AA] block mb-0.5">L_cam ({lenUnit})</span>
               <input
                 type="number"
                 step={0.1}
                 value={toDisp(input.rockerCamArmMm)}
                 onChange={(e) => setNum('rockerCamArmMm', fromDisp(Number(e.target.value)))}
-                className="w-full font-mono-num bg-[#141414] border border-[#292929] rounded-[2px] px-2 py-1 text-[11px] text-[#F5F5F5]"
+                className="w-full font-mono-num bg-[#141414] border border-[#292929] rounded-[2px] px-2 py-1 text-caption text-[#F5F5F5]"
               />
             </label>
           </div>
@@ -850,7 +892,7 @@ export function CustomWorkshopMeasurementPanel({
       {(input.mode === 'dial_degree_wheel' || input.mode === 'multipoint_dial') && (
         <div className="bg-[#0A0C0F] border border-[#00D9FF]/35 p-2 rounded-[2px] space-y-1.5">
           <div className="flex items-center justify-between">
-            <span className="text-[10px] font-semibold uppercase text-[#00D9FF]">
+            <span className="text-2xs font-semibold uppercase text-[#00D9FF]">
               Pembacaan Busur Derajat (@ Check Lift)
             </span>
             <MetrologyTooltipButton
@@ -869,54 +911,54 @@ export function CustomWorkshopMeasurementPanel({
             />
           </div>
           <div className="grid grid-cols-3 gap-1.5">
-            <label className="block text-[10px]">
-              <span className="text-[#8A8A8A] block">Check ({lenUnit})</span>
+            <label className="block text-2xs">
+              <span className="text-[#A1A1AA] block">Check ({lenUnit})</span>
               <input
                 type="number"
                 step={0.05}
                 value={toDisp(input.checkingLiftMm)}
                 onChange={(e) => setNum('checkingLiftMm', fromDisp(Number(e.target.value)))}
-                className="w-full font-mono-num bg-[#141414] border border-[#292929] rounded-[2px] px-1.5 py-1 text-[11px] text-[#F5F5F5]"
+                className="w-full font-mono-num bg-[#141414] border border-[#292929] rounded-[2px] px-1.5 py-1 text-caption text-[#F5F5F5]"
               />
             </label>
-            <label className="block text-[10px]">
+            <label className="block text-2xs">
               <span className="text-[#38BDF8] block">IVO (BTDC)</span>
               <input
                 type="number"
                 step={0.5}
                 value={input.ivoDegBTDC}
                 onChange={(e) => setNum('ivoDegBTDC', Number(e.target.value))}
-                className="w-full font-mono-num bg-[#141414] border border-[#292929] rounded-[2px] px-1.5 py-1 text-[11px] text-[#F5F5F5]"
+                className="w-full font-mono-num bg-[#141414] border border-[#292929] rounded-[2px] px-1.5 py-1 text-caption text-[#F5F5F5]"
               />
             </label>
-            <label className="block text-[10px]">
+            <label className="block text-2xs">
               <span className="text-[#38BDF8] block">IVC (ABDC)</span>
               <input
                 type="number"
                 step={0.5}
                 value={input.ivcDegABDC}
                 onChange={(e) => setNum('ivcDegABDC', Number(e.target.value))}
-                className="w-full font-mono-num bg-[#141414] border border-[#292929] rounded-[2px] px-1.5 py-1 text-[11px] text-[#F5F5F5]"
+                className="w-full font-mono-num bg-[#141414] border border-[#292929] rounded-[2px] px-1.5 py-1 text-caption text-[#F5F5F5]"
               />
             </label>
-            <label className="block text-[10px]">
+            <label className="block text-2xs">
               <span className="text-[#FB923C] block">EVO (BBDC)</span>
               <input
                 type="number"
                 step={0.5}
                 value={input.evoDegBBDC}
                 onChange={(e) => setNum('evoDegBBDC', Number(e.target.value))}
-                className="w-full font-mono-num bg-[#141414] border border-[#292929] rounded-[2px] px-1.5 py-1 text-[11px] text-[#F5F5F5]"
+                className="w-full font-mono-num bg-[#141414] border border-[#292929] rounded-[2px] px-1.5 py-1 text-caption text-[#F5F5F5]"
               />
             </label>
-            <label className="block text-[10px]">
+            <label className="block text-2xs">
               <span className="text-[#FB923C] block">EVC (ATDC)</span>
               <input
                 type="number"
                 step={0.5}
                 value={input.evcDegATDC}
                 onChange={(e) => setNum('evcDegATDC', Number(e.target.value))}
-                className="w-full font-mono-num bg-[#141414] border border-[#292929] rounded-[2px] px-1.5 py-1 text-[11px] text-[#F5F5F5]"
+                className="w-full font-mono-num bg-[#141414] border border-[#292929] rounded-[2px] px-1.5 py-1 text-caption text-[#F5F5F5]"
               />
             </label>
           </div>
@@ -927,7 +969,7 @@ export function CustomWorkshopMeasurementPanel({
       {input.mode === 'multipoint_dial' && (
         <div className="bg-[#0A0C0F] border border-[#28C78A]/35 p-2 rounded-[2px] space-y-1.5">
           <div className="flex items-center justify-between">
-            <span className="text-[10px] font-semibold uppercase text-[#28C78A]">
+            <span className="text-2xs font-semibold uppercase text-[#28C78A]">
               4 Titik Lift Ramp Dial Gauge -&gt; Spline
             </span>
             <MetrologyTooltipButton
@@ -945,14 +987,14 @@ export function CustomWorkshopMeasurementPanel({
               { label: 'u=55%', key: 'rampLift55Mm' as const, val: input.rampLift55Mm },
               { label: 'u=78%', key: 'rampLift78Mm' as const, val: input.rampLift78Mm },
             ].map((pt) => (
-              <label key={pt.key} className="block text-[10px]">
-                <span className="text-[#8A8A8A] block">{pt.label}</span>
+              <label key={pt.key} className="block text-2xs">
+                <span className="text-[#A1A1AA] block">{pt.label}</span>
                 <input
                   type="number"
                   step={0.05}
                   value={toDisp(pt.val)}
                   onChange={(e) => setNum(pt.key, fromDisp(Number(e.target.value)))}
-                  className="w-full font-mono-num bg-[#141414] border border-[#292929] rounded-[2px] px-1 py-1 text-[11px] text-[#F5F5F5]"
+                  className="w-full font-mono-num bg-[#141414] border border-[#292929] rounded-[2px] px-1 py-1 text-caption text-[#F5F5F5]"
                 />
               </label>
             ))}
@@ -961,7 +1003,7 @@ export function CustomWorkshopMeasurementPanel({
       )}
 
       {/* Derived Results Preview */}
-      <div className="bg-[#0D1317] border border-[#00D9FF]/40 p-2 rounded-[2px] font-mono-num text-[10px] space-y-1">
+      <div className="bg-[#0D1317] border border-[#00D9FF]/40 p-2 rounded-[2px] font-mono-num text-2xs space-y-1">
         <div className="flex justify-between text-[#00D9FF] font-semibold">
           <span>
             Cam Lift In/Ex: {toDisp(result.derived.intakeCamLiftMm)} / {toDisp(result.derived.exhaustCamLiftMm)} {lenUnit}
@@ -972,7 +1014,7 @@ export function CustomWorkshopMeasurementPanel({
           Durasi: {result.derived.intakeDurationDegCA.toFixed(0)}/{result.derived.exhaustDurationDegCA.toFixed(0)} CA | LSA {result.derived.lsaDegCam.toFixed(1)} | ICL {result.derived.iclDegCA.toFixed(1)}
         </div>
         {result.warnings.length > 0 && (
-          <div className="text-[10px] font-sans text-[#F2B84B] border-t border-[#292929] pt-1">
+          <div className="text-2xs font-sans text-[#F2B84B] border-t border-[#292929] pt-1">
             {result.warnings[0]}
           </div>
         )}
@@ -986,13 +1028,13 @@ export function CustomWorkshopMeasurementPanel({
             `Profil ukur (${toDisp(result.derived.intakeCamLiftMm)}/${toDisp(result.derived.exhaustCamLiftMm)} ${lenUnit}) diterapkan ke 3D & Kalkulasi.`
           );
         }}
-        className="w-full min-h-[34px] px-3 py-1.5 text-[11px] font-semibold rounded-[2px] bg-[#28C78A] text-[#05120C] hover:bg-[#34D399]"
+        className="w-full min-h-[34px] px-3 py-1.5 text-caption font-semibold rounded-[2px] bg-[#28C78A] text-[#05120C] hover:bg-[#34D399]"
       >
         Terapkan Hasil Ukur ke 3D &amp; Analisis
       </button>
 
       {appliedBanner && (
-        <div className="text-[10px] text-[#28C78A] bg-[#0B1912] border border-[#28C78A]/40 px-2 py-1 rounded-[2px]">
+        <div className="text-2xs text-[#28C78A] bg-[#0B1912] border border-[#28C78A]/40 px-2 py-1 rounded-[2px]">
           {appliedBanner}
         </div>
       )}

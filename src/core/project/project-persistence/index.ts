@@ -15,6 +15,10 @@ export interface UserPreferences {
   showAxesByDefault: boolean;
   showCenterlineByDefault: boolean;
   sidebarCollapsed: boolean;
+  uiTextScale: 'compact' | 'comfortable' | 'large';
+  uiTheme: 'dark' | 'soft_dark' | 'light';
+  inspectorWidth: 'standard' | 'wide';
+  inspectorCollapsed: boolean;
 }
 
 export const DEFAULT_PREFERENCES: UserPreferences = {
@@ -27,6 +31,10 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   showAxesByDefault: true,
   showCenterlineByDefault: true,
   sidebarCollapsed: false,
+  uiTextScale: 'compact',
+  uiTheme: 'dark',
+  inspectorWidth: 'standard',
+  inspectorCollapsed: false,
 };
 
 const PREFS_STORAGE_KEY = 'craftlab_ui_preferences_v1';

@@ -171,7 +171,7 @@ export function WeightBalanceSubPanel({ aircraft }: { aircraft: AircraftDesignSt
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="border-b border-[#292929] bg-[#141414] text-[#8A8A8A]">
+              <tr className="border-b border-[#292929] bg-[#141414] text-[#A1A1AA]">
                 <th className="py-2 px-3 font-medium">Component</th>
                 <th className="py-2 px-2 font-medium">Mass (g)</th>
                 <th className="py-2 px-2 font-medium">X (mm)</th>
@@ -185,7 +185,7 @@ export function WeightBalanceSubPanel({ aircraft }: { aircraft: AircraftDesignSt
                 <tr key={item.id} className="hover:bg-[#171717]">
                   <td className="py-1.5 px-3">
                     <div className="font-medium text-[#F5F5F5]">{item.name}</div>
-                    <div className="text-[10px] text-[#8A8A8A]">{item.referenceSource}</div>
+                    <div className="text-2xs text-[#A1A1AA]">{item.referenceSource}</div>
                   </td>
                   <td className="py-1.5 px-2">
                     <input
@@ -249,7 +249,7 @@ export function WeightBalanceSubPanel({ aircraft }: { aircraft: AircraftDesignSt
         </div>
         <form onSubmit={addMassItem} className="p-3 border-t border-[#292929] flex flex-wrap items-end gap-2 bg-[#0D0D0D]">
           <div className="flex-1 min-w-[160px]">
-            <label htmlFor="wb-new-name" className="block text-[11px] text-[#8A8A8A] mb-1">
+            <label htmlFor="wb-new-name" className="block text-caption text-[#A1A1AA] mb-1">
               Add Component Name
             </label>
             <input
@@ -262,7 +262,7 @@ export function WeightBalanceSubPanel({ aircraft }: { aircraft: AircraftDesignSt
             />
           </div>
           <div className="w-24">
-            <label htmlFor="wb-new-mass" className="block text-[11px] text-[#8A8A8A] mb-1">
+            <label htmlFor="wb-new-mass" className="block text-caption text-[#A1A1AA] mb-1">
               Mass (g)
             </label>
             <input
@@ -274,7 +274,7 @@ export function WeightBalanceSubPanel({ aircraft }: { aircraft: AircraftDesignSt
             />
           </div>
           <div className="w-24">
-            <label htmlFor="wb-new-x" className="block text-[11px] text-[#8A8A8A] mb-1">
+            <label htmlFor="wb-new-x" className="block text-caption text-[#A1A1AA] mb-1">
               X Pos (mm)
             </label>
             <input
@@ -379,7 +379,7 @@ export function PropulsionSubPanel({ aircraft }: { aircraft: AircraftDesignState
           <div className="space-y-2.5 text-xs">
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <label htmlFor="prop-type" className="block text-[11px] text-[#8A8A8A] mb-1">
+                <label htmlFor="prop-type" className="block text-caption text-[#A1A1AA] mb-1">
                   Subsystem Category
                 </label>
                 <select
@@ -398,7 +398,7 @@ export function PropulsionSubPanel({ aircraft }: { aircraft: AircraftDesignState
                 </select>
               </div>
               <div>
-                <label htmlFor="prop-qty" className="block text-[11px] text-[#8A8A8A] mb-1">
+                <label htmlFor="prop-qty" className="block text-caption text-[#A1A1AA] mb-1">
                   Engine Count
                 </label>
                 <select
@@ -420,7 +420,7 @@ export function PropulsionSubPanel({ aircraft }: { aircraft: AircraftDesignState
 
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <label htmlFor="prop-mfg" className="block text-[11px] text-[#8A8A8A] mb-1">
+                <label htmlFor="prop-mfg" className="block text-caption text-[#A1A1AA] mb-1">
                   Manufacturer
                 </label>
                 <input
@@ -437,7 +437,7 @@ export function PropulsionSubPanel({ aircraft }: { aircraft: AircraftDesignState
                 />
               </div>
               <div>
-                <label htmlFor="prop-model" className="block text-[11px] text-[#8A8A8A] mb-1">
+                <label htmlFor="prop-model" className="block text-caption text-[#A1A1AA] mb-1">
                   Engine Model
                 </label>
                 <input
@@ -518,17 +518,17 @@ export function PropulsionSubPanel({ aircraft }: { aircraft: AircraftDesignState
               />
             )}
 
-            <div className="bg-[#171717] border border-[#292929] p-2.5 rounded-[2px] space-y-1 text-[11px] text-[#D4D4D4]">
+            <div className="bg-[#171717] border border-[#292929] p-2.5 rounded-[2px] space-y-1 text-caption text-[#D4D4D4]">
               <div>
-                <span className="text-[#8A8A8A]">Clearance Note: </span>
+                <span className="text-[#A1A1AA]">Clearance Note: </span>
                 {primary.clearanceNotes[0]}
               </div>
               <div>
-                <span className="text-[#8A8A8A]">Electrical: </span>
+                <span className="text-[#A1A1AA]">Electrical: </span>
                 {p.electricalRequirementNote}
               </div>
               <div>
-                <span className="text-[#8A8A8A]">Operating Limits: </span>
+                <span className="text-[#A1A1AA]">Operating Limits: </span>
                 {p.operatingLimitsNote}
               </div>
             </div>
@@ -540,7 +540,7 @@ export function PropulsionSubPanel({ aircraft }: { aircraft: AircraftDesignState
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs border-collapse">
               <thead>
-                <tr className="border-b border-[#292929] text-[#8A8A8A]">
+                <tr className="border-b border-[#292929] text-[#A1A1AA]">
                   <th className="py-2 pr-2 font-medium">Metric</th>
                   <th className="py-2 px-2 font-medium text-[#00D9FF]">Primary ({p.type === 'micro_turbojet' ? 'Turbojet' : 'EDF'})</th>
                   <th className="py-2 pl-2 font-medium text-[#FF9B45]">Alternative ({aircraft.comparisonPropulsion.type === 'edf' ? 'EDF' : 'Turbojet'})</th>
@@ -699,7 +699,7 @@ export function FuelSystemSubPanel({ aircraft }: { aircraft: AircraftDesignState
                     }))
                   }
                 />
-                <div className="text-xs font-mono-num text-[#8A8A8A] pt-1 border-t border-[#292929] flex justify-between">
+                <div className="text-xs font-mono-num text-[#A1A1AA] pt-1 border-t border-[#292929] flex justify-between">
                   <span>Dry: {tank.dryMassGrams} g</span>
                   <span className="text-[#00D9FF]">Fluid Mass: {fluidMass.toFixed(0)} g</span>
                   <span>Density: {tank.fluidDensityKgM3} kg/m^3</span>
@@ -714,7 +714,7 @@ export function FuelSystemSubPanel({ aircraft }: { aircraft: AircraftDesignState
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs border-collapse font-mono-num">
             <thead>
-              <tr className="border-b border-[#292929] bg-[#141414] text-[#8A8A8A] font-sans">
+              <tr className="border-b border-[#292929] bg-[#141414] text-[#A1A1AA] font-sans">
                 <th className="py-2 px-3">Scenario</th>
                 <th className="py-2 px-2">Fuel Mass</th>
                 <th className="py-2 px-2">Total Mass</th>
@@ -866,13 +866,13 @@ export function ElectricalSubPanel({ aircraft }: { aircraft: AircraftDesignState
               >
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="font-semibold text-[#F5F5F5]">{from?.name ?? conn.fromId}</span>
-                  <span className="font-mono-num text-[11px] px-1.5 py-0.5 bg-[#0D0D0D] border border-[#00D9FF]/40 text-[#00D9FF] rounded-[2px]">
+                  <span className="font-mono-num text-caption px-1.5 py-0.5 bg-[#0D0D0D] border border-[#00D9FF]/40 text-[#00D9FF] rounded-[2px]">
                     {conn.busLabel}
                   </span>
                   <span className="font-semibold text-[#F5F5F5]">{to?.name ?? conn.toId}</span>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
-                  <label htmlFor={`bus-v-${conn.id}`} className="text-[11px] text-[#8A8A8A]">
+                  <label htmlFor={`bus-v-${conn.id}`} className="text-caption text-[#A1A1AA]">
                     Bus V:
                   </label>
                   <input
@@ -892,7 +892,7 @@ export function ElectricalSubPanel({ aircraft }: { aircraft: AircraftDesignState
                     }}
                     className="w-16 bg-[#080808] border border-[#292929] rounded-[2px] px-1.5 py-1 font-mono-num text-right text-[#F5F5F5]"
                   />
-                  <span className={`font-mono-num text-[11px] ${ok ? 'text-[#28C78A]' : 'text-[#EF5350]'}`}>
+                  <span className={`font-mono-num text-caption ${ok ? 'text-[#28C78A]' : 'text-[#EF5350]'}`}>
                     {ok ? 'COMPATIBLE' : 'OVER/UNDER V'}
                   </span>
                 </div>
@@ -907,7 +907,7 @@ export function ElectricalSubPanel({ aircraft }: { aircraft: AircraftDesignState
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs border-collapse">
             <thead>
-              <tr className="border-b border-[#292929] bg-[#141414] text-[#8A8A8A]">
+              <tr className="border-b border-[#292929] bg-[#141414] text-[#A1A1AA]">
                 <th className="py-2 px-3">Component</th>
                 <th className="py-2 px-2">Range (V)</th>
                 <th className="py-2 px-2">Cont (A)</th>
@@ -920,7 +920,7 @@ export function ElectricalSubPanel({ aircraft }: { aircraft: AircraftDesignState
                 <tr key={comp.id}>
                   <td className="py-1.5 px-3 font-sans">
                     <div className="text-[#F5F5F5] font-medium">{comp.name}</div>
-                    <div className="text-[10px] text-[#8A8A8A]">
+                    <div className="text-2xs text-[#A1A1AA]">
                       {comp.manufacturer} {comp.model}
                     </div>
                   </td>
@@ -937,7 +937,7 @@ export function ElectricalSubPanel({ aircraft }: { aircraft: AircraftDesignState
         </div>
         <form onSubmit={addElecComponent} className="p-3 border-t border-[#292929] bg-[#0D0D0D] flex flex-wrap items-end gap-2">
           <div className="flex-1 min-w-[150px]">
-            <label htmlFor="el-add-name" className="block text-[11px] text-[#8A8A8A] mb-1">
+            <label htmlFor="el-add-name" className="block text-caption text-[#A1A1AA] mb-1">
               Add Component
             </label>
             <input
@@ -950,7 +950,7 @@ export function ElectricalSubPanel({ aircraft }: { aircraft: AircraftDesignState
             />
           </div>
           <div className="w-32">
-            <label htmlFor="el-add-kind" className="block text-[11px] text-[#8A8A8A] mb-1">
+            <label htmlFor="el-add-kind" className="block text-caption text-[#A1A1AA] mb-1">
               Type
             </label>
             <select
@@ -968,7 +968,7 @@ export function ElectricalSubPanel({ aircraft }: { aircraft: AircraftDesignState
             </select>
           </div>
           <div className="w-20">
-            <label htmlFor="el-add-v" className="block text-[11px] text-[#8A8A8A] mb-1">
+            <label htmlFor="el-add-v" className="block text-caption text-[#A1A1AA] mb-1">
               Nom V
             </label>
             <input
@@ -981,7 +981,7 @@ export function ElectricalSubPanel({ aircraft }: { aircraft: AircraftDesignState
             />
           </div>
           <div className="w-20">
-            <label htmlFor="el-add-a" className="block text-[11px] text-[#8A8A8A] mb-1">
+            <label htmlFor="el-add-a" className="block text-caption text-[#A1A1AA] mb-1">
               Cont A
             </label>
             <input
@@ -1175,7 +1175,7 @@ export function StructuresSubPanel({ aircraft }: { aircraft: AircraftDesignState
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs border-collapse font-mono-num">
               <thead>
-                <tr className="border-b border-[#292929] bg-[#141414] text-[#8A8A8A] font-sans">
+                <tr className="border-b border-[#292929] bg-[#141414] text-[#A1A1AA] font-sans">
                   <th className="py-2 px-3">Material</th>
                   <th className="py-2 px-2">Spar Mass</th>
                   <th className="py-2 px-2">Deflection</th>
@@ -1207,7 +1207,7 @@ export function StructuresSubPanel({ aircraft }: { aircraft: AircraftDesignState
               </tbody>
             </table>
           </div>
-          <div className="p-3 border-t border-[#292929] bg-[#0D0D0D] text-[11px] text-[#8A8A8A]">
+          <div className="p-3 border-t border-[#292929] bg-[#0D0D0D] text-caption text-[#A1A1AA]">
             <strong className="text-[#F5F5F5]">External FEA Adapter ({feaStub.solverName}):</strong>{' '}
             Status <span className="font-mono-num text-[#F2B84B]">NOT CONNECTED</span>. Export schema{' '}
             <span className="font-mono-num">{feaStub.exportSchemaVersion}</span> ready for future

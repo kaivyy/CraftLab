@@ -347,12 +347,15 @@ describe('CRAFTLAB Camshaft Designer & Valvetrain Engineering Module', () => {
     expect(hollow.dynamics.shaftTwistDeg).toBeGreaterThan(solid.dynamics.shaftTwistDeg);
     expect(hollow.dynamics.shaftWallThicknessMm).toBeCloseTo((DEFAULT_CAMSHAFT_PARAMS.shaftDiameterMm - 18) * 0.5, 2);
 
-    // Over-rev + coil bind danger verification
+    // Over-rev + physical coil bind danger verification
+    const peakLiftDefault = computeCamshaftAnalysis(DEFAULT_CAMSHAFT_PARAMS).timingCard.intakePeakValveLiftMm;
+    const instH = DEFAULT_CAMSHAFT_PARAMS.springInstalledHeightMm ?? 45;
     const dangerRes = computeCamshaftAnalysis({
       ...DEFAULT_CAMSHAFT_PARAMS,
       designRpm: 14500,
       springSeatForceN: 180,
-      springCoilBindClearanceMm: 0.6,
+      springInstalledHeightMm: instH,
+      springSolidHeightMm: Number((instH - peakLiftDefault - 0.6).toFixed(2)),
     });
     expect(dangerRes.dangers.severity).toBe('danger');
     expect(dangerRes.dangers.hasValveFloat).toBe(true);

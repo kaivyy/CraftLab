@@ -1098,15 +1098,18 @@ export function PistonEngineModel({
   const dieselInjNippleY = isSohc ? headCastingH * 0.3 : headCastingH * 0.38;
   const dieselInjZFactor = isDohc ? 0 : isOhvValley ? 0.28 : 0.14;
   const dieselInjTiltFactor = isDohc ? 0 : isOhvValley ? 0.16 : 0.44;
+  const vtSnap = camAnalysis?.valveTiming.snapshot;
   const inPeakOffsetDeg = camAnalysis
     ? 360 +
-      camshaftParams.intakeCenterlineDegCA +
-      (camshaftParams.lobeAngularTrimDegCam ?? 0) * 2
+      (vtSnap?.intakePeakCrankAngleDeg ??
+        camshaftParams.intakeCenterlineDegCA + (camshaftParams.lobeAngularTrimDegCam ?? 0) * 2)
     : 465;
   const exPeakOffsetDeg = camAnalysis
-    ? 360 -
-      (2 * camshaftParams.lobeSeparationAngleDegCam - camshaftParams.intakeCenterlineDegCA) +
-      (camshaftParams.lobeAngularTrimDegCam ?? 0) * 2
+    ? 360 +
+      (vtSnap?.exhaustPeakCrankAngleDeg ??
+        720 -
+          (2 * camshaftParams.lobeSeparationAngleDegCam - camshaftParams.intakeCenterlineDegCA) +
+          (camshaftParams.lobeAngularTrimDegCam ?? 0) * 2)
     : 255;
 
   // Exact zero-gap valvetrain kinematic chain per architecture (DOHC Direct Bucket/Finger, SOHC 2V-4V, OHV Pushrod)
@@ -1933,7 +1936,9 @@ export function PistonEngineModel({
     });
     const buildLinkedCamLobeGeom = (profile: CamProfileSample[], rawCamLiftMm: number) => {
       const lobeW = Math.max(4, camshaftParams.lobeWidthMm);
-      const geom = createMillimeterLobeGeometry(profile, lobeW);
+      const geom = createMillimeterLobeGeometry(profile, lobeW, {
+        mirrorZForPositiveXSpin: true,
+      });
       const rawBaseR = Math.max(4, camshaftParams.baseCircleDiameterMm * 0.5);
       const rawNoseR = rawBaseR + Math.max(0, rawCamLiftMm);
       const camScale = Math.min(
@@ -2500,8 +2505,10 @@ export function PistonEngineModel({
         rGrp.quaternion.copy(tmpQuat);
       }
 
-      let fIn: number;
-      let fEx: number;
+      let liftIn: number;
+      let liftEx: number;
+      let pushrodLiftIn = 0;
+      let pushrodLiftEx = 0;
       if (camAnalysis) {
         const pos = (((thetaDeg - c.firingPhaseDeg) % 720) + 720) % 720;
         const eclDegCA =
@@ -2514,20 +2521,18 @@ export function PistonEngineModel({
           eclDegCA,
           camshaftParams.lobeAngularTrimDegCam
         );
-        fIn =
-          camAnalysis.timingCard.intakePeakValveLiftMm > 1e-4
-            ? Math.max(0, Math.min(1, pt.intakeValveLiftMm / camAnalysis.timingCard.intakePeakValveLiftMm))
-            : 0;
-        fEx =
-          camAnalysis.timingCard.exhaustPeakValveLiftMm > 1e-4
-            ? Math.max(0, Math.min(1, pt.exhaustValveLiftMm / camAnalysis.timingCard.exhaustPeakValveLiftMm))
-            : 0;
+        liftIn = Math.min(springH * 0.68, Math.max(0, pt.intakeValveLiftMm * MM_TO_SCENE));
+        liftEx = Math.min(springH * 0.68, Math.max(0, pt.exhaustValveLiftMm * MM_TO_SCENE));
+        pushrodLiftIn = Math.min(camLobeLift * 1.15, Math.max(0, pt.intakeCamLiftMm * MM_TO_SCENE));
+        pushrodLiftEx = Math.min(camLobeLift * 1.15, Math.max(0, pt.exhaustCamLiftMm * MM_TO_SCENE));
       } else {
-        fIn = computeValveLiftFactor(thetaDeg, c.firingPhaseDeg, 'in');
-        fEx = computeValveLiftFactor(thetaDeg, c.firingPhaseDeg, 'ex');
+        const fIn = computeValveLiftFactor(thetaDeg, c.firingPhaseDeg, 'in');
+        const fEx = computeValveLiftFactor(thetaDeg, c.firingPhaseDeg, 'ex');
+        liftIn = fIn * maxLift;
+        liftEx = fEx * maxLift;
+        pushrodLiftIn = fIn * camLobeLift;
+        pushrodLiftEx = fEx * camLobeLift;
       }
-      const liftIn = fIn * maxLift;
-      const liftEx = fEx * maxLift;
       const rArmLenIn = isOhvValley ? ohvLValveIn : isSohc ? sohcLValveIn : rockerLValveIn;
       const rArmLenEx = isOhvValley ? ohvLValveEx : isSohc ? sohcLValveEx : rockerLValveEx;
 
@@ -2541,7 +2546,7 @@ export function PistonEngineModel({
         else rIn.rotation.x = -Math.atan2(liftIn, Math.max(0.01, rArmLenIn));
       }
       const pIn = intakePushrodRefs.current[i];
-      if (pIn && isOhvValley) pIn.position.y = fIn * camLobeLift;
+      if (pIn && isOhvValley) pIn.position.y = pushrodLiftIn;
 
       const vEx = exhaustValveRefs.current[i];
       if (vEx) vEx.position.y = -liftEx;
@@ -2553,7 +2558,7 @@ export function PistonEngineModel({
         else rEx.rotation.x = -Math.atan2(liftEx, Math.max(0.01, rArmLenEx));
       }
       const pEx = exhaustPushrodRefs.current[i];
-      if (pEx && isOhvValley) pEx.position.y = fEx * camLobeLift;
+      if (pEx && isOhvValley) pEx.position.y = pushrodLiftEx;
     }
   });
 
@@ -2600,7 +2605,7 @@ export function PistonEngineModel({
     if (!showLabels) return null;
     return (
       <Html position={pos} center distanceFactor={2.6} zIndexRange={[10, 0]}>
-        <div className="pointer-events-none select-none whitespace-nowrap bg-[#111111]/95 border border-[#00D9FF] px-1.5 py-0.5 text-[9px] sm:text-[10px] font-mono-num text-[#F5F5F5] rounded-[2px]">
+        <div className="pointer-events-none select-none whitespace-nowrap bg-[#111111]/95 border border-[#00D9FF] px-1.5 py-0.5 text-micro sm:text-2xs font-mono-num text-[#F5F5F5] rounded-[2px]">
           {PISTON_ENGINE_PARTS[id]?.label}
         </div>
       </Html>

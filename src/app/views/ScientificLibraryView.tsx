@@ -22,7 +22,7 @@ export function ScientificLibraryView() {
         <h1 className="text-lg sm:text-xl font-semibold text-[#F5F5F5]">
           Scientific Reference Library
         </h1>
-        <p className="text-xs text-[#8A8A8A] mt-0.5">
+        <p className="text-xs text-[#A1A1AA] mt-0.5">
           Authoritative equations, NIST/NASA physical constants, validity bounds, and test-verified formula metadata across 13 engineering domains.
         </p>
       </div>
@@ -36,7 +36,7 @@ export function ScientificLibraryView() {
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs border-collapse">
             <thead>
-              <tr className="border-b border-[#292929] bg-[#141414] text-[#8A8A8A]">
+              <tr className="border-b border-[#292929] bg-[#141414] text-[#A1A1AA]">
                 <th className="py-2 px-3">Symbol</th>
                 <th className="py-2 px-2">Constant</th>
                 <th className="py-2 px-2">SI Value</th>
@@ -51,7 +51,7 @@ export function ScientificLibraryView() {
                   <td className="py-1.5 px-3 font-mono-num text-[#00D9FF] font-semibold">{c.symbol}</td>
                   <td className="py-1.5 px-2 text-[#F5F5F5]">{c.name}</td>
                   <td className="py-1.5 px-2 font-mono-num text-[#F5F5F5]">{c.value}</td>
-                  <td className="py-1.5 px-2 font-mono-num text-[#8A8A8A]">{c.unit}</td>
+                  <td className="py-1.5 px-2 font-mono-num text-[#A1A1AA]">{c.unit}</td>
                   <td className="py-1.5 px-2 text-[#D4D4D4]">{c.source}</td>
                   <td className="py-1.5 px-3">
                     <ProvenanceTag provenance={c.provenance} compact />
@@ -66,7 +66,7 @@ export function ScientificLibraryView() {
       {/* Formula Reference Filter & Grid */}
       <div className="flex flex-col sm:flex-row gap-2.5 bg-[#111111] border border-[#292929] p-2.5 rounded-[3px]">
         <div className="relative flex-1">
-          <Search className="w-4 h-4 text-[#8A8A8A] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+          <Search className="w-4 h-4 text-[#A1A1AA] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
           <label htmlFor="sci-search" className="sr-only">
             Search scientific formulas
           </label>
@@ -109,7 +109,7 @@ export function ScientificLibraryView() {
               {f.expression}
             </div>
             <p className="text-xs text-[#D4D4D4]">{f.description}</p>
-            <div className="mt-2 pt-2 border-t border-[#292929] text-[11px] space-y-1 text-[#8A8A8A]">
+            <div className="mt-2 pt-2 border-t border-[#292929] text-caption space-y-1 text-[#A1A1AA]">
               <div>
                 <strong className="text-[#D4D4D4]">Validity:</strong> {f.validityConditions.join('; ')}
               </div>
@@ -121,7 +121,7 @@ export function ScientificLibraryView() {
               </div>
             </div>
             <div className="mt-2.5 flex items-center justify-between">
-              <span className="font-mono-num text-[11px] text-[#28C78A]">
+              <span className="font-mono-num text-caption text-[#28C78A]">
                 {f.testCases.length} unit test case{f.testCases.length === 1 ? '' : 's'}
               </span>
               <button

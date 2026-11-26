@@ -41,6 +41,42 @@ export const CAM_DIAGRAM_META: Record<
       'Uji plastisin di sekitar Overlap TDC (In >= 1.5 mm, Ex >= 2.0 mm) dan cek jarak ulir per klep saat bukaan maksimal (>= 1.2 mm sebelum mentok).',
     source: 'Blair SAE R-186 & Engine Builder Assembly Verification',
   },
+  automotive_poly_nose: {
+    title: 'Profil 2-4-5-6-7 Automotive Rise-Return & Radius Nose (R_nose)',
+    caption:
+      'Kurva Automotive 2-4-5-6-7 mempertahankan perlambatan negatif halus di apex (a_nose = 2*c2 < 0) alih-alih nol datar, sehingga target radius ujung nose tercapai tanpa cusp atau undercut.',
+    source: 'Gordon P. Blair SAE R-186 & Harold A. Rothbart Cam Design Handbook',
+  },
+  asymmetric_flank_ratio: {
+    title: 'Profil Asimetris: Rasio Flank Tutup / Buka',
+    caption:
+      'Rasio > 1.00x mempercepat bukaan awal untuk aliran udara tinggi sambil melandaikan ramp tutup agar klep mendarat lembut di seating tanpa bounce.',
+    source: 'Blair SAE R-186 & Fritsch-Carlson Monotone Hermite Interpolation (1980)',
+  },
+  eccentric_oscillating_follower: {
+    title: 'Follower Roller Eksentrik & Lengan Berosilasi (Finger / Rocker)',
+    caption:
+      'Offset e menggeser sudut tekan tan(phi) = (v_th - e)/(Y_0 + s); batas sudut tekan aman <= 30 deg untuk tappet geser lurus dan <= 35 deg untuk lengan berporos pivot.',
+    source: 'Robert L. Norton Cam Design Handbook (2009) Eq. 8.21-8.42 & Rothbart (2004)',
+  },
+  spring_heights_coilbind: {
+    title: 'Geometri Tinggi Pegas Katup: Free, Installed, Open & Solid Height',
+    caption:
+      'H_open = H_installed - Peak Valve Lift, dan sisa jarak antar ulir Bind Clr = H_open - H_solid wajib >= 1.5 mm (kritis bila < 1.0 mm) agar per tidak mentok.',
+    source: 'Budynas & Nisbett Shigley Ch. 10 & Engine Builder Spring Assembly Standard',
+  },
+  quasistatic_float_kinematics: {
+    title: 'Keseimbangan Gaya Quasi-Static Float & Turunan Penuh (-130..+130 Cam)',
+    caption:
+      'Model quasi-static menghitung batas RPM dari 0.85 * F_spring vs gaya inersia negatif m_eq * |a_neg| beserta kurva Velocity/Accel/Jerk penuh; fenomena pantulan dinamis wajib uji Spintron/ODE.',
+    source: 'Blair SAE R-186 Ch. 8, Shigley Spring Surge Eq. 10-37 & SAE Valvetrain Dynamics',
+  },
+  piston_cam_live_link: {
+    title: 'Sinkronisasi Camshaft <-> Piston ICE & Deteksi Profil Multi-Puncak',
+    caption:
+      'Perubahan durasi/lift/LSA/ICL otomatis memperbarui bukaan klep 3D dan modulasi efisiensi volumetrik (VE), sementara detektor puncak menandai profil dua-puncak (MULTI_PEAK_PROFILE) di atas batas cek.',
+    source: 'SAE J604 Valve Timing Convention & Heywood ICE Fundamentals Ch. 2',
+  },
 };
 
 /**
@@ -89,15 +125,16 @@ export function CamReferenceDiagram({
   return (
     <div className="bg-[#080B0F] border border-[#292929] rounded-[3px] p-2 space-y-1.5">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[10px] font-semibold text-[#00D9FF] leading-tight">
+        <span className="text-2xs font-semibold text-[#00D9FF] leading-tight">
           {meta.title}
         </span>
-        <span className="text-[9px] font-mono-num text-[#8A8A8A] shrink-0">CAD REF</span>
+        <span className="text-micro font-mono-num text-[#A1A1AA] shrink-0">CAD REF</span>
       </div>
 
       {diagramId === 'caliper_lobe_measure' && (
         <svg
           viewBox="0 0 460 190"
+          data-preserve-dark="true"
           className="w-full h-auto block bg-[#06090D] border border-[#1E293B] rounded-[2px]"
           role="img"
           aria-label={meta.title}
@@ -160,6 +197,7 @@ export function CamReferenceDiagram({
       {diagramId === 'dial_degree_wheel' && (
         <svg
           viewBox="0 0 460 190"
+          data-preserve-dark="true"
           className="w-full h-auto block bg-[#06090D] border border-[#1E293B] rounded-[2px]"
           role="img"
           aria-label={meta.title}
@@ -227,6 +265,7 @@ export function CamReferenceDiagram({
       {diagramId === 'tdc_piston_stop' && (
         <svg
           viewBox="0 0 460 190"
+          data-preserve-dark="true"
           className="w-full h-auto block bg-[#06090D] border border-[#1E293B] rounded-[2px]"
           role="img"
           aria-label={meta.title}
@@ -286,6 +325,7 @@ export function CamReferenceDiagram({
       {diagramId === 'rocker_ratio_geometry' && (
         <svg
           viewBox="0 0 460 190"
+          data-preserve-dark="true"
           className="w-full h-auto block bg-[#06090D] border border-[#1E293B] rounded-[2px]"
           role="img"
           aria-label={meta.title}
@@ -351,6 +391,7 @@ export function CamReferenceDiagram({
       {diagramId === 'regrind_vs_weldup' && (
         <svg
           viewBox="0 0 460 190"
+          data-preserve-dark="true"
           className="w-full h-auto block bg-[#06090D] border border-[#1E293B] rounded-[2px]"
           role="img"
           aria-label={meta.title}
@@ -418,6 +459,7 @@ export function CamReferenceDiagram({
       {diagramId === 'ptv_clay_coilbind' && (
         <svg
           viewBox="0 0 460 190"
+          data-preserve-dark="true"
           className="w-full h-auto block bg-[#06090D] border border-[#1E293B] rounded-[2px]"
           role="img"
           aria-label={meta.title}
@@ -486,8 +528,490 @@ export function CamReferenceDiagram({
         </svg>
       )}
 
+      {diagramId === 'automotive_poly_nose' && (
+        <svg
+          viewBox="0 0 460 190"
+          data-preserve-dark="true"
+          className="w-full h-auto block bg-[#06090D] border border-[#1E293B] rounded-[2px]"
+          role="img"
+          aria-label={meta.title}
+        >
+          <line x1={230} y1={10} x2={230} y2={180} stroke="#1E293B" strokeDasharray="3 3" />
+
+          {/* LEFT: 4-5-6-7 Dwell vs 2-4-5-6-7 Automotive acceleration */}
+          <text x={115} y={16} fill="#00D9FF" fontSize="9.5" fontWeight="600" textAnchor="middle">
+            1. 4-5-6-7 Dwell vs 2-4-5-6-7 Auto
+          </text>
+          <line x1={26} y1={144} x2={204} y2={144} stroke="#334155" strokeWidth={1.2} />
+          <line x1={115} y1={34} x2={115} y2={150} stroke="#1E293B" strokeDasharray="3 2" />
+          {/* 4-5-6-7 Dwell-Rise-Dwell with flat top plateau (y''=0) */}
+          <path
+            d="M 30 144 C 52 144, 62 46, 96 44 L 134 44 C 168 46, 178 144, 200 144"
+            fill="none"
+            stroke="#94A3B8"
+            strokeWidth={1.6}
+            strokeDasharray="4 3"
+          />
+          {/* Automotive 2-4-5-6-7 Rise-Return smooth parabolic apex */}
+          <path
+            d="M 30 144 C 58 144, 78 44, 115 44 C 152 44, 172 144, 200 144"
+            fill="rgba(0, 217, 255, 0.14)"
+            stroke="#00D9FF"
+            strokeWidth={2}
+          />
+          <circle cx={115} cy={44} r={3.5} fill="#00D9FF" />
+          <text x={115} y={32} fill="#00D9FF" fontSize="8.5" fontWeight="600" textAnchor="middle">
+            Apex: a = 2*c2 &lt; 0
+          </text>
+          <text x={115} y={163} fill="#CBD5E1" fontSize="8.5" textAnchor="middle">
+            Putus: 4-5-6-7 Datar (a_nose = 0)
+          </text>
+          <text x={115} y={177} fill="#00D9FF" fontSize="8.5" fontWeight="600" textAnchor="middle">
+            Cyan: Automotive 2-4-5-6-7 Halus
+          </text>
+
+          {/* RIGHT: Nose radius target vs Sharp cusp risk */}
+          <text x={345} y={16} fill="#F2B84B" fontSize="9.5" fontWeight="600" textAnchor="middle">
+            2. Radius Nose Target (R_nose)
+          </text>
+          {/* Pinched sharp cusp curve warning */}
+          <path
+            d="M 278 146 Q 332 108, 345 46 Q 358 108, 412 146"
+            fill="none"
+            stroke="#F87171"
+            strokeWidth={1.5}
+            strokeDasharray="3 3"
+          />
+          {/* Target smooth nose arch */}
+          <path
+            d="M 274 146 C 282 76, 308 50, 345 50 C 382 50, 408 76, 416 146"
+            fill="rgba(242, 184, 75, 0.12)"
+            stroke="#28C78A"
+            strokeWidth={2}
+          />
+          {/* Inscribed osculating nose circle R_nose */}
+          <circle cx={345} cy={80} r={30} fill="none" stroke="#F2B84B" strokeWidth={1.6} />
+          <circle cx={345} cy={80} r={2.5} fill="#F2B84B" />
+          <line x1={345} y1={80} x2={367} y2={59} stroke="#F2B84B" strokeWidth={1.6} />
+          <text x={371} y={63} fill="#F2B84B" fontSize="9" fontWeight="600">
+            R_nose
+          </text>
+          <text x={345} y={163} fill="#F87171" fontSize="8" textAnchor="middle">
+            Putus merah: hidung lancip (Hertz tinggi)
+          </text>
+          <text x={345} y={177} fill="#28C78A" fontSize="8.5" fontWeight="600" textAnchor="middle">
+            Sesuaikan c2 agar ujung bebas undercut
+          </text>
+        </svg>
+      )}
+
+      {diagramId === 'asymmetric_flank_ratio' && (
+        <svg
+          viewBox="0 0 460 190"
+          data-preserve-dark="true"
+          className="w-full h-auto block bg-[#06090D] border border-[#1E293B] rounded-[2px]"
+          role="img"
+          aria-label={meta.title}
+        >
+          <line x1={230} y1={10} x2={230} y2={180} stroke="#1E293B" strokeDasharray="3 3" />
+
+          {/* LEFT: Symmetric vs Asymmetric Lobe Overlay */}
+          <text x={115} y={16} fill="#38BDF8" fontSize="9.5" fontWeight="600" textAnchor="middle">
+            1. Kontur Simetris vs Asimetris
+          </text>
+          <circle cx={115} cy={112} r={30} fill="none" stroke="#475569" strokeDasharray="2 2" />
+          {/* Symmetric reference contour */}
+          <path
+            d={buildAccurateCamLobePath(115, 112, 30, 28, 1.05)}
+            fill="none"
+            stroke="#94A3B8"
+            strokeWidth={1.4}
+            strokeDasharray="4 3"
+          />
+          {/* Asymmetric lobe: steeper left open, fuller right close */}
+          <path
+            d="M 85 112 C 85 92, 97 56, 115 54 C 142 54, 152 88, 145 112 A 30 30 0 1 1 85 112 Z"
+            fill="rgba(56, 189, 248, 0.16)"
+            stroke="#00D9FF"
+            strokeWidth={1.8}
+          />
+          <circle cx={115} cy={112} r={9} fill="#0F172A" stroke="#64748B" strokeWidth={1.2} />
+          <text x={72} y={76} fill="#00D9FF" fontSize="8.5" fontWeight="600" textAnchor="end">
+            Buka
+          </text>
+          <text x={72} y={87} fill="#00D9FF" fontSize="8" textAnchor="end">
+            Cepat
+          </text>
+          <text x={156} y={76} fill="#FB923C" fontSize="8.5" fontWeight="600">
+            Tutup
+          </text>
+          <text x={156} y={87} fill="#FB923C" fontSize="8">
+            Landai
+          </text>
+          <text x={115} y={163} fill="#CBD5E1" fontSize="8" textAnchor="middle">
+            Putus: Rasio 1.00x | Cyan: Asimetris
+          </text>
+          <text x={115} y={177} fill="#FB923C" fontSize="8.5" fontWeight="600" textAnchor="middle">
+            Rasio &gt; 1.00x cegah pantulan klep
+          </text>
+
+          {/* RIGHT: Asymmetric Valve Lift vs Cam Angle */}
+          <text x={345} y={16} fill="#FB923C" fontSize="9.5" fontWeight="600" textAnchor="middle">
+            2. Kurva Buka vs Tutup (degCam)
+          </text>
+          <line x1={248} y1={142} x2={440} y2={142} stroke="#475569" strokeWidth={1.2} />
+          <line x1={328} y1={34} x2={328} y2={146} stroke="#334155" strokeDasharray="3 2" />
+          {/* Steep opening flank */}
+          <path
+            d="M 268 142 C 292 142, 300 44, 328 44"
+            fill="none"
+            stroke="#00D9FF"
+            strokeWidth={2.2}
+          />
+          {/* Extended closing flank */}
+          <path
+            d="M 328 44 C 368 44, 392 142, 430 142"
+            fill="none"
+            stroke="#FB923C"
+            strokeWidth={2.2}
+          />
+          <circle cx={328} cy={44} r={3} fill="#F5F5F5" />
+          <line x1={268} y1={152} x2={326} y2={152} stroke="#00D9FF" strokeWidth={1.5} />
+          <line x1={330} y1={152} x2={430} y2={152} stroke="#FB923C" strokeWidth={1.5} />
+          <text x={297} y={164} fill="#00D9FF" fontSize="8.5" fontWeight="600" textAnchor="middle">
+            Th_open
+          </text>
+          <text x={380} y={164} fill="#FB923C" fontSize="8.5" fontWeight="600" textAnchor="middle">
+            Th_close = Ratio x Th_open
+          </text>
+          <text x={386} y={96} fill="#28C78A" fontSize="8.5" fontWeight="600">
+            Anti-Bounce
+          </text>
+          <text x={345} y={178} fill="#94A3B8" fontSize="8" textAnchor="middle">
+            Turunkan kecepatan duduk saat menutup
+          </text>
+        </svg>
+      )}
+
+      {diagramId === 'eccentric_oscillating_follower' && (
+        <svg
+          viewBox="0 0 460 190"
+          data-preserve-dark="true"
+          className="w-full h-auto block bg-[#06090D] border border-[#1E293B] rounded-[2px]"
+          role="img"
+          aria-label={meta.title}
+        >
+          <line x1={226} y1={10} x2={226} y2={180} stroke="#1E293B" strokeDasharray="3 3" />
+
+          {/* LEFT: Eccentric Translating Roller Follower */}
+          <text x={113} y={16} fill="#00D9FF" fontSize="9.5" fontWeight="600" textAnchor="middle">
+            1. Roller Eksentrik (Offset e)
+          </text>
+          <line x1={96} y1={28} x2={96} y2={156} stroke="#334155" strokeDasharray="3 2" />
+          {/* Prime circle Rp */}
+          <circle cx={96} cy={122} r={40} fill="none" stroke="#475569" strokeDasharray="3 2" />
+          {/* Cam Lobe */}
+          <path
+            d={buildAccurateCamLobePath(96, 122, 24, 15, 1.0)}
+            fill="rgba(0, 217, 255, 0.16)"
+            stroke="#00D9FF"
+            strokeWidth={1.6}
+          />
+          <circle cx={96} cy={122} r={7} fill="#0F172A" stroke="#64748B" />
+          {/* Offset Roller centered at x = 96 + 22 = 118, y = 78 */}
+          <line x1={118} y1={34} x2={118} y2={78} stroke="#CBD5E1" strokeWidth={4} />
+          <circle cx={118} cy={78} r={12} fill="#1E293B" stroke="#F2B84B" strokeWidth={1.8} />
+          <circle cx={118} cy={78} r={2.5} fill="#F2B84B" />
+          {/* Eccentricity e bracket */}
+          <line x1={96} y1={52} x2={118} y2={52} stroke="#28C78A" strokeWidth={1.8} />
+          <text x={107} y={46} fill="#28C78A" fontSize="8.5" fontWeight="600" textAnchor="middle">
+            e
+          </text>
+          {/* Contact normal & pressure angle */}
+          <line x1={118} y1={78} x2={140} y2={44} stroke="#FB923C" strokeWidth={1.6} strokeDasharray="3 2" />
+          <text x={144} y={50} fill="#FB923C" fontSize="8.5" fontWeight="600">
+            phi
+          </text>
+          <text x={113} y={165} fill="#CBD5E1" fontSize="8" textAnchor="middle">
+            tan(phi) = (v_th - e) / (Y_0 + s)
+          </text>
+          <text x={113} y={178} fill="#28C78A" fontSize="8.5" fontWeight="600" textAnchor="middle">
+            Batas aman Translating: &lt;= 30 deg
+          </text>
+
+          {/* RIGHT: Oscillating Finger / Rocker Follower */}
+          <text x={343} y={16} fill="#28C78A" fontSize="9.5" fontWeight="600" textAnchor="middle">
+            2. Lengan Berosilasi (Finger / Rocker)
+          </text>
+          {/* Pivot circle */}
+          <circle cx={412} cy={72} r={10} fill="#0F172A" stroke="#F2B84B" strokeWidth={2} />
+          <text x={412} y={56} fill="#F2B84B" fontSize="8.5" fontWeight="600" textAnchor="middle">
+            Pivot
+          </text>
+          {/* Cam Lobe under roller */}
+          <path
+            d={buildAccurateCamLobePath(306, 126, 22, 16, 1.0)}
+            fill="rgba(56, 189, 248, 0.16)"
+            stroke="#38BDF8"
+            strokeWidth={1.6}
+          />
+          <circle cx={306} cy={126} r={7} fill="#0F172A" stroke="#64748B" />
+          {/* Oscillating arc path */}
+          <path d="M 300 100 A 110 110 0 0 1 312 64" fill="none" stroke="#64748B" strokeDasharray="3 2" strokeWidth={1.4} />
+          {/* Arm beam */}
+          <path
+            d="M 300 76 L 414 66 L 414 80 L 302 92 Z"
+            fill="#1E293B"
+            stroke="#CBD5E1"
+            strokeWidth={1.5}
+          />
+          <circle cx={306} cy={84} r={10} fill="#0F172A" stroke="#00D9FF" strokeWidth={1.8} />
+          <line x1={306} y1={84} x2={334} y2={48} stroke="#FB923C" strokeWidth={1.6} strokeDasharray="3 2" />
+          <text x={338} y={52} fill="#FB923C" fontSize="8.5" fontWeight="600">
+            N_w
+          </text>
+          <text x={343} y={165} fill="#CBD5E1" fontSize="8" textAnchor="middle">
+            Sudut antara normal N_w &amp; arah ayun t_arm
+          </text>
+          <text x={343} y={178} fill="#28C78A" fontSize="8.5" fontWeight="600" textAnchor="middle">
+            Batas aman Oscillating: &lt;= 35 deg
+          </text>
+        </svg>
+      )}
+
+      {diagramId === 'spring_heights_coilbind' && (
+        <svg
+          viewBox="0 0 460 190"
+          data-preserve-dark="true"
+          className="w-full h-auto block bg-[#06090D] border border-[#1E293B] rounded-[2px]"
+          role="img"
+          aria-label={meta.title}
+        >
+          <text x={230} y={16} fill="#F2B84B" fontSize="9.5" fontWeight="600" textAnchor="middle">
+            Keadaan Tinggi Pegas Katup: Free -&gt; Installed -&gt; Open -&gt; Solid Bind
+          </text>
+          {/* Common lower seat pocket line y=150 */}
+          <rect x={22} y={150} width={416} height={6} fill="#334155" stroke="#94A3B8" strokeWidth={1} />
+          {/* Dashed Free & Installed horizontal guide lines */}
+          <line x1={32} y1={38} x2={208} y2={38} stroke="#475569" strokeDasharray="3 2" />
+          <line x1={142} y1={62} x2={322} y2={62} stroke="#38BDF8" strokeDasharray="3 2" />
+
+          {/* 1. Free Length (x=64, y=38..150) */}
+          <text x={64} y={32} fill="#CBD5E1" fontSize="8.5" fontWeight="600" textAnchor="middle">
+            1. Free (H_free)
+          </text>
+          <path
+            d="M 46 40 L 82 54 L 46 68 L 82 82 L 46 96 L 82 110 L 46 124 L 82 138 L 46 149"
+            fill="none"
+            stroke="#94A3B8"
+            strokeWidth={2.1}
+          />
+          <text x={64} y={172} fill="#CBD5E1" fontSize="8" textAnchor="middle">
+            Panjang bebas
+          </text>
+
+          {/* 2. Installed Height (x=174, y=62..150) */}
+          <text x={174} y={53} fill="#38BDF8" fontSize="8.5" fontWeight="600" textAnchor="middle">
+            2. Installed
+          </text>
+          <rect x={148} y={56} width={52} height={6} fill="#475569" stroke="#CBD5E1" strokeWidth={1} />
+          <path
+            d="M 156 64 L 192 75 L 156 86 L 192 97 L 156 108 L 192 119 L 156 130 L 192 140 L 156 149"
+            fill="none"
+            stroke="#38BDF8"
+            strokeWidth={2.2}
+          />
+          <text x={122} y={52} fill="#F2B84B" fontSize="7.8" textAnchor="middle">
+            Preload
+          </text>
+          <text x={174} y={172} fill="#38BDF8" fontSize="8" textAnchor="middle">
+            H_inst (Tutup)
+          </text>
+
+          {/* 3. Open Height (x=286, y=96..150) */}
+          <text x={286} y={82} fill="#28C78A" fontSize="8.5" fontWeight="600" textAnchor="middle">
+            3. Open (Max Lift)
+          </text>
+          <rect x={260} y={88} width={52} height={6} fill="#475569" stroke="#CBD5E1" strokeWidth={1} />
+          <path
+            d="M 268 96 L 304 103 L 268 110 L 304 117 L 268 124 L 304 131 L 268 138 L 304 144 L 268 149"
+            fill="none"
+            stroke="#28C78A"
+            strokeWidth={2.2}
+          />
+          <line x1={318} y1={62} x2={318} y2={92} stroke="#F2B84B" strokeWidth={1.5} />
+          <text x={323} y={79} fill="#F2B84B" fontSize="7.8">
+            Lift
+          </text>
+          <text x={286} y={172} fill="#28C78A" fontSize="8" fontWeight="600" textAnchor="middle">
+            Bind Clr &gt;= 1.5 mm
+          </text>
+
+          {/* 4. Solid Height (x=396, y=116..150) */}
+          <text x={396} y={106} fill="#F87171" fontSize="8.5" fontWeight="600" textAnchor="middle">
+            4. Solid (Mentok)
+          </text>
+          <rect x={370} y={110} width={52} height={6} fill="#7F1D1D" stroke="#FCA5A5" strokeWidth={1} />
+          <path
+            d="M 378 118 L 414 122 L 378 126 L 414 130 L 378 134 L 414 138 L 378 142 L 414 146 L 378 149"
+            fill="none"
+            stroke="#F87171"
+            strokeWidth={2.6}
+          />
+          <text x={396} y={172} fill="#FCA5A5" fontSize="8" fontWeight="600" textAnchor="middle">
+            Kritis &lt; 1.0 mm!
+          </text>
+          <text x={230} y={185} fill="#94A3B8" fontSize="8" textAnchor="middle">
+            H_open = H_installed - Peak Lift | Bind Clr = H_open - H_solid
+          </text>
+        </svg>
+      )}
+
+      {diagramId === 'quasistatic_float_kinematics' && (
+        <svg
+          viewBox="0 0 460 190"
+          data-preserve-dark="true"
+          className="w-full h-auto block bg-[#06090D] border border-[#1E293B] rounded-[2px]"
+          role="img"
+          aria-label={meta.title}
+        >
+          <line x1={224} y1={10} x2={224} y2={180} stroke="#1E293B" strokeDasharray="3 3" />
+
+          {/* LEFT: Force balance quasi-static float model */}
+          <text x={112} y={16} fill="#28C78A" fontSize="9.5" fontWeight="600" textAnchor="middle">
+            1. Batas Gaya Quasi-Static Float
+          </text>
+          <rect x={76} y={76} width={72} height={14} rx={2} fill="#1E293B" stroke="#CBD5E1" strokeWidth={1.4} />
+          <text x={112} y={86} fill="#F5F5F5" fontSize="8" fontWeight="600" textAnchor="middle">
+            Klep + Retainer
+          </text>
+          {/* Downward Spring Force 0.85 * F_spring */}
+          <line x1={82} y1={34} x2={82} y2={70} stroke="#28C78A" strokeWidth={2.4} />
+          <polygon points="82,74 77,64 87,64" fill="#28C78A" />
+          <text x={89} y={50} fill="#28C78A" fontSize="8.5" fontWeight="600">
+            0.85 * F_spring
+          </text>
+          <text x={89} y={62} fill="#94A3B8" fontSize="7.5">
+            (F_seat + k x Lift)
+          </text>
+          {/* Upward Inertia Force m_eq * |a_neg| */}
+          <line x1={142} y1={134} x2={142} y2={98} stroke="#FB923C" strokeWidth={2.4} />
+          <polygon points="142,93 137,103 147,103" fill="#FB923C" />
+          <text x={112} y={146} fill="#FB923C" fontSize="8.5" fontWeight="600" textAnchor="middle">
+            F_inersia = m_eq x |a_neg|
+          </text>
+          <text x={112} y={163} fill="#CBD5E1" fontSize="8" textAnchor="middle">
+            Float saat F_inersia &gt;= 0.85 * F_spring
+          </text>
+          <text x={112} y={177} fill="#F2B84B" fontSize="8" fontWeight="600" textAnchor="middle">
+            Bounce dinamis perlu uji Spintron / ODE
+          </text>
+
+          {/* RIGHT: Full-Resolution -130..+130 degCam Intake vs Exhaust Accel */}
+          <text x={342} y={16} fill="#00D9FF" fontSize="9.5" fontWeight="600" textAnchor="middle">
+            2. Turunan Penuh (-130..+130 Cam)
+          </text>
+          <line x1={242} y1={96} x2={442} y2={96} stroke="#334155" strokeWidth={1.2} />
+          <line x1={342} y1={32} x2={342} y2={150} stroke="#1E293B" strokeDasharray="3 2" />
+          {/* Acceleration waveform: positive open/close flanks, negative nose dip */}
+          <path
+            d="M 248 96 C 264 96, 272 42, 290 42 C 308 42, 314 140, 342 140 C 370 140, 376 42, 394 42 C 412 42, 420 96, 436 96"
+            fill="none"
+            stroke="#00D9FF"
+            strokeWidth={2}
+          />
+          <path
+            d="M 252 96 C 268 96, 276 52, 294 52 C 312 52, 318 128, 342 128 C 366 128, 372 52, 390 52 C 408 52, 416 96, 432 96"
+            fill="none"
+            stroke="#FB923C"
+            strokeWidth={1.5}
+            strokeDasharray="4 2"
+          />
+          <circle cx={342} cy={140} r={3} fill="#F2B84B" />
+          <text x={342} y={154} fill="#F2B84B" fontSize="8.5" fontWeight="600" textAnchor="middle">
+            -a_max (Puncak Beban Pegas)
+          </text>
+          <text x={342} y={177} fill="#CBD5E1" fontSize="8" textAnchor="middle">
+            Resolusi 1 deg penuh | Toggle Intake / Exhaust
+          </text>
+        </svg>
+      )}
+
+      {diagramId === 'piston_cam_live_link' && (
+        <svg
+          viewBox="0 0 460 190"
+          data-preserve-dark="true"
+          className="w-full h-auto block bg-[#06090D] border border-[#1E293B] rounded-[2px]"
+          role="img"
+          aria-label={meta.title}
+        >
+          <line x1={224} y1={10} x2={224} y2={180} stroke="#1E293B" strokeDasharray="3 3" />
+
+          {/* LEFT: Live Link Cam Studio -> Piston ICE */}
+          <text x={112} y={16} fill="#28C78A" fontSize="9.5" fontWeight="600" textAnchor="middle">
+            1. Live Sync Cam -&gt; Piston ICE
+          </text>
+          <rect x={22} y={36} width={76} height={38} rx={2} fill="#0F172A" stroke="#00D9FF" strokeWidth={1.5} />
+          <text x={60} y={53} fill="#00D9FF" fontSize="8.5" fontWeight="600" textAnchor="middle">
+            Cam Studio
+          </text>
+          <text x={60} y={66} fill="#94A3B8" fontSize="7.5" textAnchor="middle">
+            Lift / Dur / Trim
+          </text>
+          <line x1={100} y1={55} x2={122} y2={55} stroke="#28C78A" strokeWidth={2} />
+          <polygon points="126,55 118,51 118,59" fill="#28C78A" />
+          <rect x={128} y={36} width={80} height={38} rx={2} fill="#0F172A" stroke="#28C78A" strokeWidth={1.5} />
+          <text x={168} y={53} fill="#28C78A" fontSize="8.5" fontWeight="600" textAnchor="middle">
+            Piston ICE
+          </text>
+          <text x={168} y={66} fill="#94A3B8" fontSize="7.5" textAnchor="middle">
+            VE &amp; Klep 3D 1:1
+          </text>
+          {/* Slider-crank cylinder icon */}
+          <rect x={82} y={88} width={60} height={48} fill="#0B1118" stroke="#64748B" strokeWidth={1.4} />
+          <rect x={88} y={98} width={48} height={18} fill="#1E293B" stroke="#CBD5E1" strokeWidth={1.3} />
+          <line x1={112} y1={116} x2={112} y2={148} stroke="#94A3B8" strokeWidth={3.5} />
+          <circle cx={112} cy={148} r={6} fill="none" stroke="#F2B84B" strokeWidth={1.5} />
+          <text x={112} y={164} fill="#CBD5E1" fontSize="8" textAnchor="middle">
+            Langkah 1:1 (L &gt; r) &amp; putaran sinkron
+          </text>
+          <text x={112} y={177} fill="#28C78A" fontSize="8" fontWeight="600" textAnchor="middle">
+            Klik Unlink Cam untuk mode mandiri
+          </text>
+
+          {/* RIGHT: Multi-peak saddle warning & closed timing annulus */}
+          <text x={342} y={16} fill="#F2B84B" fontSize="9.5" fontWeight="600" textAnchor="middle">
+            2. Deteksi Multi-Puncak (Cek 720 CA)
+          </text>
+          <line x1={242} y1={134} x2={442} y2={134} stroke="#475569" strokeWidth={1.2} />
+          {/* Checking lift threshold line */}
+          <line x1={246} y1={112} x2={438} y2={112} stroke="#00D9FF" strokeDasharray="4 2" strokeWidth={1.3} />
+          <text x={436} y={108} fill="#00D9FF" fontSize="7.5" textAnchor="end">
+            Batas Cek
+          </text>
+          {/* Twin-peak lobe profile */}
+          <path
+            d="M 254 134 C 272 134, 282 46, 308 46 C 326 46, 330 92, 344 92 C 358 92, 362 52, 380 52 C 406 52, 416 134, 434 134"
+            fill="rgba(242, 184, 75, 0.16)"
+            stroke="#F2B84B"
+            strokeWidth={2}
+          />
+          <circle cx={308} cy={46} r={3} fill="#F2B84B" />
+          <circle cx={380} cy={52} r={3} fill="#F2B84B" />
+          <text x={344} y={84} fill="#FCA5A5" fontSize="8" fontWeight="600" textAnchor="middle">
+            Lembah
+          </text>
+          <text x={342} y={154} fill="#F2B84B" fontSize="8.5" fontWeight="600" textAnchor="middle">
+            MULTI_PEAK_PROFILE Warning
+          </text>
+          <text x={342} y={177} fill="#CBD5E1" fontSize="8" textAnchor="middle">
+            Tandai profil &gt; 1 puncak di atas threshold
+          </text>
+        </svg>
+      )}
+
       {!compact && (
-        <div className="text-[10px] text-[#CBD5E1] leading-snug">
+        <div className="text-2xs text-[#CBD5E1] leading-snug">
           {meta.caption}{' '}
           <span className="font-mono-num text-[#F2B84B]">[Ref: {meta.source}]</span>
         </div>

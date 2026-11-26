@@ -17,7 +17,6 @@ import {
 import {
   DEFAULT_PISTON_ENGINE_PARAMS,
   PISTON_ENGINE_PRESETS,
-  PISTON_REAL_CAD_ASSETS,
   type PistonEngineParams,
 } from '@/modules/piston-engine/pistonEngine';
 import {
@@ -31,6 +30,10 @@ import {
   syncCamParamsFromLivePistonParams,
 } from '@/modules/camshaft/camEngineLayout';
 import { CAMSHAFT_PRESETS, DEFAULT_CAMSHAFT_PARAMS } from '@/modules/camshaft/presets';
+import {
+  hydrateCamshaftParamsFromStorage,
+  isValidSingleCamshaftParam,
+} from '@/modules/camshaft/camInputSchema';
 import type { CamshaftDesignParams } from '@/modules/camshaft/types';
 
 export type CamshaftResetSection =
@@ -161,13 +164,27 @@ function saveMotorParams(params: ElectricMotorParams): void {
   }
 }
 
+let initialCamshaftRecoveryWarnings: string[] = [];
+
 function loadSavedCamshaftParams(): CamshaftDesignParams {
   try {
     if (typeof window === 'undefined' || !window.localStorage) return { ...DEFAULT_CAMSHAFT_PARAMS };
     const raw = window.localStorage.getItem(SESSION_CAMSHAFT_KEY);
     if (!raw) return { ...DEFAULT_CAMSHAFT_PARAMS };
-    return { ...DEFAULT_CAMSHAFT_PARAMS, ...(JSON.parse(raw) as Partial<CamshaftDesignParams>) };
-  } catch {
+    const parsedJson = JSON.parse(raw) as unknown;
+    const { params, recovered, recoveryWarnings } = hydrateCamshaftParamsFromStorage(
+      parsedJson,
+      DEFAULT_CAMSHAFT_PARAMS
+    );
+    if (recovered) {
+      initialCamshaftRecoveryWarnings = recoveryWarnings;
+      saveCamshaftParams(params);
+    }
+    return params;
+  } catch (err) {
+    initialCamshaftRecoveryWarnings = [
+      `Recovered corrupted camshaft storage JSON (${err instanceof Error ? err.message : 'parse error'}).`,
+    ];
     return { ...DEFAULT_CAMSHAFT_PARAMS };
   }
 }
@@ -350,6 +367,7 @@ interface AppStoreState {
   error: string | null;
   activeRoute: AppRoute;
   mobileToolsOpen: boolean;
+  mobileSidebarOpen: boolean;
   designSubTab: DesignSubTab;
 
   preferences: UserPreferences;
@@ -365,12 +383,15 @@ interface AppStoreState {
   turbofanParams: TurbofanDesignParams;
   pistonEngineParams: PistonEngineParams;
   camshaftParams: CamshaftDesignParams;
+  camshaftRecoveryWarnings: string[];
+  clearCamshaftRecoveryWarnings: () => void;
   linkedCamToPiston: boolean;
   electricMotorParams: ElectricMotorParams;
 
   initialize: () => Promise<void>;
   setRoute: (route: AppRoute) => void;
   setMobileToolsOpen: (open: boolean) => void;
+  setMobileSidebarOpen: (open: boolean) => void;
   setDesignSubTab: (tab: DesignSubTab) => void;
   updatePreferences: (patch: Partial<UserPreferences>) => void;
   resetPreferences: () => void;
@@ -424,6 +445,7 @@ interface AppStoreState {
   resetCamshaftParams: (section?: CamshaftResetSection) => void;
   syncCamshaftFromPistonEngine: () => void;
   syncPistonEngineFromCamshaft: () => void;
+  setLinkedCamToPiston: (linked: boolean) => void;
 
   // Electric Motor (BLDC / PMSM / Axial-Flux) actions
   updateElectricMotorParam: <K extends keyof ElectricMotorParams>(
@@ -463,6 +485,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   error: null,
   activeRoute: initialSessionUi.activeRoute ?? 'dashboard',
   mobileToolsOpen: false,
+  mobileSidebarOpen: false,
   designSubTab: 'geometry',
 
   preferences: loadPreferences(),
@@ -502,13 +525,15 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     engineSectionFocus: 'all',
     engineFocusIsolation: 'isolate_only',
     repoCadOverlay: 'none',
-    pistonViewMode: 'real_cad',
+    pistonViewMode: 'cutaway_kinematics',
     motorViewMode: 'real_cad',
   },
   jetEngineParams: loadSavedJetEngineParams(),
   turbofanParams: loadSavedTurbofanParams(),
   pistonEngineParams: loadSavedPistonParams(),
   camshaftParams: loadSavedCamshaftParams(),
+  camshaftRecoveryWarnings: initialCamshaftRecoveryWarnings,
+  clearCamshaftRecoveryWarnings: () => set({ camshaftRecoveryWarnings: [] }),
   linkedCamToPiston: false,
   electricMotorParams: loadSavedMotorParams(),
 
@@ -568,9 +593,10 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
 
   setRoute: (route) => {
     saveSessionUi({ activeRoute: route });
-    set({ activeRoute: route, mobileToolsOpen: false });
+    set({ activeRoute: route, mobileToolsOpen: false, mobileSidebarOpen: false });
   },
-  setMobileToolsOpen: (open) => set({ mobileToolsOpen: open }),
+  setMobileToolsOpen: (open) => set({ mobileToolsOpen: open, mobileSidebarOpen: false }),
+  setMobileSidebarOpen: (open) => set({ mobileSidebarOpen: open, mobileToolsOpen: false }),
   setDesignSubTab: (tab) => set({ designSubTab: tab }),
 
   updatePreferences: (patch) => {
@@ -659,12 +685,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
             nextPatch.linkedCamToPiston = false;
           }
         }
-        nextPatch.viewport.pistonViewMode =
-          proj?.pistonEngineData && proj.linkedCamToPiston
-            ? 'cutaway_kinematics'
-            : presetId && PISTON_REAL_CAD_ASSETS[presetId]
-              ? 'real_cad'
-              : 'cutaway_kinematics';
+        nextPatch.viewport.pistonViewMode = 'cutaway_kinematics';
       } else if (targetSource === 'electric_motor' && presetId) {
         const found = ELECTRIC_MOTOR_PRESETS.find((p) => p.id === presetId);
         if (found) {
@@ -814,7 +835,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       activeRoute: targetRoute,
       modelSource: tpl.modelSource,
     });
-    set({ activeRoute: targetRoute, mobileToolsOpen: false });
+    set({ activeRoute: targetRoute, mobileToolsOpen: false, mobileSidebarOpen: false });
     return proj;
   },
 
@@ -1217,28 +1238,59 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
 
   updateCamshaftParam: (key, value) =>
     set((s) => {
+      if (!isValidSingleCamshaftParam(key, value, s.camshaftParams)) {
+        return {
+          camshaftRecoveryWarnings: [
+            `Rejected invalid value for ${String(key)}: ${String(value)}.`,
+          ],
+        };
+      }
       const next = { ...s.camshaftParams, [key]: value };
       saveCamshaftParams(next);
+      const nextPiston = s.linkedCamToPiston
+        ? buildPistonParamsFromCamParams(next, s.pistonEngineParams)
+        : s.pistonEngineParams;
+      if (s.linkedCamToPiston) {
+        savePistonParams(nextPiston);
+      }
       const projectsPatch = persistActiveWorkshopBuildIfApplicable(
         s,
         next,
-        s.pistonEngineParams,
+        nextPiston,
         s.linkedCamToPiston
       );
-      return { camshaftParams: next, ...(projectsPatch ? { projects: projectsPatch } : {}) };
+      return {
+        camshaftParams: next,
+        ...(s.linkedCamToPiston ? { pistonEngineParams: nextPiston } : {}),
+        ...(projectsPatch ? { projects: projectsPatch } : {}),
+      };
     }),
 
   applyCamshaftPreset: (params) =>
     set((s) => {
-      const next = { ...params };
-      saveCamshaftParams(next);
+      const { params: safeParams, recovered, recoveryWarnings } = hydrateCamshaftParamsFromStorage(
+        params,
+        DEFAULT_CAMSHAFT_PARAMS
+      );
+      saveCamshaftParams(safeParams);
+      const nextPiston = s.linkedCamToPiston
+        ? buildPistonParamsFromCamParams(safeParams, s.pistonEngineParams)
+        : s.pistonEngineParams;
+      if (s.linkedCamToPiston) {
+        savePistonParams(nextPiston);
+      }
       const projectsPatch = persistActiveWorkshopBuildIfApplicable(
         s,
-        next,
-        s.pistonEngineParams,
+        safeParams,
+        nextPiston,
         s.linkedCamToPiston
       );
-      return { camshaftParams: next, ...(projectsPatch ? { projects: projectsPatch } : {}) };
+      return {
+        camshaftParams: safeParams,
+        ...(s.linkedCamToPiston ? { pistonEngineParams: nextPiston } : {}),
+        ...(recovered ? { camshaftRecoveryWarnings: recoveryWarnings } : {}),
+        ...(projectsPatch ? { projects: projectsPatch } : {}),
+      };
     }),
 
   resetCamshaftParams: (section = 'all') =>
@@ -1294,6 +1346,9 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
           lobeAngularTrimDegCam: baseline.lobeAngularTrimDegCam,
           tappetFaceDiameterMm: baseline.tappetFaceDiameterMm,
           rollerRadiusMm: baseline.rollerRadiusMm,
+          noseRadiusTargetMm: baseline.noseRadiusTargetMm,
+          closingDurationRatio: baseline.closingDurationRatio,
+          followerOffsetMm: baseline.followerOffsetMm,
           customSplinePoints: baseline.customSplinePoints.map((pt) => ({ ...pt })),
         };
       } else if (section === 'dynamics') {
@@ -1304,6 +1359,12 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
           springRateNPerMm: baseline.springRateNPerMm,
           effectiveValvetrainMassG: baseline.effectiveValvetrainMassG,
           springCoilBindClearanceMm: baseline.springCoilBindClearanceMm,
+          springInstalledHeightMm: baseline.springInstalledHeightMm,
+          springSolidHeightMm: baseline.springSolidHeightMm,
+          springFreeLengthMm: baseline.springFreeLengthMm,
+          springWireDiameterMm: baseline.springWireDiameterMm,
+          springMeanCoilDiaMm: baseline.springMeanCoilDiaMm,
+          springActiveCoils: baseline.springActiveCoils,
           camMaterialId: baseline.camMaterialId,
           fuelType: baseline.fuelType,
           oilGrade: baseline.oilGrade,
@@ -1317,13 +1378,23 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       }
 
       saveCamshaftParams(next);
+      const nextPiston = s.linkedCamToPiston
+        ? buildPistonParamsFromCamParams(next, s.pistonEngineParams)
+        : s.pistonEngineParams;
+      if (s.linkedCamToPiston) {
+        savePistonParams(nextPiston);
+      }
       const projectsPatch = persistActiveWorkshopBuildIfApplicable(
         s,
         next,
-        s.pistonEngineParams,
+        nextPiston,
         s.linkedCamToPiston
       );
-      return { camshaftParams: next, ...(projectsPatch ? { projects: projectsPatch } : {}) };
+      return {
+        camshaftParams: next,
+        ...(s.linkedCamToPiston ? { pistonEngineParams: nextPiston } : {}),
+        ...(projectsPatch ? { projects: projectsPatch } : {}),
+      };
     }),
 
   syncCamshaftFromPistonEngine: () =>
@@ -1365,6 +1436,27 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
           selectedPartId: null,
           pistonViewMode: 'cutaway_kinematics',
         },
+      };
+    }),
+
+  setLinkedCamToPiston: (linked) =>
+    set((s) => {
+      const nextPiston = linked
+        ? buildPistonParamsFromCamParams(s.camshaftParams, s.pistonEngineParams)
+        : s.pistonEngineParams;
+      if (linked) {
+        savePistonParams(nextPiston);
+      }
+      const projectsPatch = persistActiveWorkshopBuildIfApplicable(
+        s,
+        s.camshaftParams,
+        nextPiston,
+        linked
+      );
+      return {
+        linkedCamToPiston: linked,
+        ...(linked ? { pistonEngineParams: nextPiston } : {}),
+        ...(projectsPatch ? { projects: projectsPatch } : {}),
       };
     }),
 

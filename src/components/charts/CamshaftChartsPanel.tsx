@@ -115,7 +115,7 @@ export function PolarTimingWheelSvg({
 
   const rawCrank = normalizeCrankAngleDeg(activeCrankDeg);
   const crankNorm = Number.isFinite(rawCrank) ? rawCrank : 0;
-  const camNorm = crankToCamAngleDeg(crankNorm, 0);
+  const camNorm = crankToCamAngleDeg(crankNorm, -(cmp.phaseShiftDegCam ?? 0));
   const activeStroke = getFourStrokeAtCrankAngle(crankNorm);
   const strokeMeta = getStrokeQuadrantMeta(activeStroke);
   const activeRevOffset = crankNorm >= 360 ? 360 : 0;
@@ -131,6 +131,13 @@ export function PolarTimingWheelSvg({
   };
 
   const sectorPathSweep = (startDeg: number, sweepDeg: number, rIn: number, rOut: number) => {
+    if (!Number.isFinite(startDeg) || !Number.isFinite(sweepDeg) || sweepDeg <= 0) {
+      return '';
+    }
+    if (sweepDeg >= 359.6) {
+      // Closed full-360 annulus avoids the 0.4 degCA wedge notch for ultra-long duration events
+      return `M ${(cx + rOut).toFixed(1)} ${cy.toFixed(1)} A ${rOut} ${rOut} 0 1 0 ${(cx - rOut).toFixed(1)} ${cy.toFixed(1)} A ${rOut} ${rOut} 0 1 0 ${(cx + rOut).toFixed(1)} ${cy.toFixed(1)} Z M ${(cx + rIn).toFixed(1)} ${cy.toFixed(1)} A ${rIn} ${rIn} 0 1 1 ${(cx - rIn).toFixed(1)} ${cy.toFixed(1)} A ${rIn} ${rIn} 0 1 1 ${(cx + rIn).toFixed(1)} ${cy.toFixed(1)} Z`;
+    }
     const clampedSweep = Math.min(359.6, Math.max(0.4, sweepDeg));
     const s = ((startDeg % 360) + 360) % 360;
     const e = s + clampedSweep;
@@ -184,13 +191,13 @@ export function PolarTimingWheelSvg({
     <div className="flex flex-col lg:flex-row items-center lg:items-start gap-4">
       <div className="w-full max-w-[308px] shrink-0 space-y-2 mx-auto lg:mx-0">
         {/* Dual-Revolution 0-720 Cycle Selector & Active Stroke Strip */}
-        <div className="flex items-center justify-between gap-1.5 text-[10px] font-mono-num">
+        <div className="flex items-center justify-between gap-1.5 text-2xs font-mono-num">
           <div className="grid grid-cols-2 gap-1 flex-1" role="group" aria-label="4-Stroke Cycle Revolution">
             <button
               type="button"
               aria-pressed={strokeMeta.revolution === 1}
               onClick={() => onChangeCrankDeg?.(normalizeCrankAngleDeg(crankNorm % 360))}
-              className={`min-h-[34px] sm:min-h-[26px] px-2 rounded-[2px] border ${
+              className={`min-h-[36px] sm:min-h-[26px] px-2 rounded-[2px] border ${
                 strokeMeta.revolution === 1
                   ? 'border-[#00D9FF] bg-[#00D9FF]/15 text-[#00D9FF] font-semibold'
                   : 'border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF]/60'
@@ -202,7 +209,7 @@ export function PolarTimingWheelSvg({
               type="button"
               aria-pressed={strokeMeta.revolution === 2}
               onClick={() => onChangeCrankDeg?.(normalizeCrankAngleDeg(360 + (crankNorm % 360)))}
-              className={`min-h-[34px] sm:min-h-[26px] px-2 rounded-[2px] border ${
+              className={`min-h-[36px] sm:min-h-[26px] px-2 rounded-[2px] border ${
                 strokeMeta.revolution === 2
                   ? 'border-[#FB923C] bg-[#FB923C]/15 text-[#FB923C] font-semibold'
                   : 'border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#FB923C]/60'
@@ -215,6 +222,7 @@ export function PolarTimingWheelSvg({
 
         <svg
           ref={svgRef}
+          data-preserve-dark="true"
           viewBox="0 0 320 320"
           role="img"
           aria-label="4-Stroke Polar Cam Timing Diagram"
@@ -228,6 +236,7 @@ export function PolarTimingWheelSvg({
             d={sectorPathSweep(strokeMeta.startDeg, strokeMeta.sweepDeg, 126, 134)}
             fill={strokeMeta.color}
             fillOpacity={0.28}
+            fillRule="evenodd"
             stroke={strokeMeta.color}
             strokeWidth={1.2}
           />
@@ -242,6 +251,7 @@ export function PolarTimingWheelSvg({
             <path
               d={sectorPathSweep(evo.crankAngleDeg!, snap.exhaustDurationDegCA!, 98, 118)}
               fill="rgba(251, 146, 60, 0.25)"
+              fillRule="evenodd"
               stroke="#FB923C"
               strokeWidth={1.6}
             />
@@ -252,6 +262,7 @@ export function PolarTimingWheelSvg({
             <path
               d={sectorPathSweep(ivo.crankAngleDeg!, snap.intakeDurationDegCA!, 74, 94)}
               fill="rgba(0, 217, 255, 0.24)"
+              fillRule="evenodd"
               stroke="#00D9FF"
               strokeWidth={1.6}
             />
@@ -269,6 +280,7 @@ export function PolarTimingWheelSvg({
                 118
               )}
               fill="rgba(242, 184, 75, 0.24)"
+              fillRule="evenodd"
               stroke="#F2B84B"
               strokeWidth={1.3}
               strokeDasharray="3 2"
@@ -411,7 +423,7 @@ export function PolarTimingWheelSvg({
         </svg>
 
         {/* Needle & Stroke Legend + Quick Snap Controls */}
-        <div className="bg-[#111111] border border-[#292929] rounded-[2px] px-2 py-1.5 space-y-1.5 text-[10px] font-mono-num">
+        <div className="bg-[#111111] border border-[#292929] rounded-[2px] px-2 py-1.5 space-y-1.5 text-2xs font-mono-num">
           <div className="flex flex-wrap items-center justify-between gap-1 text-[#D4D4D4]">
             <span className="text-[#28C78A]">Green: Crank Needle ({crankNorm.toFixed(0)} CA)</span>
             <span className="text-[#F2B84B]">Amber: Cam Needle ({camNorm.toFixed(1)} Cam)</span>
@@ -423,14 +435,14 @@ export function PolarTimingWheelSvg({
                 <button
                   type="button"
                   onClick={() => onChangeCrankDeg(normalizeCrankAngleDeg(crankNorm - 10))}
-                  className="min-h-[32px] sm:min-h-[24px] px-1 rounded-[2px] border border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF] hover:text-[#00D9FF]"
+                  className="min-h-[36px] sm:min-h-[24px] px-1 rounded-[2px] border border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF] hover:text-[#00D9FF]"
                 >
                   -10 degCA
                 </button>
                 <button
                   type="button"
                   onClick={() => onChangeCrankDeg(normalizeCrankAngleDeg(crankNorm + 10))}
-                  className="min-h-[32px] sm:min-h-[24px] px-1 rounded-[2px] border border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF] hover:text-[#00D9FF]"
+                  className="min-h-[36px] sm:min-h-[24px] px-1 rounded-[2px] border border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF] hover:text-[#00D9FF]"
                 >
                   +10 degCA
                 </button>
@@ -446,7 +458,7 @@ export function PolarTimingWheelSvg({
                     key={s.label}
                     type="button"
                     onClick={() => onChangeCrankDeg(s.deg)}
-                    className="min-h-[32px] sm:min-h-[24px] px-1 rounded-[2px] border border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF] hover:text-[#00D9FF]"
+                    className="min-h-[36px] sm:min-h-[24px] px-1 rounded-[2px] border border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF] hover:text-[#00D9FF]"
                   >
                     {s.label}
                   </button>
@@ -458,15 +470,15 @@ export function PolarTimingWheelSvg({
       </div>
 
       {/* Authoritative Valve Timing Readout Grid (strictly from valveTiming) */}
-      <div className="flex-1 w-full min-w-0 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2 text-[11px] font-mono-num">
+      <div className="flex-1 w-full min-w-0 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2 text-caption font-mono-num">
         <div className="bg-[#141414] border border-[#292929] p-2.5 rounded-[2px] space-y-0.5">
-          <span className="block text-[10px] text-[#94A3B8] font-sans">
+          <span className="block text-2xs text-[#94A3B8] font-sans">
             IVO (@ {valveTiming.thresholdMm.toFixed(2)} mm)
           </span>
           <span className="block text-[#00D9FF] font-semibold">
             {ivo.available ? ivo.relativeLabel : 'Unavailable'}
           </span>
-          <span className="block text-[10px] text-[#D4D4D4]">
+          <span className="block text-2xs text-[#D4D4D4]">
             {ivo.available && ivo.crankAngleDeg !== null && ivo.camAngleDeg !== null
               ? `${ivo.crankAngleDeg.toFixed(1)} CA | ${ivo.camAngleDeg.toFixed(1)} Cam`
               : ivo.method}
@@ -474,25 +486,25 @@ export function PolarTimingWheelSvg({
         </div>
 
         <div className="bg-[#141414] border border-[#292929] p-2.5 rounded-[2px] space-y-0.5">
-          <span className="block text-[10px] text-[#94A3B8] font-sans">
+          <span className="block text-2xs text-[#94A3B8] font-sans">
             IVC (@ {valveTiming.thresholdMm.toFixed(2)} mm)
           </span>
           <span className="block text-[#00D9FF] font-semibold">
             {ivc.available ? ivc.relativeLabel : 'Unavailable'}
           </span>
-          <span className="block text-[10px] text-[#D4D4D4]">
+          <span className="block text-2xs text-[#D4D4D4]">
             DCR {Number.isFinite(cmp.adjustedDcr) ? `${cmp.adjustedDcr.toFixed(2)}:1` : 'N/A'}
           </span>
         </div>
 
         <div className="bg-[#141414] border border-[#292929] p-2.5 rounded-[2px] space-y-0.5">
-          <span className="block text-[10px] text-[#94A3B8] font-sans">
+          <span className="block text-2xs text-[#94A3B8] font-sans">
             EVO (@ {valveTiming.thresholdMm.toFixed(2)} mm)
           </span>
           <span className="block text-[#FB923C] font-semibold">
             {evo.available ? evo.relativeLabel : 'Unavailable'}
           </span>
-          <span className="block text-[10px] text-[#D4D4D4]">
+          <span className="block text-2xs text-[#D4D4D4]">
             {evo.available && evo.crankAngleDeg !== null && evo.camAngleDeg !== null
               ? `${evo.crankAngleDeg.toFixed(1)} CA | ${evo.camAngleDeg.toFixed(1)} Cam`
               : evo.method}
@@ -500,13 +512,13 @@ export function PolarTimingWheelSvg({
         </div>
 
         <div className="bg-[#141414] border border-[#292929] p-2.5 rounded-[2px] space-y-0.5">
-          <span className="block text-[10px] text-[#94A3B8] font-sans">
+          <span className="block text-2xs text-[#94A3B8] font-sans">
             EVC (@ {valveTiming.thresholdMm.toFixed(2)} mm)
           </span>
           <span className="block text-[#FB923C] font-semibold">
             {evc.available ? evc.relativeLabel : 'Unavailable'}
           </span>
-          <span className="block text-[10px] text-[#D4D4D4]">
+          <span className="block text-2xs text-[#D4D4D4]">
             {evc.available && evc.crankAngleDeg !== null && evc.camAngleDeg !== null
               ? `${evc.crankAngleDeg.toFixed(1)} CA | ${evc.camAngleDeg.toFixed(1)} Cam`
               : evc.method}
@@ -514,7 +526,7 @@ export function PolarTimingWheelSvg({
         </div>
 
         <div className="bg-[#141414] border border-[#292929] p-2.5 rounded-[2px] space-y-0.5">
-          <span className="block text-[10px] text-[#94A3B8] font-sans">Valve Overlap</span>
+          <span className="block text-2xs text-[#94A3B8] font-sans">Valve Overlap</span>
           <span className="block text-[#F2B84B] font-semibold">
             {!snap.overlap.available
               ? 'Unavailable'
@@ -522,7 +534,7 @@ export function PolarTimingWheelSvg({
                 ? `${snap.overlap.overlapDegCA.toFixed(1)} degCA`
                 : `0.0 CA (Gap ${snap.overlap.separationGapDegCA.toFixed(1)} CA)`}
           </span>
-          <span className="block text-[10px] text-[#D4D4D4]">
+          <span className="block text-2xs text-[#D4D4D4]">
             {snap.overlap.hasOverlap &&
             snap.overlap.startCrankAngleDeg !== null &&
             snap.overlap.endCrankAngleDeg !== null
@@ -532,14 +544,14 @@ export function PolarTimingWheelSvg({
         </div>
 
         <div className="bg-[#141414] border border-[#292929] p-2.5 rounded-[2px] space-y-0.5">
-          <span className="block text-[10px] text-[#94A3B8] font-sans">Duration (Crank / Cam)</span>
+          <span className="block text-2xs text-[#94A3B8] font-sans">Duration (Crank / Cam)</span>
           <span className="block text-[#F5F5F5]">
             In:{' '}
             {snap.intakeDurationDegCA !== null && snap.intakeDurationDegCam !== null
               ? `${snap.intakeDurationDegCA.toFixed(1)} CA / ${snap.intakeDurationDegCam.toFixed(1)} Cam`
               : 'Unavailable'}
           </span>
-          <span className="block text-[10px] text-[#D4D4D4]">
+          <span className="block text-2xs text-[#D4D4D4]">
             Ex:{' '}
             {snap.exhaustDurationDegCA !== null && snap.exhaustDurationDegCam !== null
               ? `${snap.exhaustDurationDegCA.toFixed(1)} CA / ${snap.exhaustDurationDegCam.toFixed(1)} Cam`
@@ -548,13 +560,13 @@ export function PolarTimingWheelSvg({
         </div>
 
         <div className="bg-[#141414] border border-[#292929] p-2.5 rounded-[2px] space-y-0.5">
-          <span className="block text-[10px] text-[#94A3B8] font-sans">LSA / ICL / ECL</span>
+          <span className="block text-2xs text-[#94A3B8] font-sans">LSA / ICL / ECL</span>
           <span className="block text-[#F2B84B]">
             {snap.centerlines.available && snap.centerlines.lsaDegCam !== null
               ? `LSA ${snap.centerlines.lsaDegCam.toFixed(1)} Cam (${(snap.centerlines.lsaDegCam * 2).toFixed(1)} CA)`
               : 'Unavailable'}
           </span>
-          <span className="block text-[10px] text-[#D4D4D4]">
+          <span className="block text-2xs text-[#D4D4D4]">
             {snap.centerlines.available
               ? `ICL ${snap.centerlines.iclDegCA?.toFixed(1)} | ECL ${snap.centerlines.eclDegCA?.toFixed(1)} CA`
               : snap.centerlines.method}
@@ -562,12 +574,12 @@ export function PolarTimingWheelSvg({
         </div>
 
         <div className="bg-[#141414] border border-[#292929] p-2.5 rounded-[2px] space-y-0.5">
-          <span className="block text-[10px] text-[#94A3B8] font-sans">Peak Lift &amp; Phasing</span>
+          <span className="block text-2xs text-[#94A3B8] font-sans">Peak Lift &amp; Phasing</span>
           <span className="block text-[#28C78A]">
             In {(snap.intakePeakLiftMm * lenScale).toFixed(isImp ? 3 : 2)} / Ex{' '}
             {(snap.exhaustPeakLiftMm * lenScale).toFixed(isImp ? 3 : 2)} {lenUnit}
           </span>
-          <span className="block text-[10px] text-[#D4D4D4]">
+          <span className="block text-2xs text-[#D4D4D4]">
             {cmp.direction} ({valveTiming.validationStatus})
           </span>
         </div>
@@ -598,6 +610,7 @@ function LobeCrossSectionPreviewSvg({
 
   return (
     <svg
+      data-preserve-dark="true"
       viewBox="0 0 168 168"
       className="w-40 h-40 shrink-0 bg-[#0A0A0A] border border-[#292929] rounded-[2px]"
       role="img"
@@ -644,6 +657,65 @@ export function CamshaftChartsPanel({
   onChangePhaseTrimDegCam,
   onExportTimingReport,
 }: CamshaftChartsPanelProps) {
+  const uiTheme = useAppStore((s) => s.preferences.uiTheme ?? 'dark');
+  const uiTextScale = useAppStore((s) => s.preferences.uiTextScale ?? 'compact');
+  const axisFont = uiTextScale === 'large' ? 12 : uiTextScale === 'comfortable' ? 11 : 10;
+  const refFont = uiTextScale === 'large' ? 11 : uiTextScale === 'comfortable' ? 10 : 9;
+  const cp =
+    uiTheme === 'light'
+      ? {
+          grid: '#CBD5E1',
+          tick: '#334155',
+          stroke: '#94A3B8',
+          zeroLine: '#94A3B8',
+          tooltipBg: '#FFFFFF',
+          tooltipBorder: '#CBD5E1',
+          tooltipColor: '#111827',
+          cyan: '#0369A1',
+          oemCyan: '#0284C7',
+          orange: '#C2410C',
+          oemOrange: '#EA580C',
+          amber: '#B45309',
+          green: '#047857',
+          violet: '#6D28D9',
+          refLine: '#64748B',
+        }
+      : uiTheme === 'soft_dark'
+        ? {
+            grid: '#323846',
+            tick: '#B2BAC7',
+            stroke: '#4A5368',
+            zeroLine: '#4A5368',
+            tooltipBg: '#20242C',
+            tooltipBorder: '#3A4152',
+            tooltipColor: '#E2E6EC',
+            cyan: '#64D2EC',
+            oemCyan: '#7DD3FC',
+            orange: '#FFA95E',
+            oemOrange: '#FDBA74',
+            amber: '#F2C464',
+            green: '#4FD39E',
+            violet: '#C4B5FD',
+            refLine: '#64748B',
+          }
+        : {
+            grid: '#222222',
+            tick: '#94A3B8',
+            stroke: '#292929',
+            zeroLine: '#333333',
+            tooltipBg: '#111111',
+            tooltipBorder: '#292929',
+            tooltipColor: '#F5F5F5',
+            cyan: '#00D9FF',
+            oemCyan: '#67E8F9',
+            orange: '#FB923C',
+            oemOrange: '#FDBA74',
+            amber: '#F2B84B',
+            green: '#28C78A',
+            violet: '#A78BFA',
+            refLine: '#475569',
+          };
+
   const [tab, setTab] = useState<ChartTabId>(() => {
     try {
       if (typeof window === 'undefined' || !window.localStorage) return 'valve_lift';
@@ -671,6 +743,7 @@ export function CamshaftChartsPanel({
   );
   const [localCrankOverride, setLocalCrankOverride] = useState<number | null>(null);
   const [showOemOverlay, setShowOemOverlay] = useState(false);
+  const [kinematicsLobe, setKinematicsLobe] = useState<'intake' | 'exhaust'>('intake');
   const [isNarrowViewport, setIsNarrowViewport] = useState<boolean>(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
     return window.matchMedia('(max-width: 639px)').matches;
@@ -809,31 +882,32 @@ export function CamshaftChartsPanel({
 
   const camLiftData = useMemo(
     () =>
-      analysis.intakeProfile
-        .filter((_, idx) => idx % 3 === 0)
-        .map((p, idx) => {
-          const ex = analysis.exhaustProfile[idx * 3];
-          return {
-            camDeg: Number(p.camAngleDeg.toFixed(1)),
-            inCam: Number((p.camLiftMm * lenScale).toFixed(4)),
-            exCam: Number(((ex?.camLiftMm ?? 0) * lenScale).toFixed(4)),
-            phi: Number(p.pressureAngleDeg.toFixed(1)),
-          };
-        }),
+      analysis.intakeProfile.map((p, idx) => {
+        const ex = analysis.exhaustProfile[idx];
+        return {
+          camDeg: Number(p.camAngleDeg.toFixed(1)),
+          inCam: Number((p.camLiftMm * lenScale).toFixed(4)),
+          exCam: Number(((ex?.camLiftMm ?? 0) * lenScale).toFixed(4)),
+          phi: Number(p.pressureAngleDeg.toFixed(1)),
+        };
+      }),
     [analysis.intakeProfile, analysis.exhaustProfile, lenScale]
   );
 
   const kinematicsData = useMemo(
-    () =>
-      analysis.intakeProfile
-        .filter((p, idx) => idx % 2 === 0 && Math.abs(p.camAngleDeg) <= 130)
+    () => {
+      const profile =
+        kinematicsLobe === 'exhaust' ? analysis.exhaustProfile : analysis.intakeProfile;
+      return profile
+        .filter((p) => Math.abs(p.camAngleDeg) <= 130)
         .map((p) => ({
           camDeg: Number(p.camAngleDeg.toFixed(1)),
           velMs: Number((p.valveVelMs * velScale).toFixed(3)),
           accelG: Number(p.valveAccelG.toFixed(1)),
           jerkMs3: Number((p.valveJerkMs3 * velScale).toFixed(0)),
-        })),
-    [analysis.intakeProfile, velScale]
+        }));
+    },
+    [analysis.intakeProfile, analysis.exhaustProfile, kinematicsLobe, velScale]
   );
   const jerkUnit = isImp ? 'ft/s^3' : 'm/s^3';
 
@@ -864,7 +938,7 @@ export function CamshaftChartsPanel({
               role="tab"
               aria-selected={tab === t.id}
               onClick={() => setTab(t.id)}
-              className={`w-full sm:w-auto min-h-[38px] sm:min-h-[28px] px-2.5 py-1 text-[11px] font-medium rounded-[2px] border inline-flex items-center justify-center text-center leading-tight transition-colors ${
+              className={`w-full sm:w-auto min-h-[38px] sm:min-h-[28px] px-2.5 py-1 text-caption font-medium rounded-[2px] border inline-flex items-center justify-center text-center leading-tight transition-colors ${
                 tab === t.id
                   ? 'border-[#00D9FF] bg-[#00D9FF]/15 text-[#00D9FF]'
                   : 'border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF]/50'
@@ -875,7 +949,7 @@ export function CamshaftChartsPanel({
           ))}
         </div>
         <div className="flex items-center justify-between sm:justify-end gap-2 w-full sm:w-auto">
-          <span className="text-[10px] font-mono-num text-[#94A3B8]">
+          <span className="text-2xs font-mono-num text-[#94A3B8]">
             Synchronized 4-Stroke Traces ({unitSystem.toUpperCase()})
           </span>
           <MetrologyTooltipButton
@@ -897,13 +971,13 @@ export function CamshaftChartsPanel({
 
       {tab === 'valve_lift' && (
         <div className="border border-[#292929] bg-[#080808] rounded-[2px] p-2.5 space-y-2.5">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 text-[11px] text-[#D4D4D4]">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 text-caption text-[#D4D4D4]">
             <div className="flex flex-wrap items-center gap-1.5">
               <span>
                 Valve Lift at Valve ({lenUnit}) vs Crankshaft Angle (0-720 degCA, Overlap @ TDC 0/720 CA) | Click curve to inspect angle
               </span>
               <span
-                className={`px-1.5 py-0.5 rounded-[2px] border font-mono-num text-[10px] ${
+                className={`px-1.5 py-0.5 rounded-[2px] border font-mono-num text-2xs ${
                   Math.min(analysis.dynamics.minIntakePtvMm, analysis.dynamics.minExhaustPtvMm) < 1.5
                     ? 'border-[#EF4444]/80 bg-[#7F1D1D]/60 text-[#FECACA]'
                     : Math.min(analysis.dynamics.minIntakePtvMm, analysis.dynamics.minExhaustPtvMm) < 2.0
@@ -916,7 +990,7 @@ export function CamshaftChartsPanel({
               </span>
               {(analysis.dynamics.requiredIntakePocketMm > 0 ||
                 analysis.dynamics.requiredExhaustPocketMm > 0) && (
-                <span className="px-1.5 py-0.5 rounded-[2px] border border-[#F59E0B]/80 bg-[#78350F]/60 text-[#FDE68A] font-mono-num text-[10px]">
+                <span className="px-1.5 py-0.5 rounded-[2px] border border-[#F59E0B]/80 bg-[#78350F]/60 text-[#FDE68A] font-mono-num text-2xs">
                   Rec. Pocket{' '}
                   {(
                     Math.max(
@@ -931,7 +1005,7 @@ export function CamshaftChartsPanel({
                 type="button"
                 aria-pressed={showOemOverlay}
                 onClick={() => setShowOemOverlay((prev) => !prev)}
-                className={`min-h-[30px] sm:min-h-[24px] px-2 py-0.5 rounded-[2px] border text-[10px] font-medium transition-colors ${
+                className={`min-h-[36px] sm:min-h-[24px] px-2 py-0.5 rounded-[2px] border text-2xs font-medium transition-colors ${
                   showOemOverlay
                     ? 'border-[#00D9FF] bg-[#00D9FF]/15 text-[#00D9FF]'
                     : 'border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF]/50'
@@ -963,7 +1037,7 @@ export function CamshaftChartsPanel({
                   }
                 }}
               >
-                <CartesianGrid stroke="#222222" strokeDasharray="2 2" />
+                <CartesianGrid stroke={cp.grid} strokeDasharray="2 2" />
                 <XAxis
                   dataKey="ca"
                   type="number"
@@ -973,14 +1047,14 @@ export function CamshaftChartsPanel({
                       ? [0, 180, 360, 540, 720]
                       : [0, 90, 180, 270, 360, 450, 540, 630, 720]
                   }
-                  tick={{ fill: '#94A3B8', fontSize: 10 }}
+                  tick={{ fill: cp.tick, fontSize: axisFont }}
                   tickMargin={6}
                   padding={{ left: 4, right: 8 }}
-                  stroke="#292929"
+                  stroke={cp.stroke}
                 />
                 <YAxis
-                  tick={{ fill: '#94A3B8', fontSize: 10 }}
-                  stroke="#292929"
+                  tick={{ fill: cp.tick, fontSize: axisFont }}
+                  stroke={cp.stroke}
                   width={40}
                   tickMargin={4}
                   domain={[0, 'auto']}
@@ -988,45 +1062,45 @@ export function CamshaftChartsPanel({
                 <Tooltip
                   wrapperStyle={{ zIndex: 30, pointerEvents: 'none' }}
                   contentStyle={{
-                    backgroundColor: '#111111',
-                    borderColor: '#292929',
-                    fontSize: '11px',
-                    color: '#F5F5F5',
+                    backgroundColor: cp.tooltipBg,
+                    borderColor: cp.tooltipBorder,
+                    fontSize: `${axisFont + 1}px`,
+                    color: cp.tooltipColor,
                   }}
                   labelFormatter={(val) => `${val} degCA`}
                 />
                 <ReferenceLine
                   x={180}
-                  stroke="#475569"
+                  stroke={cp.refLine}
                   strokeDasharray="3 3"
-                  label={{ value: '180 BDC', position: 'top', offset: 6, fill: '#94A3B8', fontSize: 9 }}
+                  label={{ value: '180 BDC', position: 'top', offset: 6, fill: cp.tick, fontSize: refFont }}
                 />
                 <ReferenceLine
                   x={360}
-                  stroke="#F2B84B"
+                  stroke={cp.amber}
                   strokeDasharray="3 3"
-                  label={{ value: '360 Fire', position: 'top', offset: 6, fill: '#F2B84B', fontSize: 9 }}
+                  label={{ value: '360 Fire', position: 'top', offset: 6, fill: cp.amber, fontSize: refFont }}
                 />
                 <ReferenceLine
                   x={540}
-                  stroke="#475569"
+                  stroke={cp.refLine}
                   strokeDasharray="3 3"
-                  label={{ value: '540 BDC', position: 'top', offset: 6, fill: '#94A3B8', fontSize: 9 }}
+                  label={{ value: '540 BDC', position: 'top', offset: 6, fill: cp.tick, fontSize: refFont }}
                 />
                 {effectiveValveTiming.thresholdMm > 0 && (
                   <ReferenceLine
                     y={Number((effectiveValveTiming.thresholdMm * lenScale).toFixed(4))}
-                    stroke="#64748B"
+                    stroke={cp.refLine}
                     strokeDasharray="2 4"
                   />
                 )}
-                <ReferenceLine x={normalizedCrankDeg} stroke="#28C78A" strokeWidth={1.8} />
+                <ReferenceLine x={normalizedCrankDeg} stroke={cp.green} strokeWidth={1.8} />
                 <Area
                   type="monotone"
                   dataKey="exLift"
                   name={`Exhaust Valve Lift (${lenUnit})`}
-                  stroke="#FB923C"
-                  fill="#FB923C"
+                  stroke={cp.orange}
+                  fill={cp.orange}
                   fillOpacity={0.18}
                   strokeWidth={2}
                 />
@@ -1034,8 +1108,8 @@ export function CamshaftChartsPanel({
                   type="monotone"
                   dataKey="inLift"
                   name={`Intake Valve Lift (${lenUnit})`}
-                  stroke="#00D9FF"
-                  fill="#00D9FF"
+                  stroke={cp.cyan}
+                  fill={cp.cyan}
                   fillOpacity={0.22}
                   strokeWidth={2}
                 />
@@ -1045,7 +1119,7 @@ export function CamshaftChartsPanel({
                       type="monotone"
                       dataKey="baselineExLift"
                       name={`OEM Ex (${lenUnit})`}
-                      stroke="#FDBA74"
+                      stroke={cp.oemOrange}
                       strokeWidth={1.6}
                       strokeDasharray="5 3"
                       dot={false}
@@ -1055,7 +1129,7 @@ export function CamshaftChartsPanel({
                       type="monotone"
                       dataKey="baselineInLift"
                       name={`OEM In (${lenUnit})`}
-                      stroke="#67E8F9"
+                      stroke={cp.oemCyan}
                       strokeWidth={1.6}
                       strokeDasharray="5 3"
                       dot={false}
@@ -1067,7 +1141,7 @@ export function CamshaftChartsPanel({
                   type="monotone"
                   dataKey="pistonProx"
                   name={`Piston Crown Proximity @ TDC Overlap (${lenUnit})`}
-                  stroke="#A78BFA"
+                  stroke={cp.violet}
                   strokeWidth={1.6}
                   strokeDasharray="4 3"
                   dot={false}
@@ -1081,10 +1155,10 @@ export function CamshaftChartsPanel({
             data-testid="valve-lift-legend"
             className="pt-1 border-t border-[#1E1E1E] space-y-1.5"
           >
-            <div className="text-[10px] font-mono-num text-[#94A3B8] text-center">
-              Crankshaft Angle (degCA: 0/720 TDC Overlap, 360 TDC Fire)
+            <div className="text-2xs font-mono-num text-[#94A3B8] text-center">
+              Crankshaft Angle (degCA: 0/720 TDC Overlap, 360 = TDC Fire)
             </div>
-            <div className="flex flex-wrap items-center justify-center gap-x-3.5 gap-y-1 text-[10px] sm:text-[11px] font-mono-num">
+            <div className="flex flex-wrap items-center justify-center gap-x-3.5 gap-y-1 text-2xs sm:text-caption font-mono-num">
               <span className="inline-flex items-center gap-1.5 text-[#00D9FF]">
                 <span className="inline-block w-3 h-0.5 bg-[#00D9FF]" aria-hidden="true" />
                 <span>Intake Valve Lift ({lenUnit})</span>
@@ -1093,8 +1167,12 @@ export function CamshaftChartsPanel({
                 <span className="inline-block w-3 h-0.5 bg-[#FB923C]" aria-hidden="true" />
                 <span>Exhaust Valve Lift ({lenUnit})</span>
               </span>
-              <span className="inline-flex items-center gap-1.5 text-[#A78BFA]">
-                <span className="inline-block w-3 border-t-2 border-dashed border-[#A78BFA]" aria-hidden="true" />
+              <span className="inline-flex items-center gap-1.5" style={{ color: cp.violet }}>
+                <span
+                  className="inline-block w-3 border-t-2 border-dashed"
+                  style={{ borderColor: cp.violet }}
+                  aria-hidden="true"
+                />
                 <span>Piston Proximity @ TDC ({lenUnit})</span>
               </span>
               <span className="inline-flex items-center gap-1.5 text-[#28C78A]">
@@ -1103,12 +1181,20 @@ export function CamshaftChartsPanel({
               </span>
               {showOemOverlay && (
                 <>
-                  <span className="inline-flex items-center gap-1.5 text-[#67E8F9]">
-                    <span className="inline-block w-3 border-t-2 border-dashed border-[#67E8F9]" aria-hidden="true" />
+                  <span className="inline-flex items-center gap-1.5" style={{ color: cp.oemCyan }}>
+                    <span
+                      className="inline-block w-3 border-t-2 border-dashed"
+                      style={{ borderColor: cp.oemCyan }}
+                      aria-hidden="true"
+                    />
                     <span>OEM In ({lenUnit})</span>
                   </span>
-                  <span className="inline-flex items-center gap-1.5 text-[#FDBA74]">
-                    <span className="inline-block w-3 border-t-2 border-dashed border-[#FDBA74]" aria-hidden="true" />
+                  <span className="inline-flex items-center gap-1.5" style={{ color: cp.oemOrange }}>
+                    <span
+                      className="inline-block w-3 border-t-2 border-dashed"
+                      style={{ borderColor: cp.oemOrange }}
+                      aria-hidden="true"
+                    />
                     <span>OEM Ex ({lenUnit})</span>
                   </span>
                 </>
@@ -1117,67 +1203,67 @@ export function CamshaftChartsPanel({
           </div>
 
           {/* Selected-Angle Live Inspection Strip */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 text-[11px] font-mono-num">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 text-caption font-mono-num">
             <div className="bg-[#141414] border border-[#292929] p-2 rounded-[2px]">
-              <span className="block text-[10px] text-[#94A3B8] font-sans">Crank Angle</span>
+              <span className="block text-2xs text-[#94A3B8] font-sans">Crank Angle</span>
               <span className="text-[#28C78A] font-semibold">
                 {liveInspection.crankAngleDeg.toFixed(1)} degCA
               </span>
             </div>
             <div className="bg-[#141414] border border-[#292929] p-2 rounded-[2px]">
-              <span className="block text-[10px] text-[#94A3B8] font-sans">Cam Angle</span>
+              <span className="block text-2xs text-[#94A3B8] font-sans">Cam Angle</span>
               <span className="text-[#F2B84B] font-semibold">
                 {liveInspection.camAngleDeg.toFixed(1)} degCam
               </span>
             </div>
             <div className="bg-[#141414] border border-[#292929] p-2 rounded-[2px]">
-              <span className="block text-[10px] text-[#94A3B8] font-sans">Current Stroke</span>
+              <span className="block text-2xs text-[#94A3B8] font-sans">Current Stroke</span>
               <span className="text-[#F5F5F5] font-semibold">{liveInspection.stroke}</span>
               {liveInspection.isOverlapNow && (
-                <span className="ml-1.5 px-1 py-0.5 text-[9px] rounded-[2px] border border-[#F2B84B]/60 bg-[#F2B84B]/15 text-[#F2B84B]">
+                <span className="ml-1.5 px-1 py-0.5 text-micro rounded-[2px] border border-[#F2B84B]/60 bg-[#F2B84B]/15 text-[#F2B84B]">
                   Overlap
                 </span>
               )}
             </div>
             <div className="bg-[#141414] border border-[#292929] p-2 rounded-[2px] space-y-0.5">
               <div className="flex items-center justify-between gap-1">
-                <span className="text-[10px] text-[#94A3B8] font-sans">Intake Valve</span>
-                <span className={`px-1 py-0.5 text-[9px] rounded-[2px] border ${getLiftStatePillClass(liveInspection.intakeState)}`}>
+                <span className="text-2xs text-[#94A3B8] font-sans">Intake Valve</span>
+                <span className={`px-1 py-0.5 text-micro rounded-[2px] border ${getLiftStatePillClass(liveInspection.intakeState)}`}>
                   {liveInspection.intakeState}
                 </span>
               </div>
               <div className="text-[#00D9FF] font-semibold">
                 {(liveInspection.intakeValveLiftMm * lenScale).toFixed(isImp ? 4 : 2)} {lenUnit}
               </div>
-              <div className="text-[10px] text-[#94A3B8]">
+              <div className="text-2xs text-[#94A3B8]">
                 Cam {(liveInspection.intakeCamLiftMm * lenScale).toFixed(isImp ? 4 : 2)} {lenUnit}
               </div>
             </div>
             <div className="bg-[#141414] border border-[#292929] p-2 rounded-[2px] space-y-0.5">
               <div className="flex items-center justify-between gap-1">
-                <span className="text-[10px] text-[#94A3B8] font-sans">Exhaust Valve</span>
-                <span className={`px-1 py-0.5 text-[9px] rounded-[2px] border ${getLiftStatePillClass(liveInspection.exhaustState)}`}>
+                <span className="text-2xs text-[#94A3B8] font-sans">Exhaust Valve</span>
+                <span className={`px-1 py-0.5 text-micro rounded-[2px] border ${getLiftStatePillClass(liveInspection.exhaustState)}`}>
                   {liveInspection.exhaustState}
                 </span>
               </div>
               <div className="text-[#FB923C] font-semibold">
                 {(liveInspection.exhaustValveLiftMm * lenScale).toFixed(isImp ? 4 : 2)} {lenUnit}
               </div>
-              <div className="text-[10px] text-[#94A3B8]">
+              <div className="text-2xs text-[#94A3B8]">
                 Cam {(liveInspection.exhaustCamLiftMm * lenScale).toFixed(isImp ? 4 : 2)} {lenUnit}
               </div>
             </div>
             <div className="bg-[#141414] border border-[#292929] p-2 rounded-[2px] space-y-0.5">
-              <span className="block text-[10px] text-[#94A3B8] font-sans">
+              <span className="block text-2xs text-[#94A3B8] font-sans">
                 Events @ {effectiveValveTiming.thresholdMm.toFixed(2)} mm
               </span>
-              <div className="text-[10px] text-[#00D9FF]">
+              <div className="text-2xs text-[#00D9FF]">
                 In Dur:{' '}
                 {snap.intakeDurationDegCA !== null ? `${snap.intakeDurationDegCA.toFixed(1)} CA` : 'N/A'} |{' '}
                 {snap.events.ivo.available ? snap.events.ivo.relativeLabel : 'N/A'} /{' '}
                 {snap.events.ivc.available ? snap.events.ivc.relativeLabel : 'N/A'}
               </div>
-              <div className="text-[10px] text-[#FB923C]">
+              <div className="text-2xs text-[#FB923C]">
                 Ex Dur:{' '}
                 {snap.exhaustDurationDegCA !== null ? `${snap.exhaustDurationDegCA.toFixed(1)} CA` : 'N/A'} |{' '}
                 {snap.events.evo.available ? snap.events.evo.relativeLabel : 'N/A'} /{' '}
@@ -1210,31 +1296,31 @@ export function CamshaftChartsPanel({
             <div className="w-full h-[210px]">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={camLiftData} margin={{ top: 10, right: 8, left: 0, bottom: 6 }}>
-                  <CartesianGrid stroke="#222222" strokeDasharray="2 2" />
+                  <CartesianGrid stroke={cp.grid} strokeDasharray="2 2" />
                   <XAxis
                     dataKey="camDeg"
-                    tick={{ fill: '#94A3B8', fontSize: 10 }}
+                    tick={{ fill: cp.tick, fontSize: axisFont }}
                     tickMargin={6}
-                    stroke="#292929"
+                    stroke={cp.stroke}
                   />
-                  <YAxis yAxisId="left" tick={{ fill: '#00D9FF', fontSize: 10 }} stroke="#292929" width={40} tickMargin={4} />
-                  <YAxis yAxisId="right" orientation="right" tick={{ fill: '#F2B84B', fontSize: 10 }} stroke="#292929" width={38} tickMargin={4} />
+                  <YAxis yAxisId="left" tick={{ fill: cp.cyan, fontSize: axisFont }} stroke={cp.stroke} width={40} tickMargin={4} />
+                  <YAxis yAxisId="right" orientation="right" tick={{ fill: cp.amber, fontSize: axisFont }} stroke={cp.stroke} width={38} tickMargin={4} />
                   <Tooltip
                     wrapperStyle={{ zIndex: 30, pointerEvents: 'none' }}
-                    contentStyle={{ backgroundColor: '#111111', borderColor: '#292929', fontSize: '11px', color: '#F5F5F5' }}
+                    contentStyle={{ backgroundColor: cp.tooltipBg, borderColor: cp.tooltipBorder, fontSize: `${axisFont + 1}px`, color: cp.tooltipColor }}
                     labelFormatter={(val) => `${val} degCam`}
                   />
-                  <Line yAxisId="left" type="monotone" dataKey="inCam" name={`Intake Cam Lift (${lenUnit})`} stroke="#00D9FF" strokeWidth={2} dot={false} />
-                  <Line yAxisId="left" type="monotone" dataKey="exCam" name={`Exhaust Cam Lift (${lenUnit})`} stroke="#FB923C" strokeWidth={2} dot={false} />
-                  <Line yAxisId="right" type="monotone" dataKey="phi" name="Pressure Angle (deg)" stroke="#F2B84B" strokeWidth={1.6} dot={false} />
+                  <Line yAxisId="left" type="monotone" dataKey="inCam" name={`Intake Cam Lift (${lenUnit})`} stroke={cp.cyan} strokeWidth={2} dot={false} />
+                  <Line yAxisId="left" type="monotone" dataKey="exCam" name={`Exhaust Cam Lift (${lenUnit})`} stroke={cp.orange} strokeWidth={2} dot={false} />
+                  <Line yAxisId="right" type="monotone" dataKey="phi" name="Pressure Angle (deg)" stroke={cp.amber} strokeWidth={1.6} dot={false} />
                 </LineChart>
               </ResponsiveContainer>
             </div>
             <div className="pt-1 border-t border-[#1E1E1E] space-y-1">
-              <div className="text-[10px] font-mono-num text-[#94A3B8] text-center">
+              <div className="text-2xs font-mono-num text-[#94A3B8] text-center">
                 Lobe-Local Camshaft Angle (degCam)
               </div>
-              <div className="flex flex-wrap items-center justify-center gap-x-3.5 gap-y-1 text-[10px] sm:text-[11px] font-mono-num">
+              <div className="flex flex-wrap items-center justify-center gap-x-3.5 gap-y-1 text-2xs sm:text-caption font-mono-num">
                 <span className="inline-flex items-center gap-1.5 text-[#00D9FF]">
                   <span className="inline-block w-3 h-0.5 bg-[#00D9FF]" aria-hidden="true" />
                   <span>Intake Cam Lift ({lenUnit})</span>
@@ -1258,59 +1344,108 @@ export function CamshaftChartsPanel({
       )}
 
       {tab === 'kinematics' && (
-        <div className="grid grid-cols-1 xl:grid-cols-3 gap-2.5">
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-caption">
+            <div className="flex items-center gap-1.5">
+              <span className="text-[#94A3B8]">
+                Lobe Derivatives (Full-Resolution -130..+130 degCam)
+              </span>
+              <MetrologyTooltipButton
+                title="Grafik Turunan Penuh (Velocity / Accel / Jerk) & Toggle Lobe"
+                summary="Menampilkan kurva kecepatan (mm/deg atau m/s), akselerasi/deselerasi hidung (g), dan jerk pada resolusi penuh 1 degCam untuk mengaudit potensi valve float atau lonjakan inersia sebelum bubut."
+                diagramId="quasistatic_float_kinematics"
+                recommendedTool="Sensor akselerometer / Spintron (uji nyata) atau tabel per derajat CSV dari CraftLab."
+                howToUse="Ganti tombol Intake Lobe dan Exhaust Lobe untuk memeriksa apakah salah satu lobe memiliki lonjakan akselerasi negatif puncak (-g) terlalu dalam dibanding kekuatan per klep."
+                implementationSteps={[
+                  'Beralih ke Intake Lobe lalu periksa lembah akselerasi negatif di 0 degCam (semakin dalam, semakin tinggi gaya duduk & kekakuan per yang dibutuhkan).',
+                  'Periksa Exhaust Lobe karena sering kali memakai durasi dan profil berbeda dari sisi hisap.',
+                  'Pastikan kurva Jerk tidak berosilasi tajam; bila bergerigi, pertimbangkan beralih ke Automotive Rise-Return (2-4-5-6-7) atau 4-5-6-7 Poly.',
+                ]}
+                fallbackSingleTool="Jika bengkel memakai profil custom/spline: hindari kenaikan lift mendadak antar titik ukur agar angka deselerasi di hidung tetap mulus."
+                sourceCitation="Blair SAE R-186 Ch. 8 & Fritsch-Carlson Monotone Cubic Hermite (1980)"
+              />
+            </div>
+            <div className="inline-flex items-center gap-1" role="group" aria-label="Kinematics Lobe Selector">
+              <button
+                type="button"
+                aria-pressed={kinematicsLobe === 'intake'}
+                onClick={() => setKinematicsLobe('intake')}
+                className={`min-h-[36px] sm:min-h-[26px] px-2.5 py-0.5 rounded-[2px] border text-2xs font-medium transition-colors ${
+                  kinematicsLobe === 'intake'
+                    ? 'border-[#00D9FF] bg-[#00D9FF]/15 text-[#00D9FF]'
+                    : 'border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF]/50'
+                }`}
+              >
+                Intake Lobe
+              </button>
+              <button
+                type="button"
+                aria-pressed={kinematicsLobe === 'exhaust'}
+                onClick={() => setKinematicsLobe('exhaust')}
+                className={`min-h-[36px] sm:min-h-[26px] px-2.5 py-0.5 rounded-[2px] border text-2xs font-medium transition-colors ${
+                  kinematicsLobe === 'exhaust'
+                    ? 'border-[#FB923C] bg-[#FB923C]/15 text-[#FB923C]'
+                    : 'border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#FB923C]/50'
+                }`}
+              >
+                Exhaust Lobe
+              </button>
+            </div>
+          </div>
+          <div className="grid grid-cols-1 xl:grid-cols-3 gap-2.5">
           <div className="border border-[#292929] bg-[#080808] rounded-[2px] p-2">
-            <div className="text-[11px] font-medium text-[#00D9FF] mb-1">
+            <div className="text-caption font-medium text-[#00D9FF] mb-1">
               Velocity vs Cam Angle ({velUnit})
             </div>
             <div className="w-full h-[185px]">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={kinematicsData} margin={{ top: 4, right: 8, left: 0, bottom: 10 }}>
-                  <CartesianGrid stroke="#222222" strokeDasharray="2 2" />
-                  <XAxis dataKey="camDeg" tick={{ fill: '#94A3B8', fontSize: 10 }} stroke="#292929" />
-                  <YAxis tick={{ fill: '#94A3B8', fontSize: 10 }} stroke="#292929" width={40} />
-                  <Tooltip contentStyle={{ backgroundColor: '#111111', borderColor: '#292929', fontSize: '11px' }} />
-                  <ReferenceLine y={0} stroke="#333333" />
-                  <Line type="monotone" dataKey="velMs" name={`Valve Vel (${velUnit})`} stroke="#00D9FF" strokeWidth={2} dot={false} />
+                  <CartesianGrid stroke={cp.grid} strokeDasharray="2 2" />
+                  <XAxis dataKey="camDeg" tick={{ fill: cp.tick, fontSize: axisFont }} stroke={cp.stroke} />
+                  <YAxis tick={{ fill: cp.tick, fontSize: axisFont }} stroke={cp.stroke} width={40} />
+                  <Tooltip contentStyle={{ backgroundColor: cp.tooltipBg, borderColor: cp.tooltipBorder, color: cp.tooltipColor, fontSize: `${axisFont + 1}px` }} />
+                  <ReferenceLine y={0} stroke={cp.zeroLine} />
+                  <Line type="monotone" dataKey="velMs" name={`Valve Vel (${velUnit})`} stroke={cp.cyan} strokeWidth={2} dot={false} />
                 </LineChart>
               </ResponsiveContainer>
             </div>
           </div>
 
           <div className="border border-[#292929] bg-[#080808] rounded-[2px] p-2">
-            <div className="text-[11px] font-medium text-[#28C78A] mb-1">
+            <div className="text-caption font-medium text-[#28C78A] mb-1">
               Acceleration vs Cam Angle (g)
             </div>
             <div className="w-full h-[185px]">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={kinematicsData} margin={{ top: 4, right: 8, left: 0, bottom: 10 }}>
-                  <CartesianGrid stroke="#222222" strokeDasharray="2 2" />
-                  <XAxis dataKey="camDeg" tick={{ fill: '#94A3B8', fontSize: 10 }} stroke="#292929" />
-                  <YAxis tick={{ fill: '#94A3B8', fontSize: 10 }} stroke="#292929" width={42} />
-                  <Tooltip contentStyle={{ backgroundColor: '#111111', borderColor: '#292929', fontSize: '11px' }} />
-                  <ReferenceLine y={0} stroke="#333333" />
-                  <Line type="monotone" dataKey="accelG" name="Valve Accel (g)" stroke="#28C78A" strokeWidth={2} dot={false} />
+                  <CartesianGrid stroke={cp.grid} strokeDasharray="2 2" />
+                  <XAxis dataKey="camDeg" tick={{ fill: cp.tick, fontSize: axisFont }} stroke={cp.stroke} />
+                  <YAxis tick={{ fill: cp.tick, fontSize: axisFont }} stroke={cp.stroke} width={42} />
+                  <Tooltip contentStyle={{ backgroundColor: cp.tooltipBg, borderColor: cp.tooltipBorder, color: cp.tooltipColor, fontSize: `${axisFont + 1}px` }} />
+                  <ReferenceLine y={0} stroke={cp.zeroLine} />
+                  <Line type="monotone" dataKey="accelG" name="Valve Accel (g)" stroke={cp.green} strokeWidth={2} dot={false} />
                 </LineChart>
               </ResponsiveContainer>
             </div>
           </div>
 
           <div className="border border-[#292929] bg-[#080808] rounded-[2px] p-2">
-            <div className="text-[11px] font-medium text-[#FF9B45] mb-1">
+            <div className="text-caption font-medium text-[#FF9B45] mb-1">
               Jerk vs Cam Angle ({jerkUnit})
             </div>
             <div className="w-full h-[185px]">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={kinematicsData} margin={{ top: 4, right: 8, left: 0, bottom: 10 }}>
-                  <CartesianGrid stroke="#222222" strokeDasharray="2 2" />
-                  <XAxis dataKey="camDeg" tick={{ fill: '#94A3B8', fontSize: 10 }} stroke="#292929" />
-                  <YAxis tick={{ fill: '#94A3B8', fontSize: 10 }} stroke="#292929" width={46} />
-                  <Tooltip contentStyle={{ backgroundColor: '#111111', borderColor: '#292929', fontSize: '11px' }} />
-                  <ReferenceLine y={0} stroke="#333333" />
-                  <Line type="monotone" dataKey="jerkMs3" name={`Valve Jerk (${jerkUnit})`} stroke="#FF9B45" strokeWidth={2} dot={false} />
+                  <CartesianGrid stroke={cp.grid} strokeDasharray="2 2" />
+                  <XAxis dataKey="camDeg" tick={{ fill: cp.tick, fontSize: axisFont }} stroke={cp.stroke} />
+                  <YAxis tick={{ fill: cp.tick, fontSize: axisFont }} stroke={cp.stroke} width={46} />
+                  <Tooltip contentStyle={{ backgroundColor: cp.tooltipBg, borderColor: cp.tooltipBorder, color: cp.tooltipColor, fontSize: `${axisFont + 1}px` }} />
+                  <ReferenceLine y={0} stroke={cp.zeroLine} />
+                  <Line type="monotone" dataKey="jerkMs3" name={`Valve Jerk (${jerkUnit})`} stroke={cp.orange} strokeWidth={2} dot={false} />
                 </LineChart>
               </ResponsiveContainer>
             </div>
+          </div>
           </div>
         </div>
       )}
@@ -1332,12 +1467,12 @@ export function CamshaftChartsPanel({
               <div className="text-xs font-semibold text-[#F5F5F5]">
                 Mechanic Workshop Lobe Curvature &amp; OEM Regrind (Papas) Blueprint
               </div>
-              <div className="text-[11px] text-[#94A3B8] text-justify leading-relaxed">
+              <div className="text-caption text-[#94A3B8] text-justify leading-relaxed">
                 Overlay compares Modified Lobe vs OEM Blank curvature radius rho_cam and dial-indicator lift table.
               </div>
             </div>
             <div
-              className={`px-2 py-1 text-[11px] font-mono-num rounded-[2px] border text-center sm:text-left w-full sm:w-auto ${
+              className={`px-2 py-1 text-caption font-mono-num rounded-[2px] border text-center sm:text-left w-full sm:w-auto ${
                 regrindReport.canRegrindWithoutWeld
                   ? 'border-[#28C78A]/60 bg-[#28C78A]/10 text-[#28C78A]'
                   : 'border-[#F2B84B]/60 bg-[#F2B84B]/10 text-[#F2B84B]'
@@ -1353,6 +1488,7 @@ export function CamshaftChartsPanel({
             {/* Zoomed 2D Lobe Curvature & OEM Regrind Overlay SVG + Compact Legend */}
             <div className="w-60 mx-auto space-y-1">
               <svg
+                data-preserve-dark="true"
                 viewBox="0 0 240 240"
                 className="w-60 h-60 bg-[#0A0A0A] border border-[#292929] rounded-[2px]"
                 role="img"
@@ -1368,7 +1504,6 @@ export function CamshaftChartsPanel({
                   );
                   const sc = 92 / Math.max(10, maxR);
                   const oemPts = baselineAnalysis.intakeProfile
-                    .filter((_, idx) => idx % 2 === 0)
                     .map((p) => `${(cx + p.camYMm * sc).toFixed(1)},${(cy - p.camXMm * sc).toFixed(1)}`)
                     .join(' ');
                   const rBasePx = params.baseCircleDiameterMm * 0.5 * sc;
@@ -1387,10 +1522,9 @@ export function CamshaftChartsPanel({
                       <line x1={cx} y1={12} x2={cx} y2={228} stroke="#1F2937" />
                       <line x1={12} y1={cy} x2={228} y2={cy} stroke="#1F2937" />
                       <polygon points={oemPts} fill="none" stroke="#94A3B8" strokeDasharray="4 3" strokeWidth={1.3} />
-                      {analysis.intakeProfile.slice(0, -1).map((p, idx) => {
-                        const n = analysis.intakeProfile[idx + 1];
-                        if (!n || idx % 2 !== 0) return null;
-                        const n2 = analysis.intakeProfile[Math.min(analysis.intakeProfile.length - 1, idx + 2)];
+                      {analysis.intakeProfile.map((p, idx) => {
+                        const next = analysis.intakeProfile[(idx + 1) % analysis.intakeProfile.length];
+                        if (!next) return null;
                         const col =
                           p.camCurvatureRadiusMm <= 0
                             ? '#EF4444'
@@ -1402,8 +1536,8 @@ export function CamshaftChartsPanel({
                             key={idx}
                             x1={cx + p.camYMm * sc}
                             y1={cy - p.camXMm * sc}
-                            x2={cx + n2.camYMm * sc}
-                            y2={cy - n2.camXMm * sc}
+                            x2={cx + next.camYMm * sc}
+                            y2={cy - next.camXMm * sc}
                             stroke={col}
                             strokeWidth={2}
                           />
@@ -1415,11 +1549,11 @@ export function CamshaftChartsPanel({
                   );
                 })()}
               </svg>
-              <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 text-[9px] font-mono-num text-[#94A3B8]">
+              <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 text-micro font-mono-num text-[#94A3B8]">
                 <span>Dashed: OEM</span>
                 <span className="text-[#00D9FF]">Cyan: Safe</span>
                 <span className="text-[#F2B84B]">Amber: Phi&gt;28</span>
-                <span className="text-[#FCA5A5]">Red: Undercut</span>
+                <span className="text-[#EF5350]">Red: Undercut</span>
               </div>
             </div>
 
@@ -1433,7 +1567,7 @@ export function CamshaftChartsPanel({
                       key={sh.id}
                       type="button"
                       onClick={() => onSelectShaftId(isSel ? 'all' : sh.id)}
-                      className={`text-left p-2 rounded-[2px] border font-mono-num text-[10px] space-y-0.5 transition-colors ${
+                      className={`text-left p-2 rounded-[2px] border font-mono-num text-2xs space-y-0.5 transition-colors ${
                         isSel
                           ? 'border-[#00D9FF] bg-[#00D9FF]/12 text-[#F5F5F5]'
                           : 'border-[#292929] bg-[#111111] text-[#D4D4D4] hover:border-[#00D9FF]/60'
@@ -1456,7 +1590,7 @@ export function CamshaftChartsPanel({
 
               {/* Workshop Dial-Indicator Lift & Radius Table */}
               <div className="border border-[#292929] bg-[#0B0B0B] rounded-[2px] max-h-[155px] overflow-y-auto">
-                <table className="w-full text-left border-collapse font-mono-num text-[10px]">
+                <table className="w-full text-left border-collapse font-mono-num text-2xs">
                   <thead className="sticky top-0 bg-[#141414] text-[#94A3B8] border-b border-[#292929]">
                     <tr>
                       <th className="px-2 py-1">Cam deg</th>
@@ -1512,7 +1646,7 @@ export function CamshaftChartsPanel({
                 <div className="text-xs font-semibold text-[#F5F5F5]">
                   Monotone Cubic Hermite Custom Cam Profile Editor
                 </div>
-                <div className="text-[11px] text-[#94A3B8] text-justify leading-relaxed">
+                <div className="text-caption text-[#94A3B8] text-justify leading-relaxed">
                   Edit normalized rise checkpoints u in (0..1) from seat opening (0,0) to peak nose (1,1).
                 </div>
               </div>
@@ -1523,7 +1657,7 @@ export function CamshaftChartsPanel({
                   <button
                     type="button"
                     onClick={() => onChangeMotionLaw('custom_spline')}
-                    className="w-full sm:w-auto min-h-[32px] sm:min-h-[28px] px-2.5 text-[11px] font-semibold rounded-[2px] border border-[#00D9FF] bg-[#00D9FF]/15 text-[#00D9FF] inline-flex items-center justify-center text-center"
+                    className="w-full sm:w-auto min-h-[36px] sm:min-h-[28px] px-2.5 text-caption font-semibold rounded-[2px] border border-[#00D9FF] bg-[#00D9FF]/15 text-[#00D9FF] inline-flex items-center justify-center text-center"
                   >
                     Activate Custom Spline Law
                   </button>
@@ -1531,7 +1665,7 @@ export function CamshaftChartsPanel({
                 <button
                   type="button"
                   onClick={() => onChangeSplinePoints([...DEFAULT_CUSTOM_SPLINE_POINTS])}
-                  className="w-full sm:w-auto min-h-[32px] sm:min-h-[28px] inline-flex items-center justify-center gap-1 px-2 text-[11px] rounded-[2px] border border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF]"
+                  className="w-full sm:w-auto min-h-[36px] sm:min-h-[28px] inline-flex items-center justify-center gap-1 px-2 text-caption rounded-[2px] border border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF]"
                 >
                   <RotateCcw className="w-3 h-3" aria-hidden="true" />
                   <span>Reset Points</span>
@@ -1541,7 +1675,7 @@ export function CamshaftChartsPanel({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               {params.customSplinePoints.map((pt, idx) => (
-                <div key={idx} className="bg-[#141414] border border-[#292929] p-2 rounded-[2px] space-y-1 text-[11px]">
+                <div key={idx} className="bg-[#141414] border border-[#292929] p-2 rounded-[2px] space-y-1 text-caption">
                   <div className="flex items-center justify-between font-mono-num">
                     <span className="text-[#00D9FF]">Knot {idx + 1}: u = {pt.u.toFixed(2)}</span>
                     <span className="text-[#28C78A]">y = {(pt.liftFrac * 100).toFixed(0)}%</span>

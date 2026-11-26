@@ -1,6 +1,19 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { AlertTriangle, Check, CheckCircle2, ChevronDown, Info, RotateCcw, Search, X, XCircle } from 'lucide-react';
+import {
+  AlertTriangle,
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  Info,
+  PanelRightClose,
+  PanelRightOpen,
+  RotateCcw,
+  Search,
+  Sliders,
+  X,
+  XCircle,
+} from 'lucide-react';
 import { PROVENANCE_LABELS, type ResultProvenance } from '@/types/engineering';
 import type {
   CoupledParameterSuggestion,
@@ -29,7 +42,7 @@ export function FitStatusBadge({
   };
   return (
     <span
-      className={`inline-flex items-center border px-1.5 py-0.5 text-[10px] font-mono-num font-semibold tracking-tight rounded-[2px] shrink-0 ${styles[status]}`}
+      className={`inline-flex items-center border px-1.5 py-0.5 text-2xs font-mono-num font-semibold tracking-tight rounded-[2px] shrink-0 ${styles[status]}`}
     >
       {text ?? fallbackLabel[status]}
     </span>
@@ -227,14 +240,18 @@ export function CadDropdown<T extends string | number>({
           top: menuStyle.top,
           bottom: menuStyle.bottom,
         }}
-        className="z-[80] bg-[#111111] border border-[#00D9FF]/50 rounded-[2px] shadow-2xl overflow-hidden"
+        className={`z-[80] bg-[#111111] border border-[#00D9FF]/50 rounded-[2px] shadow-2xl overflow-hidden ${
+          menuStyle.bottom !== undefined
+            ? 'animate-craftlab-dropdown-up'
+            : 'animate-craftlab-dropdown-down'
+        }`}
       >
         {(searchable || (categories && categories.length > 0)) && (
           <div className="p-1.5 border-b border-[#292929] bg-[#0B0D10] space-y-1.5">
             {searchable && (
               <div className="relative flex items-center">
                 <Search
-                  className="w-3.5 h-3.5 text-[#8A8A8A] absolute left-2 pointer-events-none"
+                  className="w-3.5 h-3.5 text-[#A1A1AA] absolute left-2 pointer-events-none"
                   aria-hidden="true"
                 />
                 <input
@@ -244,14 +261,14 @@ export function CadDropdown<T extends string | number>({
                   placeholder={searchPlaceholder ?? 'Cari...'}
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  className="w-full bg-[#141414] border border-[#292929] pl-7 pr-6 py-1 text-[11px] text-[#F5F5F5] rounded-[2px] placeholder:text-[#6B7280] focus:border-[#00D9FF] outline-none"
+                  className="w-full bg-[#141414] border border-[#292929] pl-7 pr-6 py-1 text-caption text-[#F5F5F5] rounded-[2px] placeholder:text-[#6B7280] focus:border-[#00D9FF] outline-none"
                 />
                 {query && (
                   <button
                     type="button"
                     onClick={() => setQuery('')}
                     aria-label={`Hapus pencarian ${ariaLabel}`}
-                    className="absolute right-1.5 text-[#8A8A8A] hover:text-[#F5F5F5]"
+                    className="absolute right-1.5 text-[#A1A1AA] hover:text-[#F5F5F5]"
                   >
                     <X className="w-3 h-3" aria-hidden="true" />
                   </button>
@@ -266,7 +283,7 @@ export function CadDropdown<T extends string | number>({
                     key={cat.id}
                     type="button"
                     onClick={() => setActiveCategory(cat.id)}
-                    className={`px-1.5 py-0.5 text-[10px] rounded-[2px] border transition-colors ${
+                    className={`px-1.5 py-0.5 text-2xs rounded-[2px] border transition-colors ${
                       activeCategory === cat.id
                         ? 'border-[#00D9FF] bg-[#00D9FF]/15 text-[#00D9FF] font-semibold'
                         : 'border-[#292929] bg-[#141414] text-[#9CA3AF] hover:border-[#00D9FF]/50'
@@ -285,7 +302,7 @@ export function CadDropdown<T extends string | number>({
           className="overflow-y-auto overscroll-contain py-1"
         >
           {filteredOptions.length === 0 ? (
-            <div className="px-2.5 py-2 text-[11px] text-[#8A8A8A]">
+            <div className="px-2.5 py-2 text-caption text-[#A1A1AA]">
               Tidak ada opsi yang cocok.
             </div>
           ) : (
@@ -310,7 +327,7 @@ export function CadDropdown<T extends string | number>({
                   <span className="leading-snug break-words min-w-0">{opt.label}</span>
                   <span className="flex items-center gap-1 shrink-0">
                     {opt.badge && (
-                      <span className="text-[10px] font-mono-num text-[#8A8A8A] border border-[#292929] px-1 rounded-[2px]">
+                      <span className="text-2xs font-mono-num text-[#A1A1AA] border border-[#292929] px-1 rounded-[2px]">
                         {opt.badge}
                       </span>
                     )}
@@ -335,7 +352,7 @@ export function CadDropdown<T extends string | number>({
         aria-pressed={ariaPressed}
         title={ariaLabel}
         onClick={() => setOpen((o) => !o)}
-        className={`w-full min-h-[36px] md:min-h-[30px] inline-flex items-center justify-between gap-1.5 px-2.5 py-1 text-[11px] font-medium rounded-[2px] border transition-colors ${
+        className={`w-full min-h-[36px] md:min-h-[30px] inline-flex items-center justify-between gap-1.5 px-2.5 py-1 text-caption font-medium rounded-[2px] border transition-[color,background-color,border-color,transform] duration-150 ease-out active:scale-[0.99] ${
           activeHighlight || open
             ? 'border-[#00D9FF] bg-[#171717] text-[#00D9FF]'
             : 'border-[#292929] bg-[#141414] text-[#F5F5F5] hover:border-[#00D9FF]/60'
@@ -343,7 +360,7 @@ export function CadDropdown<T extends string | number>({
       >
         <span className="truncate">{labelText}</span>
         <ChevronDown
-          className={`w-3.5 h-3.5 shrink-0 transition-transform ${open ? 'rotate-180 text-[#00D9FF]' : 'text-[#8A8A8A]'}`}
+          className={`w-3.5 h-3.5 shrink-0 transition-transform duration-200 ease-out ${open ? 'rotate-180 text-[#00D9FF]' : 'text-[#A1A1AA]'}`}
           aria-hidden="true"
         />
       </button>
@@ -368,7 +385,7 @@ export function ResetButton({
       onClick={onClick}
       title={title}
       aria-label={title}
-      className="min-h-[28px] inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] border border-[#292929] bg-[#171717] text-[11px] text-[#D4D4D4] hover:border-[#00D9FF] hover:text-[#00D9FF]"
+      className="min-h-[36px] sm:min-h-[28px] inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] border border-[#292929] bg-[#171717] text-caption text-[#D4D4D4] hover:border-[#00D9FF] hover:text-[#00D9FF]"
     >
       <RotateCcw className="w-3 h-3" aria-hidden="true" />
       <span>{label}</span>
@@ -403,7 +420,7 @@ export function ProvenanceTag({
 
   return (
     <span
-      className={`inline-flex items-center border px-1.5 py-0.5 text-[11px] font-medium tracking-tight rounded-[2px] ${styles[provenance]}`}
+      className={`inline-flex items-center border px-1.5 py-0.5 text-caption font-medium tracking-tight rounded-[2px] ${styles[provenance]}`}
       title={PROVENANCE_LABELS[provenance]}
     >
       {compact ? shortLabels[provenance] : PROVENANCE_LABELS[provenance]}
@@ -418,6 +435,8 @@ export function Panel({
   children,
   className = '',
   noPadding = false,
+  collapsible = false,
+  defaultCollapsed = false,
 }: {
   title?: string;
   subtitle?: string;
@@ -425,25 +444,47 @@ export function Panel({
   children: React.ReactNode;
   className?: string;
   noPadding?: boolean;
+  collapsible?: boolean;
+  defaultCollapsed?: boolean;
 }) {
+  const [isCollapsed, setIsCollapsed] = useState(defaultCollapsed);
+
   return (
     <section className={`bg-[#111111] border border-[#292929] rounded-[3px] min-w-0 ${className}`}>
       {(title || action) && (
-        <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-[#292929] bg-[#141414]">
-          <div className="min-w-0">
-            {title && (
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-[#F5F5F5] truncate">
-                {title}
-              </h2>
+        <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 border-b border-[#292929] bg-[#141414]">
+          <div className="min-w-0 flex items-start gap-1.5">
+            {collapsible && (
+              <button
+                type="button"
+                onClick={() => setIsCollapsed((c) => !c)}
+                aria-expanded={!isCollapsed}
+                aria-label={`${isCollapsed ? 'Expand' : 'Collapse'} ${title ?? 'panel'}`}
+                className="mt-0.5 min-h-[24px] min-w-[24px] inline-flex items-center justify-center rounded-[2px] border border-[#292929] bg-[#111111] text-[#A1A1AA] hover:text-[#00D9FF] hover:border-[#00D9FF]/60 shrink-0"
+              >
+                <ChevronDown
+                  className={`w-3.5 h-3.5 transition-transform duration-200 ease-out ${isCollapsed ? '-rotate-90' : ''}`}
+                  aria-hidden="true"
+                />
+              </button>
             )}
-            {subtitle && (
-              <p className="text-xs text-[#8A8A8A] truncate mt-0.5">{subtitle}</p>
-            )}
+            <div className="min-w-0">
+              {title && (
+                <h2 className="text-xs font-semibold uppercase tracking-wider text-[#F5F5F5] truncate">
+                  {title}
+                </h2>
+              )}
+              {subtitle && (
+                <p className="text-xs text-[#A1A1AA] truncate mt-0.5">{subtitle}</p>
+              )}
+            </div>
           </div>
           {action && <div className="shrink-0 flex items-center gap-1.5">{action}</div>}
         </div>
       )}
-      <div className={noPadding ? '' : 'p-3'}>{children}</div>
+      {!isCollapsed && (
+        <div className={`${noPadding ? '' : 'p-3'} animate-craftlab-expand`}>{children}</div>
+      )}
     </section>
   );
 }
@@ -455,6 +496,7 @@ export function MetricCell({
   provenance,
   status,
   subtext,
+  labelExtra,
 }: {
   label: string;
   value: string;
@@ -462,6 +504,7 @@ export function MetricCell({
   provenance?: ResultProvenance;
   status?: 'ok' | 'warning' | 'error';
   subtext?: string;
+  labelExtra?: React.ReactNode;
 }) {
   const statusBorder =
     status === 'error'
@@ -484,16 +527,21 @@ export function MetricCell({
   return (
     <div className={`bg-[#171717] border ${statusBorder} rounded-[2px] px-2.5 py-2 min-w-0`}>
       <div className="flex items-center justify-between gap-1.5 mb-1">
-        <span className="text-[11px] font-medium text-[#8A8A8A] truncate">{label}</span>
-        {provenance && <ProvenanceTag provenance={provenance} compact />}
+        <span className="text-caption font-medium text-[#A1A1AA] truncate">{label}</span>
+        {(labelExtra || provenance) && (
+          <div className="flex items-center gap-1 shrink-0">
+            {labelExtra}
+            {provenance && <ProvenanceTag provenance={provenance} compact />}
+          </div>
+        )}
       </div>
       <div className="flex items-baseline gap-1 min-w-0">
         <span className={`font-mono-num text-base font-semibold truncate ${valueColor}`}>
           {value}
         </span>
-        {unit && <span className="font-mono-num text-xs text-[#8A8A8A] shrink-0">{unit}</span>}
+        {unit && <span className="font-mono-num text-xs text-[#A1A1AA] shrink-0">{unit}</span>}
       </div>
-      {subtext && <div className="text-[11px] text-[#8A8A8A] mt-0.5 truncate">{subtext}</div>}
+      {subtext && <div className="text-caption text-[#A1A1AA] mt-0.5 truncate">{subtext}</div>}
     </div>
   );
 }
@@ -528,7 +576,7 @@ export function AlertBanner({
       {icons[tone]}
       <div className="min-w-0 flex-1">
         {title && <div className="font-semibold text-[#F5F5F5] mb-0.5">{title}</div>}
-        <p className="text-[#D4D4D4] text-justify leading-relaxed">{message}</p>
+        <p className="text-[#D4D4D4] text-left leading-relaxed">{message}</p>
       </div>
     </div>
   );
@@ -546,7 +594,7 @@ export function EmptyState({
   return (
     <div className="border border-dashed border-[#292929] bg-[#0D0D0D] rounded-[3px] p-6 text-center">
       <h3 className="text-sm font-semibold text-[#F5F5F5]">{title}</h3>
-      <p className="text-xs text-[#8A8A8A] mt-1 max-w-md mx-auto leading-relaxed">{description}</p>
+      <p className="text-xs text-[#A1A1AA] mt-1 max-w-md mx-auto leading-relaxed">{description}</p>
       {action && <div className="mt-4 flex justify-center">{action}</div>}
     </div>
   );
@@ -578,13 +626,13 @@ export function Modal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 animate-craftlab-fade-in"
       role="dialog"
       aria-modal="true"
       aria-label={title}
     >
       <div
-        className={`w-full ${maxWidth} bg-[#111111] border border-[#292929] rounded-[3px] max-h-[90dvh] flex flex-col`}
+        className={`w-full ${maxWidth} bg-[#111111] border border-[#292929] rounded-[3px] max-h-[90dvh] flex flex-col animate-craftlab-modal-in shadow-2xl`}
       >
         <div className="flex items-center justify-between px-4 py-3 border-b border-[#292929] bg-[#141414]">
           <h2 className="text-sm font-semibold text-[#F5F5F5]">{title}</h2>
@@ -592,7 +640,7 @@ export function Modal({
             type="button"
             onClick={onClose}
             aria-label={`Close ${title}`}
-            className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-[2px] text-[#8A8A8A] hover:text-[#F5F5F5] hover:bg-[#1E1E1E]"
+            className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-[2px] text-[#A1A1AA] hover:text-[#F5F5F5] hover:bg-[#1E1E1E]"
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
@@ -750,6 +798,7 @@ export function SafeRangeSlider({
 export function NumberInputRow({
   id,
   label,
+  labelExtra,
   value,
   unit,
   min,
@@ -763,6 +812,7 @@ export function NumberInputRow({
 }: {
   id: string;
   label: string;
+  labelExtra?: React.ReactNode;
   value: number;
   unit: string;
   min?: number;
@@ -774,8 +824,23 @@ export function NumberInputRow({
   defaultValue?: number;
   onApplySuggestion?: (suggestion: CoupledParameterSuggestion) => void;
 }) {
-  const inputBorder =
-    health?.status === 'critical'
+  const [draft, setDraft] = useState<string | null>(null);
+  const [inputError, setInputError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setDraft((prev) => {
+      if (prev === null) return null;
+      const parsedPrev = Number(prev);
+      return Number.isFinite(parsedPrev) && Math.abs(parsedPrev - value) < 1e-9 ? prev : null;
+    });
+    if (Number.isFinite(value)) {
+      setInputError(null);
+    }
+  }, [value]);
+
+  const inputBorder = inputError
+    ? 'border-[#EF5350]'
+    : health?.status === 'critical'
       ? 'border-[#EF5350]'
       : health?.status === 'over'
         ? 'border-[#FF9B45]'
@@ -790,41 +855,90 @@ export function NumberInputRow({
     <div className="space-y-1">
       <div className="flex items-center justify-between gap-1.5">
         <div className="flex items-center gap-1.5 min-w-0">
-          <label htmlFor={id} className="text-xs text-[#D4D4D4] truncate">
+          <label htmlFor={id} className="text-xs text-[#E5E7EB] truncate">
             {label}
           </label>
+          {labelExtra}
           {health && <FitStatusBadge status={health.status} text={health.badgeText} />}
         </div>
         <div className="flex items-center gap-1 shrink-0">
           {isModified && defaultValue !== undefined && (
             <button
               type="button"
-              onClick={() => onChange(defaultValue)}
+              onClick={() => {
+                setDraft(null);
+                setInputError(null);
+                onChange(defaultValue);
+              }}
               title={`Reset ${label} to default (${defaultValue} ${unit})`}
               aria-label={`Reset ${label} to default`}
-              className="min-h-[24px] min-w-[24px] inline-flex items-center justify-center rounded-[2px] text-[#8A8A8A] hover:text-[#00D9FF] hover:bg-[#1E1E1E]"
+              className="min-h-[36px] min-w-[36px] sm:min-h-[26px] sm:min-w-[26px] inline-flex items-center justify-center rounded-[2px] text-[#A1A1AA] hover:text-[#00D9FF] hover:bg-[#1E1E1E]"
             >
-              <RotateCcw className="w-3 h-3" aria-hidden="true" />
+              <RotateCcw className="w-3.5 h-3.5 sm:w-3 sm:h-3" aria-hidden="true" />
             </button>
           )}
           <input
             id={id}
             type="number"
-            value={Number.isFinite(value) ? value : 0}
+            value={draft !== null ? draft : Number.isFinite(value) ? String(value) : '0'}
             min={min}
             max={max}
             step={step}
             disabled={disabled}
+            aria-invalid={inputError ? true : undefined}
             onChange={(e) => {
-              const parsed = parseFloat(e.target.value);
-              if (Number.isFinite(parsed)) onChange(parsed);
+              const raw = e.target.value;
+              setDraft(raw);
+              if (raw.trim() === '') {
+                setInputError(`${label} requires a finite number.`);
+                return;
+              }
+              const parsed = Number(raw);
+              if (!Number.isFinite(parsed)) {
+                setInputError(`${label} must be a finite number.`);
+                return;
+              }
+              if (min !== undefined && parsed < min) {
+                setInputError(
+                  `${label} must be >= ${min}${max !== undefined ? ` and <= ${max}` : ''} ${unit}.`.trim()
+                );
+                return;
+              }
+              if (max !== undefined && parsed > max) {
+                setInputError(
+                  `${label} must be ${min !== undefined ? `>= ${min} and ` : ''}<= ${max} ${unit}.`.trim()
+                );
+                return;
+              }
+              setInputError(null);
+              onChange(parsed);
+            }}
+            onBlur={() => {
+              if (draft === null) return;
+              const parsed = Number(draft);
+              const outOfRange =
+                draft.trim() === '' ||
+                !Number.isFinite(parsed) ||
+                (min !== undefined && parsed < min) ||
+                (max !== undefined && parsed > max);
+              if (outOfRange) {
+                setDraft(null);
+              }
             }}
             onWheel={(e) => e.currentTarget.blur()}
-            className={`w-20 bg-[#080808] border ${inputBorder} rounded-[2px] px-2 py-1 text-right font-mono-num text-xs text-[#F5F5F5] focus:border-[#00D9FF] disabled:opacity-50`}
+            className={`w-20 sm:w-24 bg-[#080808] border ${inputBorder} rounded-[2px] px-2 py-1.5 text-right font-mono-num text-xs text-[#F5F5F5] focus:border-[#00D9FF] disabled:opacity-50`}
           />
-          <span className="font-mono-num text-[11px] text-[#8A8A8A] w-8">{unit}</span>
+          <span className="font-mono-num text-caption text-[#A1A1AA] w-8">{unit}</span>
         </div>
       </div>
+      {inputError && (
+        <div
+          role="alert"
+          className="text-caption text-[#FCA5A5] bg-[#EF5350]/10 border border-[#EF5350]/45 rounded-[2px] px-2 py-1 text-left"
+        >
+          {inputError}
+        </div>
+      )}
       {min !== undefined && max !== undefined && (
         <SafeRangeSlider
           ariaLabel={`${label} slider`}
@@ -838,7 +952,7 @@ export function NumberInputRow({
         />
       )}
       {health && (
-        <div className="flex flex-wrap items-center justify-between gap-1 text-[10px] text-[#8A8A8A]">
+        <div className="flex flex-wrap items-center justify-between gap-1 text-2xs text-[#A1A1AA]">
           <span className="font-mono-num">Ideal: {health.recommendedRange}</span>
           <span className="truncate" title={health.reference}>
             Ref: {health.reference}
@@ -847,38 +961,119 @@ export function NumberInputRow({
       )}
       {health && health.status !== 'optimal' && (
         <div
-          className={`text-[11px] text-justify leading-relaxed px-2 py-1 rounded-[2px] border ${
+          className={`text-caption text-left leading-relaxed px-2 py-1 rounded-[2px] border ${
             health.status === 'critical'
               ? 'bg-[#EF5350]/10 border-[#EF5350]/40 text-[#F5F5F5]'
               : 'bg-[#F2B84B]/8 border-[#F2B84B]/35 text-[#D4D4D4]'
           }`}
         >
           {health.reason}{' '}
-          <span className="font-mono-num text-[#8A8A8A]">(Ref: {health.recommendedRange})</span>
+          <span className="font-mono-num text-[#A1A1AA]">(Ref: {health.recommendedRange})</span>
         </div>
       )}
       {health?.suggestions && health.suggestions.length > 0 && (
         <div className="space-y-1 bg-[#0A1116] border border-[#00D9FF]/35 rounded-[2px] p-1.5">
           {health.suggestions.map((sug) => (
-            <div key={sug.id} className="space-y-0.5 text-[11px] leading-snug">
+            <div key={sug.id} className="space-y-0.5 text-caption leading-snug">
               <div className="flex items-start justify-between gap-1.5">
                 <span className="font-medium text-[#00D9FF]">{sug.actionText}</span>
                 {onApplySuggestion && (
                   <button
                     type="button"
                     onClick={() => onApplySuggestion(sug)}
-                    className="shrink-0 px-1.5 py-0.5 text-[10px] font-semibold rounded-[2px] border border-[#00D9FF]/60 bg-[#00D9FF]/15 text-[#00D9FF] hover:bg-[#00D9FF]/25"
+                    className="min-h-[36px] sm:min-h-[24px] shrink-0 px-1.5 py-0.5 text-2xs font-semibold rounded-[2px] border border-[#00D9FF]/60 bg-[#00D9FF]/15 text-[#00D9FF] hover:bg-[#00D9FF]/25"
                   >
                     Terapkan
                   </button>
                 )}
               </div>
-              <div className="text-[10px] text-[#D4D4D4] text-justify leading-relaxed">{sug.rationale}</div>
-              <div className="text-[10px] text-[#8A8A8A]">Jurnal: {sug.journalReference}</div>
+              <div className="text-2xs text-[#D4D4D4] text-left leading-relaxed">{sug.rationale}</div>
+              <div className="text-2xs text-[#A1A1AA]">Jurnal: {sug.journalReference}</div>
             </div>
           ))}
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * Shared sticky, collapsible, width-adjustable right parameter inspector rail
+ * used across all desktop 3D Studio workspaces.
+ */
+export function StudioInspectorSidebar({
+  ariaLabel,
+  title,
+  titleAs = 'div',
+  collapsed,
+  widthMode = 'standard',
+  onToggleCollapsed,
+  topContent,
+  scrollRef,
+  children,
+}: {
+  ariaLabel: string;
+  title: string;
+  titleAs?: 'div' | 'h1';
+  collapsed: boolean;
+  widthMode?: 'standard' | 'wide';
+  onToggleCollapsed: () => void;
+  topContent?: React.ReactNode;
+  scrollRef?: React.RefObject<HTMLDivElement>;
+  children: React.ReactNode;
+}) {
+  if (collapsed) {
+    return (
+      <aside
+        aria-label={ariaLabel}
+        className="w-10 shrink-0 bg-[#0D0D0D] border-l border-[#292929] h-full min-h-0 flex flex-col items-center pt-2 gap-2 animate-craftlab-fade-in"
+      >
+        <button
+          type="button"
+          onClick={onToggleCollapsed}
+          aria-label="Show parameter inspector"
+          title="Show Parameter Inspector"
+          className="min-h-[34px] min-w-[34px] inline-flex items-center justify-center rounded-[2px] border border-[#292929] bg-[#141414] text-[#D4D4D4] hover:text-[#00D9FF] hover:border-[#00D9FF]/60 transition-[color,background-color,border-color,transform] duration-150 ease-out active:scale-95"
+        >
+          <PanelRightOpen className="w-4 h-4" aria-hidden="true" />
+        </button>
+      </aside>
+    );
+  }
+
+  const HeadingTag = titleAs === 'h1' ? 'h1' : 'div';
+  const widthCls =
+    widthMode === 'wide' ? 'w-[380px] xl:w-[440px]' : 'w-[340px] xl:w-[376px]';
+
+  return (
+    <aside
+      aria-label={ariaLabel}
+      className={`${widthCls} shrink-0 bg-[#0D0D0D] border-l border-[#292929] h-full min-h-0 overflow-hidden flex flex-col animate-craftlab-inspector-in`}
+    >
+      <div className="px-3.5 py-2.5 border-b border-[#292929] bg-[#111111] flex items-center justify-between gap-2 shrink-0">
+        <HeadingTag className="text-xs font-semibold uppercase tracking-wider text-[#F5F5F5] flex items-center gap-1.5 min-w-0">
+          <Sliders className="w-3.5 h-3.5 text-[#00D9FF] shrink-0" aria-hidden="true" />
+          <span className="truncate">{title}</span>
+        </HeadingTag>
+        <button
+          type="button"
+          onClick={onToggleCollapsed}
+          aria-label="Hide parameter inspector"
+          title="Hide Parameter Inspector"
+          className="min-h-[28px] min-w-[28px] inline-flex items-center justify-center gap-1 px-1.5 rounded-[2px] border border-[#292929] bg-[#141414] text-caption text-[#A1A1AA] hover:text-[#00D9FF] hover:border-[#00D9FF]/60 shrink-0 transition-[color,background-color,border-color,transform] duration-150 ease-out active:scale-95"
+        >
+          <PanelRightClose className="w-3.5 h-3.5" aria-hidden="true" />
+          <span className="hidden xl:inline">Hide</span>
+        </button>
+      </div>
+      {topContent && (
+        <div className="px-3 py-2 border-b border-[#292929] bg-[#0B0D10] shrink-0">
+          {topContent}
+        </div>
+      )}
+      <div ref={scrollRef} className="p-3 overflow-y-auto overscroll-contain flex-1 min-h-0">
+        {children}
+      </div>
+    </aside>
   );
 }

@@ -2,10 +2,24 @@ import React, { useState } from 'react';
 import { Download, RotateCcw } from 'lucide-react';
 import { useAppStore } from '@/stores/useAppStore';
 import type { RoundingRule } from '@/core/engineering/unit-system';
-import { AlertBanner, CadDropdown, Panel, ResetButton, SafeRangeSlider } from '@/components/ui/CadPrimitives';
+import {
+  AlertBanner,
+  CadDropdown,
+  Panel,
+  ResetButton,
+  SafeRangeSlider,
+} from '@/components/ui/CadPrimitives';
 
 export function SettingsView() {
-  const { preferences, updatePreferences, resetPreferences, projects, jetEngineParams, resetAllLocalData, setViewport } = useAppStore();
+  const {
+    preferences,
+    updatePreferences,
+    resetPreferences,
+    projects,
+    jetEngineParams,
+    resetAllLocalData,
+    setViewport,
+  } = useAppStore();
   const [statusMsg, setStatusMsg] = useState('');
 
   const handleExportWorkspace = () => {
@@ -32,33 +46,200 @@ export function SettingsView() {
   };
 
   return (
-    <div className="p-3 sm:p-4 lg:p-5 space-y-4 max-w-[1000px] w-full mx-auto">
+    <div className="p-3 sm:p-4 lg:p-6 space-y-4 max-w-[1040px] w-full mx-auto">
       <div className="border-b border-[#292929] pb-3">
         <h1 className="text-lg sm:text-xl font-semibold text-[#F5F5F5]">Platform Settings</h1>
-        <p className="text-xs text-[#8A8A8A] mt-0.5">
-          Interface preferences persisted in LocalStorage; projects and custom libraries persisted in IndexedDB.
+        <p className="text-xs sm:text-sm text-[#A1A1AA] mt-0.5 text-left">
+          Interface readability, layout, and unit preferences persist in LocalStorage; projects and custom libraries persist in IndexedDB.
         </p>
       </div>
 
       {statusMsg && <AlertBanner tone="success" message={statusMsg} />}
 
       <Panel
-        title="Unit Display & Numerical Precision"
-        subtitle="All internal engineering computation remains strictly SI"
+        title="Workspace Layout & Readability (Desktop & Mobile)"
+        subtitle="Tune typography scale, collapsible navigation rail, and studio inspector width"
         action={
           <ResetButton
             label="Reset Defaults"
             title="Reset display and viewport preferences to defaults"
             onClick={() => {
               resetPreferences();
-              setStatusMsg('Display units and viewport preferences reset to default.');
+              setStatusMsg('Workspace layout, readability, and unit preferences reset to default.');
             }}
           />
         }
       >
+        <div className="space-y-4 text-xs">
+          <div className="space-y-1.5">
+            <span className="block text-[#E5E7EB] font-medium">
+              Visual Theme (Eye Comfort &amp; Anti-Silinder)
+            </span>
+            <div
+              role="group"
+              aria-label="Visual Theme (Eye Comfort & Anti-Silinder)"
+              className="grid grid-cols-1 sm:grid-cols-3 gap-1.5"
+            >
+              {(
+                [
+                  { id: 'dark', label: 'Dark CAD' },
+                  { id: 'soft_dark', label: 'Soft Dark (Anti-Silinder)' },
+                  { id: 'light', label: 'Light Mode' },
+                ] as const
+              ).map((opt) => {
+                const active = (preferences.uiTheme ?? 'dark') === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => {
+                      updatePreferences({ uiTheme: opt.id });
+                      setStatusMsg(`Visual theme set to ${opt.label}.`);
+                    }}
+                    className={`min-h-[38px] px-2.5 py-1.5 rounded-[2px] border text-xs font-medium transition-colors text-center ${
+                      active
+                        ? 'border-[#00D9FF] bg-[#00D9FF]/15 text-[#00D9FF]'
+                        : 'border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF]/50'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-caption text-[#A1A1AA] text-left">
+              Soft Dark memakai latar abu gelap lembut (#1A1D23) untuk mengurangi pendaran cahaya (halasi) pada mata silinder; Light Mode menyediakan mode terang kontras bersih di ruangan bercahaya.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="space-y-1.5">
+              <span className="block text-[#E5E7EB] font-medium">Interface Text Scale</span>
+              <div
+                role="group"
+                aria-label="Interface Text Scale"
+                className="grid grid-cols-3 gap-1.5"
+              >
+                {(
+                  [
+                    { id: 'compact', label: 'Compact 100%' },
+                    { id: 'comfortable', label: 'Comfortable 107%' },
+                    { id: 'large', label: 'Large 114%' },
+                  ] as const
+                ).map((opt) => {
+                  const active = (preferences.uiTextScale ?? 'compact') === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => {
+                        updatePreferences({ uiTextScale: opt.id });
+                        setStatusMsg(`Interface text scale set to ${opt.label}.`);
+                      }}
+                      className={`min-h-[38px] px-2 py-1.5 rounded-[2px] border text-xs font-medium transition-colors text-center ${
+                        active
+                          ? 'border-[#00D9FF] bg-[#00D9FF]/15 text-[#00D9FF]'
+                          : 'border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF]/50'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-caption text-[#A1A1AA] text-left">
+                Membesarkan semua label CAD kecil (9-11 px) hingga 12-14+ px sekaligus melonggarkan spasi baris untuk mata minus tanpa memengaruhi perhitungan SI.
+              </p>
+            </div>
+
+            <div className="space-y-1.5">
+              <span className="block text-[#E5E7EB] font-medium">Desktop Inspector Panel Width</span>
+              <div
+                role="group"
+                aria-label="Desktop Inspector Panel Width"
+                className="grid grid-cols-2 gap-1.5"
+              >
+                {(
+                  [
+                    { id: 'standard', label: 'Standard (360-380 px)' },
+                    { id: 'wide', label: 'Wide (420-440 px)' },
+                  ] as const
+                ).map((opt) => {
+                  const active = (preferences.inspectorWidth ?? 'standard') === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => {
+                        updatePreferences({ inspectorWidth: opt.id });
+                        setStatusMsg(`Desktop inspector width set to ${opt.label}.`);
+                      }}
+                      className={`min-h-[38px] px-2.5 py-1.5 rounded-[2px] border text-xs font-medium transition-colors text-center ${
+                        active
+                          ? 'border-[#00D9FF] bg-[#00D9FF]/15 text-[#00D9FF]'
+                          : 'border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF]/50'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-caption text-[#A1A1AA] text-left">
+                Lebar ekstra memudahkan membaca nama parameter panjang dan grafik 3D berdampingan.
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-[#292929]">
+            <label className="flex items-center gap-2.5 min-h-[38px]">
+              <input
+                type="checkbox"
+                checked={preferences.sidebarCollapsed}
+                onChange={(e) => updatePreferences({ sidebarCollapsed: e.target.checked })}
+                className="accent-[#00D9FF]"
+              />
+              <span className="text-[#F5F5F5]">Collapse navigation sidebar by default (Ctrl+B)</span>
+            </label>
+            <label className="flex items-center gap-2.5 min-h-[38px]">
+              <input
+                type="checkbox"
+                checked={Boolean(preferences.inspectorCollapsed)}
+                onChange={(e) => updatePreferences({ inspectorCollapsed: e.target.checked })}
+                className="accent-[#00D9FF]"
+              />
+              <span className="text-[#F5F5F5]">Hide desktop 3D studio right inspector by default</span>
+            </label>
+          </div>
+
+          <div className="bg-[#0D0D0D] border border-[#292929] rounded-[2px] px-3 py-2 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-caption text-[#A1A1AA]">
+            <span className="font-semibold text-[#E5E7EB]">Keyboard Shortcuts:</span>
+            <span className="inline-flex items-center gap-1.5">
+              <kbd className="font-mono-num px-1.5 py-0.5 border border-[#3A3A3A] bg-[#171717] text-[#F5F5F5] rounded-[2px]">
+                Ctrl+B / Cmd+B
+              </kbd>
+              <span>Toggle Sidebar Drawer / Rail</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <kbd className="font-mono-num px-1.5 py-0.5 border border-[#3A3A3A] bg-[#171717] text-[#F5F5F5] rounded-[2px]">
+                Esc
+              </kbd>
+              <span>Close Drawers, Modals &amp; Tooltips</span>
+            </span>
+          </div>
+        </div>
+      </Panel>
+
+      <Panel
+        title="Unit Display & Numerical Precision"
+        subtitle="All internal engineering computation remains strictly SI"
+      >
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
           <div>
-            <label htmlFor="pref-len" className="block text-[#D4D4D4] mb-1">
+            <label htmlFor="pref-len" className="block text-[#E5E7EB] mb-1">
               Preferred Length Display Unit
             </label>
             <CadDropdown
@@ -75,7 +256,7 @@ export function SettingsView() {
           </div>
 
           <div>
-            <label htmlFor="pref-mass" className="block text-[#D4D4D4] mb-1">
+            <label htmlFor="pref-mass" className="block text-[#E5E7EB] mb-1">
               Preferred Mass Display Unit
             </label>
             <CadDropdown
@@ -91,7 +272,7 @@ export function SettingsView() {
           </div>
 
           <div>
-            <label htmlFor="pref-round" className="block text-[#D4D4D4] mb-1">
+            <label htmlFor="pref-round" className="block text-[#E5E7EB] mb-1">
               Numerical Rounding Rule
             </label>
             <CadDropdown
@@ -107,7 +288,7 @@ export function SettingsView() {
           </div>
 
           <div>
-            <label htmlFor="pref-prec" className="block text-[#D4D4D4] mb-1">
+            <label htmlFor="pref-prec" className="block text-[#E5E7EB] mb-1">
               Precision Digits ({preferences.precisionDigits})
             </label>
             <SafeRangeSlider

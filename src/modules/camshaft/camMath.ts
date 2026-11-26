@@ -13,15 +13,21 @@ import type {
   CamRegrindSample,
   CamshaftAnalysisResult,
   CamshaftDesignParams,
+  CamshaftInputValidationResult,
   CamTimingCard,
   CustomSplineControlPoint,
   ValveTimingOptions,
 } from './types';
+import { validateCamshaftDesignParams } from './camInputSchema';
+import { sampleCamProfileAtDegCam } from './camProfileSampling';
+import { resolveEffectiveRockerRatio } from './camValvetrainKinematics';
 import {
   computeSliderCrankDepthMm,
   computeValveTimingAnalysis,
   evaluateValveLiftAtCrankAngle,
 } from './valveTiming';
+
+export { sampleCamProfileAtDegCam };
 
 const DEG2RAD = Math.PI / 180;
 const RAD2DEG = 180 / Math.PI;
@@ -47,6 +53,86 @@ function sanitizeCrankGeometryMm(
     sanitizeFinite(conRodLengthMmInput, 110, 40, 450)
   );
   return { strokeMm, conRodLengthMm };
+}
+
+export interface SpringGeometryAnalysisResult {
+  springGeometryStatus: 'Evaluated' | 'Not Evaluated';
+  springOpenHeightMm: number | null;
+  springCoilBindClearanceMm: number | null;
+  springPreloadCompressionMm: number | null;
+}
+
+/**
+ * Evaluate physical helical valve spring open height, coil bind clearance, and preload
+ * strictly from installed height, solid height, free length, and peak net valve lift.
+ */
+export function computeSpringGeometryAnalysis(
+  params: Pick<
+    CamshaftDesignParams,
+    'springInstalledHeightMm' | 'springSolidHeightMm' | 'springFreeLengthMm'
+  >,
+  maxValveLiftMm: number
+): SpringGeometryAnalysisResult {
+  const inst = params.springInstalledHeightMm;
+  const solid = params.springSolidHeightMm;
+  const freeLen = params.springFreeLengthMm;
+  if (
+    typeof inst === 'number' &&
+    Number.isFinite(inst) &&
+    inst > 0 &&
+    typeof solid === 'number' &&
+    Number.isFinite(solid) &&
+    solid > 0
+  ) {
+    const lift = Number.isFinite(maxValveLiftMm) ? Math.max(0, maxValveLiftMm) : 0;
+    const springOpenHeightMm = Number((inst - lift).toFixed(3));
+    const springCoilBindClearanceMm = Number((springOpenHeightMm - solid).toFixed(3));
+    const springPreloadCompressionMm =
+      typeof freeLen === 'number' && Number.isFinite(freeLen) && freeLen > 0
+        ? Number((freeLen - inst).toFixed(3))
+        : null;
+    return {
+      springGeometryStatus: 'Evaluated',
+      springOpenHeightMm,
+      springCoilBindClearanceMm,
+      springPreloadCompressionMm,
+    };
+  }
+  return {
+    springGeometryStatus: 'Not Evaluated',
+    springOpenHeightMm: null,
+    springCoilBindClearanceMm: null,
+    springPreloadCompressionMm: null,
+  };
+}
+
+function computeAutomotiveNoseC2(
+  params: Pick<
+    CamshaftDesignParams,
+    'followerType' | 'noseRadiusTargetMm' | 'baseCircleDiameterMm' | 'rollerRadiusMm'
+  >,
+  camLiftMm: number,
+  betaRad: number
+): number {
+  if (!Number.isFinite(camLiftMm) || camLiftMm <= 1e-4) return -1.6;
+  const rBase = Math.max(8, sanitizeFinite(params.baseCircleDiameterMm, 30, 12, 80) * 0.5);
+  const rRoller =
+    params.followerType === 'finger_follower'
+      ? Math.max(5, sanitizeFinite(params.rollerRadiusMm, 7.5, 4, 18) * 0.92)
+      : Math.max(4, sanitizeFinite(params.rollerRadiusMm, 8, 4, 18));
+  const isFlat =
+    params.followerType === 'flat_tappet' || params.followerType === 'mushroom_tappet';
+  const noseTarget = sanitizeFinite(params.noseRadiusTargetMm, 3.2, 0.5, 25);
+  let aThTarget: number;
+  if (isFlat) {
+    aThTarget = noseTarget - (rBase + camLiftMm);
+  } else {
+    const yNose = rBase + rRoller + camLiftMm;
+    const rhoPitchTarget = noseTarget + rRoller;
+    aThTarget = yNose - (yNose * yNose) / Math.max(0.5, rhoPitchTarget);
+  }
+  const c2Raw = (aThTarget * betaRad * betaRad) / (2 * camLiftMm);
+  return Math.max(-4.8, Math.min(-0.35, c2Raw));
 }
 
 export interface CamMaterialSpec {
@@ -284,7 +370,8 @@ function evaluateCustomSplineNormalized(
 export function evaluateNormalizedMotion(
   law: CamMotionLawId,
   uRaw: number,
-  customSplinePoints: CustomSplineControlPoint[] = []
+  customSplinePoints: CustomSplineControlPoint[] = [],
+  noseC2 = -1.6
 ): NormalizedMotionValue {
   const u = Math.max(0, Math.min(1, uRaw));
   const pi = Math.PI;
@@ -359,6 +446,29 @@ export function evaluateNormalizedMotion(
     };
   }
 
+  if (law === 'automotive_poly') {
+    // 2-4-5-6-7 Rise-Return polynomial tuned via nose acceleration c2 in [-4.8, -0.35]:
+    // Guarantees y(0)=0, y'(0)=y''(0)=y'''(0)=0, y(1)=1, y'(1)=0, y''(1)=2*c2 < 0, y'''(1)=0.
+    const c2 = Math.max(-4.8, Math.min(-0.35, Number.isFinite(noseC2) ? noseC2 : -1.6));
+    const c4 = -35 - 10 * c2;
+    const c5 = 84 + 20 * c2;
+    const c6 = -70 - 15 * c2;
+    const c7 = 20 + 4 * c2;
+    const v = 1 - u;
+    const v2 = v * v;
+    const v3 = v2 * v;
+    const v4 = v3 * v;
+    const v5 = v4 * v;
+    const v6 = v5 * v;
+    const v7 = v6 * v;
+    return {
+      y: 1 + c2 * v2 + c4 * v4 + c5 * v5 + c6 * v6 + c7 * v7,
+      yp: -(2 * c2 * v + 4 * c4 * v3 + 5 * c5 * v4 + 6 * c6 * v5 + 7 * c7 * v6),
+      ypp: 2 * c2 + 12 * c4 * v2 + 20 * c5 * v3 + 30 * c6 * v4 + 42 * c7 * v5,
+      yppp: -(24 * c4 * v + 60 * c5 * v2 + 120 * c6 * v3 + 210 * c7 * v4),
+    };
+  }
+
   return evaluateCustomSplineNormalized(u, customSplinePoints);
 }
 
@@ -372,7 +482,8 @@ export function solveSeatDurationFromCheckDuration(
   peakValveLiftMm: number,
   checkingLiftMm: number,
   customSplinePoints: CustomSplineControlPoint[] = [],
-  valveLashMm = 0
+  valveLashMm = 0,
+  noseC2 = -1.6
 ): { seatDurationDegCA: number; seatDurationDegCam: number; halfEventDegCam: number } {
   const safeDur = sanitizeFinite(durationAtCheckDegCA, 220, 60, 395);
   const safePeak = sanitizeFinite(peakValveLiftMm, 0, 0);
@@ -385,7 +496,7 @@ export function solveSeatDurationFromCheckDuration(
   let hi = 1;
   for (let i = 0; i < 42; i++) {
     const mid = 0.5 * (lo + hi);
-    const val = evaluateNormalizedMotion(law, mid, customSplinePoints).y;
+    const val = evaluateNormalizedMotion(law, mid, customSplinePoints, noseC2).y;
     if (val < targetFrac) lo = mid;
     else hi = mid;
   }
@@ -407,7 +518,9 @@ function evalLobeAtLocalDeg(
   camLiftMm: number,
   law: CamMotionLawId,
   customSplinePoints: CustomSplineControlPoint[],
-  closingDurationRatio = 1.0
+  closingDurationRatio = 1.0,
+  noseC2Open = -1.6,
+  noseC2Close = -1.6
 ): { s: number; vTh: number; aTh: number; jTh: number } {
   const r = sanitizeFinite(closingDurationRatio, 1.0, 0.85, 1.2);
   const seatDurCam = 2 * halfEventDegCam;
@@ -423,7 +536,8 @@ function evalLobeAtLocalDeg(
     ? (alphaDeg + openHalfDegCam) / openHalfDegCam
     : (closeHalfDegCam - alphaDeg) / closeHalfDegCam;
   const sign = isRising ? 1 : -1;
-  const m = evaluateNormalizedMotion(law, u, customSplinePoints);
+  const activeC2 = isRising ? noseC2Open : noseC2Close;
+  const m = evaluateNormalizedMotion(law, u, customSplinePoints, activeC2);
   return {
     s: camLiftMm * m.y,
     vTh: sign * (camLiftMm / betaRad) * m.yp,
@@ -445,13 +559,7 @@ export function synthesizeLobeProfile(
       ? sanitizeFinite(params.exhaustValveLashMm ?? params.valveLashMm, 0, 0, 2.5)
       : sanitizeFinite(params.valveLashMm, 0, 0, 2.5);
   const closingDurationRatio = sanitizeFinite(params.closingDurationRatio, 1.0, 0.85, 1.2);
-  const rawRatio = sanitizeFinite(params.rockerArmRatio, 1.0, 0.8, 2.5);
-  const ratio =
-    params.followerType === 'flat_tappet' || params.followerType === 'mushroom_tappet'
-      ? 1.0
-      : params.followerType === 'roller_follower' && params.valvetrainArch !== 'ohv'
-        ? 1.0
-        : rawRatio;
+  const ratio = resolveEffectiveRockerRatio(params);
   const grossPeakValveLiftMm = camLiftMm * ratio;
   const checkDurationCA = sanitizeFinite(
     kind === 'intake' ? params.intakeDurationAtCheckDegCA : params.exhaustDurationAtCheckDegCA,
@@ -459,15 +567,48 @@ export function synthesizeLobeProfile(
     60,
     395
   );
+  const checkingLiftSafe = sanitizeFinite(params.checkingLiftMm, 1.27, 0.1, 5);
 
-  const { halfEventDegCam } = solveSeatDurationFromCheckDuration(
+  let noseC2Open = -1.6;
+  let halfEventDegCam = solveSeatDurationFromCheckDuration(
     params.motionLaw,
     checkDurationCA,
     grossPeakValveLiftMm,
-    sanitizeFinite(params.checkingLiftMm, 1.27, 0.1, 5),
+    checkingLiftSafe,
     params.customSplinePoints,
-    valveLashMm
-  );
+    valveLashMm,
+    noseC2Open
+  ).halfEventDegCam;
+
+  if (params.motionLaw === 'automotive_poly' && halfEventDegCam > 1e-4) {
+    for (let iter = 0; iter < 2; iter++) {
+      const openHalfCam = (2 * halfEventDegCam) / (1 + closingDurationRatio);
+      const betaOpenRad = Math.max(0.05, openHalfCam * DEG2RAD);
+      noseC2Open = computeAutomotiveNoseC2(params, camLiftMm, betaOpenRad);
+      halfEventDegCam = solveSeatDurationFromCheckDuration(
+        params.motionLaw,
+        checkDurationCA,
+        grossPeakValveLiftMm,
+        checkingLiftSafe,
+        params.customSplinePoints,
+        valveLashMm,
+        noseC2Open
+      ).halfEventDegCam;
+    }
+  }
+  const openHalfCam = (2 * halfEventDegCam) / (1 + closingDurationRatio);
+  const closeHalfCam = (2 * halfEventDegCam * closingDurationRatio) / (1 + closingDurationRatio);
+  if (params.motionLaw === 'automotive_poly' && openHalfCam > 1e-4) {
+    noseC2Open = computeAutomotiveNoseC2(
+      params,
+      camLiftMm,
+      Math.max(0.05, openHalfCam * DEG2RAD)
+    );
+  }
+  const noseC2Close =
+    params.motionLaw === 'automotive_poly' && closeHalfCam > 1e-4
+      ? computeAutomotiveNoseC2(params, camLiftMm, Math.max(0.05, closeHalfCam * DEG2RAD))
+      : noseC2Open;
 
   const rBase = Math.max(8, sanitizeFinite(params.baseCircleDiameterMm, 30, 12, 80) * 0.5);
   const isFlat =
@@ -512,7 +653,9 @@ export function synthesizeLobeProfile(
             camLiftMm,
             params.motionLaw,
             params.customSplinePoints,
-            closingDurationRatio
+            closingDurationRatio,
+            noseC2Open,
+            noseC2Close
           );
 
     const camVelMmPerDeg = vTh * DEG2RAD;
@@ -543,40 +686,63 @@ export function synthesizeLobeProfile(
       pitchCurvatureRadiusMm = rSum + aTh;
       camCurvatureRadiusMm = rSum + aTh;
     } else {
-      // Roller / oscillating finger-follower / pivot rocker-arm conjugate pitch & cam curve (Norton Eq. 8.21-8.42)
+      // Exact coordinate-consistent translating eccentric roller & oscillating follower kinematics (Norton Ch. 8)
+      // World frame: follower contact at (yWorld, zWorld) with clockwise shaft spin rotation.x = -degCam
       const rPrime = rBase + rRoller;
-      let eccEff = ecc;
-      let vEff = vTh;
-      let aEff = aTh;
-      if (isOscillating) {
-        const sinPsi = Math.min(0.82, Math.max(0, s / oscArmLenMm));
-        const cosPsi = Math.sqrt(Math.max(0.25, 1 - sinPsi * sinPsi));
-        const arcShiftMm = oscArmLenMm * (1 - cosPsi);
-        eccEff = ecc + oscDirSign * arcShiftMm;
-        vEff = vTh / cosPsi;
-        aEff = (aTh + (s * vEff * vEff) / (oscArmLenMm * oscArmLenMm)) / cosPsi;
-      }
-
-      const baseVertical = Math.sqrt(Math.max(1, rPrime * rPrime - eccEff * eccEff));
-      const lc = baseVertical + s;
-      const vp = vEff - eccEff;
-      pressureAngleDeg = Math.atan2(vp, lc) * RAD2DEG;
-
+      const safeEcc = Math.max(-rPrime * 0.92, Math.min(rPrime * 0.92, ecc));
+      const y0 = Math.sqrt(Math.max(1, rPrime * rPrime - safeEcc * safeEcc));
       const sinT = Math.sin(thRad);
       const cosT = Math.cos(thRad);
-      const xp = lc * cosT + eccEff * sinT;
-      const yp = lc * sinT - eccEff * cosT;
-      const dxp = vEff * cosT - lc * sinT + eccEff * cosT;
-      const dyp = vEff * sinT + lc * cosT + eccEff * sinT;
-      const normLen = Math.max(1e-6, Math.hypot(dxp, dyp));
+
+      let yWorld = y0 + s;
+      let zWorld = safeEcc;
+      let dyWorld = vTh;
+      let dzWorld = 0;
+      let d2yWorld = aTh;
+      let d2zWorld = 0;
+      let cosDelta = 1;
+      let sinDelta = 0;
+
+      if (isOscillating) {
+        const delta = s / oscArmLenMm;
+        const dDelta = vTh / oscArmLenMm;
+        sinDelta = Math.sin(delta);
+        cosDelta = Math.cos(delta);
+
+        yWorld = y0 + oscArmLenMm * sinDelta;
+        zWorld = safeEcc + oscDirSign * oscArmLenMm * (1 - cosDelta);
+        dyWorld = vTh * cosDelta;
+        dzWorld = oscDirSign * vTh * sinDelta;
+        d2yWorld = aTh * cosDelta - vTh * dDelta * sinDelta;
+        d2zWorld = oscDirSign * (aTh * sinDelta + vTh * dDelta * cosDelta);
+      }
+
+      // World-to-cam rotation (+thRad): xp = yWorld * cos(th) - zWorld * sin(th), yp = yWorld * sin(th) + zWorld * cos(th)
+      const xp = yWorld * cosT - zWorld * sinT;
+      const yp = yWorld * sinT + zWorld * cosT;
+
+      const aTerm = dyWorld - zWorld;
+      const bTerm = dzWorld + yWorld;
+      const daTerm = d2yWorld - dzWorld;
+      const dbTerm = d2zWorld + dyWorld;
+
+      const dxp = aTerm * cosT - bTerm * sinT;
+      const dyp = aTerm * sinT + bTerm * cosT;
+      const normSq = aTerm * aTerm + bTerm * bTerm;
+      const normLen = Math.max(1e-6, Math.sqrt(normSq));
+
       camXMm = xp - (rRoller * dyp) / normLen;
       camYMm = yp + (rRoller * dxp) / normLen;
 
-      // Exact eccentric pitch curvature radius (Norton Eq. 8.27 with eccentricity eccEff)
-      const num = Math.pow(lc * lc + vp * vp, 1.5);
-      const den = lc * lc + 2 * vp * vp - lc * aEff + eccEff * vp;
-      pitchCurvatureRadiusMm = Math.abs(den) < 1e-4 ? 9999 : num / den;
-      // Convex flank (rho_pitch > 0) undercuts if rho_pitch <= R_r; concave flank (rho_pitch < 0) curves outward cleanly for roller
+      // Exact pressure angle between cam outward normal (bTerm, -aTerm)/||P'|| and instantaneous follower tangent (cosDelta, oscDirSign * sinDelta)
+      const paNum = aTerm * cosDelta + oscDirSign * bTerm * sinDelta;
+      const paDen = bTerm * cosDelta - oscDirSign * aTerm * sinDelta;
+      pressureAngleDeg = Math.atan2(paNum, paDen) * RAD2DEG;
+
+      // Exact parametric pitch curvature radius: ||P'||^3 / (xp' yp'' - yp' xp'')
+      const den = normSq + aTerm * dbTerm - bTerm * daTerm;
+      pitchCurvatureRadiusMm = Math.abs(den) < 1e-4 ? 9999 : Math.pow(normSq, 1.5) / den;
+      // Convex pitch segment (rho_pitch > 0) undercuts if rho_pitch <= R_r; concave segment (rho_pitch < 0) curves outward cleanly
       camCurvatureRadiusMm =
         pitchCurvatureRadiusMm >= 0
           ? pitchCurvatureRadiusMm - rRoller
@@ -647,39 +813,12 @@ export function synthesizeLobeProfile(
   return rawSamples;
 }
 
-/** Smoothly sample a cam profile at any signed lobe-local angle (degCam) with periodic fractional interpolation. */
-export function sampleCamProfileAtDegCam(
-  profile: CamProfileSample[],
-  signedLobeDegCam: number
-): CamProfileSample {
-  if (profile.length === 0) {
-    throw new Error('Cam profile array is empty');
-  }
-  const wrapped = ((((signedLobeDegCam + 180) % 360) + 360) % 360);
-  const i0 = Math.floor(wrapped) % profile.length;
-  const i1 = (i0 + 1) % profile.length;
-  const t = wrapped - Math.floor(wrapped);
-  const s0 = profile[i0];
-  const s1 = profile[i1];
-  if (t < 1e-6 || i0 === i1) return s0;
-  return {
-    ...s0,
-    camAngleDeg: s0.camAngleDeg + (s1.camAngleDeg - s0.camAngleDeg) * t,
-    crankAngleDeg: s0.crankAngleDeg + (s1.crankAngleDeg - s0.crankAngleDeg) * t,
-    camLiftMm: s0.camLiftMm + (s1.camLiftMm - s0.camLiftMm) * t,
-    valveLiftMm: s0.valveLiftMm + (s1.valveLiftMm - s0.valveLiftMm) * t,
-    camVelMmPerRad: s0.camVelMmPerRad + (s1.camVelMmPerRad - s0.camVelMmPerRad) * t,
-    camVelMmPerDeg: s0.camVelMmPerDeg + (s1.camVelMmPerDeg - s0.camVelMmPerDeg) * t,
-    valveVelMs: s0.valveVelMs + (s1.valveVelMs - s0.valveVelMs) * t,
-    contactForceN: s0.contactForceN + (s1.contactForceN - s0.contactForceN) * t,
-  };
-}
-
 /** Build full camshaft thermodynamic timing card (explicit degCam vs degCA), 720-degCA traces, and workshop dynamics. */
 export function computeCamshaftAnalysis(
   params: CamshaftDesignParams,
   timingOptions?: ValveTimingOptions
 ): CamshaftAnalysisResult {
+  const inputValidation = validateCamshaftDesignParams(params);
   const intakeProfile = synthesizeLobeProfile(params, 'intake', 360);
   const exhaustProfile = synthesizeLobeProfile(params, 'exhaust', 360);
   const valveTiming = computeValveTimingAnalysis(
@@ -690,53 +829,120 @@ export function computeCamshaftAnalysis(
   );
 
   const lsaDegCam = sanitizeFinite(params.lobeSeparationAngleDegCam, 110, 85, 130);
-  const lobeCenterAngleDegCA = lsaDegCam * 2;
-  const iclDegCA = sanitizeFinite(params.intakeCenterlineDegCA, 108, 80, 140);
-  const eclDegCA = lobeCenterAngleDegCA - iclDegCA;
-  // Straight-up centerline equals LSA numerically in degCA because LCA_CA / 2 = LSA_degCam
-  const straightUpCenterlineDegCA = lsaDegCam;
-  const camAdvanceDegCA = straightUpCenterlineDegCA - iclDegCA;
+  const baseLobeCenterAngleDegCA = lsaDegCam * 2;
+  const baseIclDegCA = sanitizeFinite(params.intakeCenterlineDegCA, 108, 80, 140);
+  const baseEclDegCA = baseLobeCenterAngleDegCA - baseIclDegCA;
 
-  const rawRatio = sanitizeFinite(params.rockerArmRatio, 1.0, 0.8, 2.5);
-  const ratio =
-    params.followerType === 'flat_tappet' || params.followerType === 'mushroom_tappet'
-      ? 1.0
-      : params.followerType === 'roller_follower' && params.valvetrainArch !== 'ohv'
-        ? 1.0
-        : rawRatio;
+  const ratio = resolveEffectiveRockerRatio(params);
   const safeInCamLift = sanitizeFinite(params.intakeCamLiftMm, 0, 0, 30);
   const safeExCamLift = sanitizeFinite(params.exhaustCamLiftMm, 0, 0, 30);
   const safeInLash = sanitizeFinite(params.valveLashMm, 0, 0, 2.5);
   const safeExLash = sanitizeFinite(params.exhaustValveLashMm ?? params.valveLashMm, 0, 0, 2.5);
   const grossInValveLift = safeInCamLift * ratio;
   const grossExValveLift = safeExCamLift * ratio;
-  const intakePeakValveLiftMm = safeInCamLift <= 1e-6 ? 0 : Math.max(0, grossInValveLift - safeInLash);
-  const exhaustPeakValveLiftMm = safeExCamLift <= 1e-6 ? 0 : Math.max(0, grossExValveLift - safeExLash);
-
-  const inSeat = solveSeatDurationFromCheckDuration(
-    params.motionLaw,
+  const checkingLiftSafe = sanitizeFinite(params.checkingLiftMm, 1.27, 0.1, 5);
+  const closingDurationRatio = sanitizeFinite(params.closingDurationRatio, 1.0, 0.85, 1.2);
+  const solveSeatWithLaw = (
+    durCA: number,
+    grossLiftMm: number,
+    camLiftMm: number,
+    lashMm: number
+  ) => {
+    let seat = solveSeatDurationFromCheckDuration(
+      params.motionLaw,
+      durCA,
+      grossLiftMm,
+      checkingLiftSafe,
+      params.customSplinePoints,
+      lashMm
+    );
+    if (params.motionLaw === 'automotive_poly' && seat.halfEventDegCam > 1e-4) {
+      for (let iter = 0; iter < 2; iter++) {
+        const openHalfCam = (2 * seat.halfEventDegCam) / (1 + closingDurationRatio);
+        const noseC2 = computeAutomotiveNoseC2(
+          params,
+          camLiftMm,
+          Math.max(0.05, openHalfCam * DEG2RAD)
+        );
+        seat = solveSeatDurationFromCheckDuration(
+          params.motionLaw,
+          durCA,
+          grossLiftMm,
+          checkingLiftSafe,
+          params.customSplinePoints,
+          lashMm,
+          noseC2
+        );
+      }
+    }
+    return seat;
+  };
+  const inSeat = solveSeatWithLaw(
     params.intakeDurationAtCheckDegCA,
     grossInValveLift,
-    params.checkingLiftMm,
-    params.customSplinePoints,
+    safeInCamLift,
     safeInLash
   );
-  const exSeat = solveSeatDurationFromCheckDuration(
-    params.motionLaw,
+  const exSeat = solveSeatWithLaw(
     params.exhaustDurationAtCheckDegCA,
     grossExValveLift,
-    params.checkingLiftMm,
-    params.customSplinePoints,
+    safeExCamLift,
     safeExLash
   );
 
-  // Standard 4-stroke timing card events in degCA
-  // TDC Overlap = 0 degCA; BDC after Intake = 180 degCA; TDC Compression = 360 degCA; BDC Power = 540 degCA; TDC Overlap = 720 degCA
-  const ivoAtCheckDegCA = params.intakeDurationAtCheckDegCA * 0.5 - iclDegCA; // deg BTDC
-  const ivcAtCheckDegCA = params.intakeDurationAtCheckDegCA * 0.5 + iclDegCA - 180; // deg ABDC
-  const evoAtCheckDegCA = params.exhaustDurationAtCheckDegCA * 0.5 + eclDegCA - 180; // deg BBDC
-  const evcAtCheckDegCA = params.exhaustDurationAtCheckDegCA * 0.5 - eclDegCA; // deg ATDC
-  const overlapAtCheckDegCA = ivoAtCheckDegCA + evcAtCheckDegCA;
+  // Authoritative 4-stroke timing card derived strictly from valveTiming.snapshot
+  // (0/720 = TDC Overlap, 180 = BDC Intake, 360 = TDC Combustion, 540 = BDC Power)
+  const vtSnap = valveTiming.snapshot;
+  const vtEvents = vtSnap.events;
+  const trimCA = sanitizeFinite(params.lobeAngularTrimDegCam, 0, -45, 45) * 2;
+  const iclDegCA =
+    vtSnap.centerlines.available && vtSnap.centerlines.iclDegCA !== null
+      ? vtSnap.centerlines.iclDegCA
+      : baseIclDegCA + trimCA;
+  const eclDegCA =
+    vtSnap.centerlines.available && vtSnap.centerlines.eclDegCA !== null
+      ? vtSnap.centerlines.eclDegCA
+      : baseEclDegCA - trimCA;
+  const resolvedLsaDegCam =
+    vtSnap.centerlines.available && vtSnap.centerlines.lsaDegCam !== null
+      ? vtSnap.centerlines.lsaDegCam
+      : lsaDegCam;
+  const lobeCenterAngleDegCA = resolvedLsaDegCam * 2;
+  // Straight-up centerline equals LSA numerically in degCA because LCA_CA / 2 = LSA_degCam
+  const camAdvanceDegCA = resolvedLsaDegCam - iclDegCA;
+
+  const ivoAtCheckDegCA =
+    vtEvents.ivo.available && vtEvents.ivo.relativeDegCA !== null
+      ? vtEvents.ivo.relativeDegCA
+      : params.intakeDurationAtCheckDegCA * 0.5 - iclDegCA; // deg BTDC
+  const ivcAtCheckDegCA =
+    vtEvents.ivc.available && vtEvents.ivc.relativeDegCA !== null
+      ? vtEvents.ivc.relativeDegCA
+      : params.intakeDurationAtCheckDegCA * 0.5 + iclDegCA - 180; // deg ABDC
+  const evoAtCheckDegCA =
+    vtEvents.evo.available && vtEvents.evo.relativeDegCA !== null
+      ? vtEvents.evo.relativeDegCA
+      : params.exhaustDurationAtCheckDegCA * 0.5 + eclDegCA - 180; // deg BBDC
+  const evcAtCheckDegCA =
+    vtEvents.evc.available && vtEvents.evc.relativeDegCA !== null
+      ? vtEvents.evc.relativeDegCA
+      : params.exhaustDurationAtCheckDegCA * 0.5 - eclDegCA; // deg ATDC
+  const overlapAtCheckDegCA = vtSnap.overlap.available
+    ? vtSnap.overlap.overlapDegCA
+    : ivoAtCheckDegCA + evcAtCheckDegCA;
+
+  const intakePeakValveLiftMm =
+    vtSnap.intakePeakLiftMm > 0
+      ? vtSnap.intakePeakLiftMm
+      : safeInCamLift <= 1e-6
+        ? 0
+        : Math.max(0, grossInValveLift - safeInLash);
+  const exhaustPeakValveLiftMm =
+    vtSnap.exhaustPeakLiftMm > 0
+      ? vtSnap.exhaustPeakLiftMm
+      : safeExCamLift <= 1e-6
+        ? 0
+        : Math.max(0, grossExValveLift - safeExLash);
 
   const ivoSeatBTDC = inSeat.seatDurationDegCA * 0.5 - iclDegCA;
   const evcSeatATDC = exSeat.seatDurationDegCA * 0.5 - eclDegCA;
@@ -760,7 +966,7 @@ export function computeCamshaftAnalysis(
     : fallbackDynamicCompressionRatio;
 
   const timingCard: CamTimingCard = {
-    lsaDegCam,
+    lsaDegCam: resolvedLsaDegCam,
     lobeCenterAngleDegCA,
     iclDegCA,
     eclDegCA,
@@ -778,13 +984,12 @@ export function computeCamshaftAnalysis(
     dynamicCompressionRatio,
     intakePeakValveLiftMm,
     exhaustPeakValveLiftMm,
-    lobeCenterAngleDegCam: lsaDegCam,
+    lobeCenterAngleDegCam: resolvedLsaDegCam,
   } as CamTimingCard;
 
   // Unified 4-stroke cycle convention (0/720 = TDC Overlap, 180 = BDC Intake, 360 = TDC Combustion, 540 = BDC Power):
-  //   Intake centerline  = iclDegCA + trimCA
-  //   Exhaust centerline = 720 - eclDegCA + trimCA
-  const trimCA = (params.lobeAngularTrimDegCam ?? 0) * 2;
+  //   Intake centerline  = baseIclDegCA + trimCA
+  //   Exhaust centerline = 720 - baseEclDegCA + trimCA
   const defaultValveInclDeg =
     params.fuelType === 'diesel_cetane51'
       ? 0
@@ -819,8 +1024,8 @@ export function computeCamshaftAnalysis(
   let minExhaustPtvCrankDeg = 0;
   const cycleSeries720: CamCyclePoint720[] = [];
   for (let ca = 0; ca <= 720; ca += 2) {
-    const inLocalCamDeg = (ca - (iclDegCA + trimCA)) * 0.5;
-    const exLocalCamDeg = (ca - (720 - eclDegCA + trimCA)) * 0.5;
+    const inLocalCamDeg = (ca - (baseIclDegCA + trimCA)) * 0.5;
+    const exLocalCamDeg = (ca - (720 - baseEclDegCA + trimCA)) * 0.5;
     const inS = sampleCamProfileAtDegCam(intakeProfile, inLocalCamDeg);
     const exS = sampleCamProfileAtDegCam(exhaustProfile, exLocalCamDeg);
     const pistonDepthFromTdcMm = computeSliderCrankDepthMm(
@@ -879,6 +1084,14 @@ export function computeCamshaftAnalysis(
   let curtainIntegralMmDeg = 0;
   let openAngleSpan = 0;
 
+  const safeBaseDiaMm = sanitizeFinite(params.baseCircleDiameterMm, 30, 12, 80);
+  const safeInValveDiaMm = sanitizeFinite(params.intakeValveDiaMm, 30, 5, 100);
+  const safeBoreMm = sanitizeFinite(params.boreMm, 80, 20, 300);
+  const safeStrokeMm = crankGeom.strokeMm;
+  const safeDesignRpm = sanitizeFinite(params.designRpm, 6000, 600, 25000);
+  const safeLobeWidthMm = Math.max(5, sanitizeFinite(params.lobeWidthMm, 12, 4, 40));
+  const safeLobeSpacingMm = Math.max(6, sanitizeFinite(params.lobeSpacingMm, 18, 6, 80));
+
   for (const s of intakeProfile) {
     maxInVel = Math.max(maxInVel, Math.abs(s.camVelMmPerDeg));
     maxInValveVelMs = Math.max(maxInValveVelMs, Math.abs(s.valveVelMs));
@@ -893,7 +1106,7 @@ export function computeCamshaftAnalysis(
       openAngleSpan += 2;
       if (s.camCurvatureRadiusMm <= 0) undercutDetected = true;
     }
-    const rBase = params.baseCircleDiameterMm * 0.5;
+    const rBase = safeBaseDiaMm * 0.5;
     minFlatR = Math.min(minFlatR, rBase + s.camLiftMm + s.camAccelMmPerRad2);
     peakHertz = Math.max(peakHertz, s.hertzStressMPa);
     if (s.camLiftMm > 0.1) {
@@ -918,13 +1131,13 @@ export function computeCamshaftAnalysis(
     }
   }
 
-  if (!Number.isFinite(minCamCurv)) minCamCurv = params.baseCircleDiameterMm * 0.5;
-  if (!Number.isFinite(minPitchCurv)) minPitchCurv = params.baseCircleDiameterMm * 0.5;
-  if (!Number.isFinite(minSpringMargin)) minSpringMargin = params.springSeatForceN;
-
-  // Solve point-by-point dynamic Valve Float RPM across BOTH intake and exhaust nose deceleration regions (Blair SAE R-186)
+  // Solve point-by-point quasi-static Valve Float RPM across BOTH intake and exhaust nose deceleration regions (Blair SAE R-186)
   const safeSeatForceN = Math.max(10, sanitizeFinite(params.springSeatForceN, 250, 10, 4000));
   const safeSpringRate = Math.max(1, sanitizeFinite(params.springRateNPerMm, 35, 1, 400));
+  if (!Number.isFinite(minCamCurv)) minCamCurv = safeBaseDiaMm * 0.5;
+  if (!Number.isFinite(minPitchCurv)) minPitchCurv = safeBaseDiaMm * 0.5;
+  if (!Number.isFinite(minSpringMargin)) minSpringMargin = safeSeatForceN;
+
   const peakSpringForceN = safeSeatForceN + safeSpringRate * Math.max(intakePeakValveLiftMm, exhaustPeakValveLiftMm);
   const massKg = Math.max(0.02, sanitizeFinite(params.effectiveValvetrainMassG, 80, 10, 500) / 1000);
   const dynamicRetentionFactor = 0.85; // spring surge wave & valvetrain compliance margin
@@ -947,27 +1160,64 @@ export function computeCamshaftAnalysis(
     minOmegaCamFloat = Math.sqrt(Math.max(100, peakSpringForceN / (massKg * 1e-4)));
   }
   const predictedValveFloatRpm = Math.min(25000, Math.round((minOmegaCamFloat * 60 * 2) / (2 * Math.PI)));
+  const quasiStaticFloatRpm = predictedValveFloatRpm;
+  const floatModelType = 'quasi_static_force_balance' as const;
+  const floatModelAssumptions = [
+    'Rigid valvetrain linkage and cam-follower path (no structural compliance or pushrod flex)',
+    'Quasi-static spring-vs-inertia force balance across nose deceleration with 0.85 retention factor',
+    'Does not integrate transient unilateral contact-loss, squeeze-film damping, or post-separation bounce ODEs',
+  ];
+
+  // Physical helical spring installed/open/solid clearance (evaluated only when physical heights exist)
+  const springGeomAnalysis = computeSpringGeometryAnalysis(
+    params,
+    Math.max(intakePeakValveLiftMm, exhaustPeakValveLiftMm)
+  );
 
   // Helical Steel Valve Spring First Longitudinal Surge Frequency (Shigley Eq. 10-37: f_n = 0.5 * sqrt(k / m_active))
-  const springActiveMassKg = Math.max(
-    0.0075,
-    Math.min(
-      0.095,
-      (0.0155 * params.intakeValveDiaMm * params.intakeValveDiaMm + 0.022 * safeSeatForceN) / 1000
-    )
-  );
+  const hasWireGeometry =
+    typeof params.springWireDiameterMm === 'number' &&
+    Number.isFinite(params.springWireDiameterMm) &&
+    params.springWireDiameterMm > 0 &&
+    typeof params.springMeanCoilDiaMm === 'number' &&
+    Number.isFinite(params.springMeanCoilDiaMm) &&
+    params.springMeanCoilDiaMm > 0 &&
+    typeof params.springActiveCoils === 'number' &&
+    Number.isFinite(params.springActiveCoils) &&
+    params.springActiveCoils > 0;
+  const springSurgeMassSource: 'wire_geometry' | 'empirical_estimate' = hasWireGeometry
+    ? 'wire_geometry'
+    : 'empirical_estimate';
+  const springActiveMassKg = hasWireGeometry
+    ? Math.max(
+        0.002,
+        ((Math.PI * Math.PI) / 4) *
+          params.springWireDiameterMm! *
+          params.springWireDiameterMm! *
+          params.springMeanCoilDiaMm! *
+          params.springActiveCoils! *
+          7850 *
+          1e-9
+      )
+    : Math.max(
+        0.0075,
+        Math.min(
+          0.095,
+          (0.0155 * safeInValveDiaMm * safeInValveDiaMm + 0.022 * safeSeatForceN) / 1000
+        )
+      );
   const springSurgeNaturalHz = Math.round(
     0.5 * Math.sqrt((safeSpringRate * 1000) / springActiveMassKg)
   );
-  const camFundHz = Math.max(5, (params.designRpm * 0.5) / 60);
+  const camFundHz = Math.max(5, (safeDesignRpm * 0.5) / 60);
   const springSurgeHarmonicOrder = Number((springSurgeNaturalHz / camFundHz).toFixed(1));
 
   // Dowson-Higginson isothermal EHL central oil film thickness estimate (um) at cam nose
-  const oil = CAM_OIL_VISCOSITY_PA_S_AT_100C[params.oilGrade];
-  const rBase = params.baseCircleDiameterMm * 0.5;
-  const uEntrainMs = Math.max(0.5, ((2 * Math.PI * params.designRpm * 0.5) / 60) * ((rBase + params.intakeCamLiftMm) / 1000) * 0.5);
-  const mat = CAM_MATERIALS[params.camMaterialId];
-  const loadPerUnitM = Math.max(1000, (peakSpringForceN * 1000) / Math.max(5, params.lobeWidthMm));
+  const oil = CAM_OIL_VISCOSITY_PA_S_AT_100C[params.oilGrade] ?? CAM_OIL_VISCOSITY_PA_S_AT_100C['10w40'];
+  const rBase = safeBaseDiaMm * 0.5;
+  const uEntrainMs = Math.max(0.5, ((2 * Math.PI * safeDesignRpm * 0.5) / 60) * ((rBase + safeInCamLift) / 1000) * 0.5);
+  const mat = CAM_MATERIALS[params.camMaterialId] ?? CAM_MATERIALS.sae_4140_nitrided;
+  const loadPerUnitM = Math.max(1000, (peakSpringForceN * 1000) / safeLobeWidthMm);
   // Dowson-Higginson reduced plane-strain modulus E' = E / (1 - nu^2) for identical steel/iron contacting solids
   const eStarPa = (mat.elasticModulusGPa * 1e9) / (1 - mat.poissonRatio * mat.poissonRatio);
   const rEqM = Math.max(0.001, Math.abs(minCamCurvatureRadiusOrFallback(minCamCurv)) / 1000);
@@ -988,23 +1238,23 @@ export function computeCamshaftAnalysis(
   const zddpRequiredPpm = isFlat ? 1200 : 800;
 
   // Gas-dynamic Taylor Inlet Mach Index Z & Blair Specific Time-Area
-  const boreM = params.boreMm / 1000;
-  const strokeM = params.strokeMm / 1000;
-  const meanPistonSpeedMs = (2 * strokeM * params.designRpm) / 60;
+  const boreM = safeBoreMm / 1000;
+  const strokeM = safeStrokeMm / 1000;
+  const meanPistonSpeedMs = (2 * strokeM * safeDesignRpm) / 60;
   const valvesInPerCyl = params.intakeValvesPerCyl ?? (params.valvetrainArch === 'dohc' ? 2 : 1);
   const intakeMeanLiftMm = openAngleSpan > 0 ? curtainIntegralMmDeg / openAngleSpan : intakePeakValveLiftMm * 0.52;
   const intakeMeanCurtainAreaMm2 =
-    valvesInPerCyl * Math.PI * params.intakeValveDiaMm * intakeMeanLiftMm;
-  const pistonAreaMm2 = Math.PI * Math.pow(params.boreMm * 0.5, 2);
+    valvesInPerCyl * Math.PI * safeInValveDiaMm * intakeMeanLiftMm;
+  const pistonAreaMm2 = Math.PI * Math.pow(safeBoreMm * 0.5, 2);
   const cSoundMs = 352; // ~310 K intake charge speed of sound
   const taylorMachIndex = Number(
     ((meanPistonSpeedMs * pistonAreaMm2) / (Math.max(40, intakeMeanCurtainAreaMm2) * cSoundMs * 0.78)).toFixed(3)
   );
   const cylDispCc = (Math.PI * boreM * boreM * strokeM * 0.25) * 1e6;
-  const specificTimeAreaDegMm = Number(((curtainIntegralMmDeg * valvesInPerCyl * Math.PI * params.intakeValveDiaMm) / Math.max(50, cylDispCc)).toFixed(1));
+  const specificTimeAreaDegMm = Number(((curtainIntegralMmDeg * valvesInPerCyl * Math.PI * safeInValveDiaMm) / Math.max(50, cylDispCc)).toFixed(1));
 
   // Empirical street/drag torque peak & powerband estimator from Duration, LSA & Curtain Flow
-  const durFactor = params.intakeDurationAtCheckDegCA;
+  const durFactor = sanitizeFinite(params.intakeDurationAtCheckDegCA, 220, 60, 395);
   const estimatedPowerbandMinRpm = Math.max(
     1200,
     Math.round(((durFactor - 180) * 42 + (116 - lsaDegCam) * 110) / 100) * 100
@@ -1019,8 +1269,8 @@ export function computeCamshaftAnalysis(
   const requiredTappetFaceDiaMm = Number((2 * maxAbsVth + 4.0).toFixed(1));
 
   // Camshaft Torsional Stiffness & Hollow Gun-Drilled Bore Analysis (Shigley Ch. 3 / Norton Eq. 11.12)
-  const outerD = Math.max(12, params.shaftDiameterMm);
-  const coreBore = Math.max(0, Math.min(outerD - 2.0, params.shaftCoreBoreMm ?? 0));
+  const outerD = Math.max(12, sanitizeFinite(params.shaftDiameterMm, 22, 10, 80));
+  const coreBore = Math.max(0, Math.min(outerD - 2.0, sanitizeFinite(params.shaftCoreBoreMm, 0, 0, 75)));
   const shaftWallThicknessMm = Number(((outerD - coreBore) * 0.5).toFixed(2));
   const shaftPolarMomentMm4 = Number(
     ((Math.PI / 32) * (Math.pow(outerD, 4) - Math.pow(coreBore, 4))).toFixed(0)
@@ -1038,13 +1288,14 @@ export function computeCamshaftAnalysis(
     peakCamTorqueNm = Math.max(peakCamTorqueNm, Math.abs(s.contactForceN * s.camVelMmPerRad * 0.001));
   }
   peakCamTorqueNm = Number(peakCamTorqueNm.toFixed(2));
+  const safeCylCount = sanitizeFinite(params.cylinderCount, 4, 1, 24);
   const perBankCyls =
-    params.engineConfig === 'single_1' || params.engineConfig.startsWith('inline')
-      ? params.cylinderCount
-      : Math.max(1, Math.ceil(params.cylinderCount / 2));
+    params.engineConfig === 'single_1' || String(params.engineConfig).startsWith('inline')
+      ? safeCylCount
+      : Math.max(1, Math.ceil(safeCylCount / 2));
   const activeSpanMm = Math.max(
     75,
-    perBankCyls * Math.max(params.boreMm * 1.15, params.lobeSpacingMm * 3.0)
+    perBankCyls * Math.max(safeBoreMm * 1.15, safeLobeSpacingMm * 3.0)
   );
   const twistRad =
     (peakCamTorqueNm * 1000 * activeSpanMm) /
@@ -1078,8 +1329,16 @@ export function computeCamshaftAnalysis(
     allowableHertzStressMPa: mat.allowableHertzMPa,
     contactStressRatio: Number((peakHertz / mat.allowableHertzMPa).toFixed(2)),
     predictedValveFloatRpm,
+    quasiStaticFloatRpm,
+    floatModelType,
+    floatModelAssumptions,
     springSurgeNaturalHz,
     springSurgeHarmonicOrder,
+    springSurgeMassSource,
+    springGeometryStatus: springGeomAnalysis.springGeometryStatus,
+    springOpenHeightMm: springGeomAnalysis.springOpenHeightMm,
+    springCoilBindClearanceMm: springGeomAnalysis.springCoilBindClearanceMm,
+    springPreloadCompressionMm: springGeomAnalysis.springPreloadCompressionMm,
     minSpringForceMarginN: Number(minSpringMargin.toFixed(1)),
     ehlFilmThicknessUm,
     zddpRequiredPpm,
@@ -1110,7 +1369,15 @@ export function computeCamshaftAnalysis(
     requiredExhaustPocketMm,
   };
 
-  const dangers = buildCamDangerReport(params, timingCard, dynamics, mat.allowableHertzMPa, isFlat);
+  const dangers = buildCamDangerReport(
+    params,
+    timingCard,
+    dynamics,
+    mat.allowableHertzMPa,
+    isFlat,
+    inputValidation,
+    vtSnap.overlap.available ? vtSnap.overlap.overlapDegCA : null
+  );
 
   return {
     timingCard,
@@ -1120,6 +1387,7 @@ export function computeCamshaftAnalysis(
     dynamics,
     dangers,
     valveTiming,
+    inputValidation,
   };
 }
 
@@ -1128,9 +1396,28 @@ function buildCamDangerReport(
   tc: CamTimingCard,
   d: CamDynamicsSummary,
   allowableHertzMPa: number,
-  isFlat: boolean
+  isFlat: boolean,
+  inputValidation?: CamshaftInputValidationResult,
+  canonicalOverlapDegCA?: number | null
 ): CamDangerReport {
   const flags: CamDangerItem[] = [];
+  const isOscillating =
+    params.followerType === 'finger_follower' || params.followerType === 'rocker_arm';
+  const phiWarnDeg = isOscillating ? 34 : 28;
+  const phiOptLimitDeg = isOscillating ? 35.0 : 30.0;
+  const phiDangerDeg = isOscillating ? 38.0 : 33.0;
+
+  if (inputValidation && !inputValidation.valid) {
+    flags.push({
+      id: 'invalid_input',
+      severity: 'danger',
+      title: 'Invalid Engineering Input Parameters',
+      measuredText: `${inputValidation.issues.length} issue(s)`,
+      limitText: 'Finite physical parameters & valid enums required',
+      formulaRef: 'CraftLab Input Validation & Physical Bound Checker',
+      remedy: inputValidation.issues.map((i) => i.message).slice(0, 3).join(' | '),
+    });
+  }
 
   if (d.undercutDetected) {
     flags.push({
@@ -1188,47 +1475,55 @@ function buildCamDangerReport(
     });
   }
 
-  if (!isFlat && d.maxPressureAngleDeg > 33) {
+  if (!isFlat && d.maxPressureAngleDeg > phiDangerDeg) {
     flags.push({
       id: 'pressure_angle',
       severity: 'danger',
-      title: 'Excessive Side-Thrust Pressure Angle',
+      title: isOscillating ? 'Excessive Oscillating Follower Pressure Angle' : 'Excessive Side-Thrust Pressure Angle',
       measuredText: `phi = ${d.maxPressureAngleDeg.toFixed(1)} deg`,
-      limitText: '<= 30.0 deg',
-      formulaRef: 'Norton Follower Guide Side-Load Limit',
-      remedy: 'Enlarge Base Circle Diameter or decrease ramp velocity.',
+      limitText: `<= ${phiOptLimitDeg.toFixed(1)} deg`,
+      formulaRef: isOscillating
+        ? 'Norton / Rothbart Oscillating Pivot Reaction Limit'
+        : 'Norton Follower Guide Side-Load Limit',
+      remedy: 'Enlarge Base Circle Diameter, adjust pivot arm geometry, or decrease ramp velocity.',
     });
-  } else if (!isFlat && d.maxPressureAngleDeg > 28) {
+  } else if (!isFlat && d.maxPressureAngleDeg > phiWarnDeg) {
     flags.push({
       id: 'pressure_angle',
       severity: 'warning',
       title: 'High Flank Pressure Angle',
       measuredText: `phi = ${d.maxPressureAngleDeg.toFixed(1)} deg`,
-      limitText: '<= 30.0 deg',
+      limitText: `<= ${phiOptLimitDeg.toFixed(1)} deg`,
       formulaRef: 'Norton Flank Geometry Guideline',
-      remedy: 'Slightly expand base circle for reduced guide friction.',
+      remedy: 'Slightly expand base circle for reduced guide/pivot load.',
     });
   }
 
-  if (params.springCoilBindClearanceMm < 1.0) {
+  const evaluatedBindClearance =
+    d.springGeometryStatus === 'Evaluated' ? d.springCoilBindClearanceMm : null;
+  if (evaluatedBindClearance !== null && evaluatedBindClearance < 1.0) {
     flags.push({
       id: 'coil_bind',
       severity: 'danger',
-      title: 'Valve Spring Coil Bind Hazard',
-      measuredText: `${params.springCoilBindClearanceMm.toFixed(2)} mm clearance`,
+      title:
+        evaluatedBindClearance <= 0
+          ? 'Solid Valve Spring Coil Bind'
+          : 'Valve Spring Coil Bind Hazard',
+      measuredText: `${evaluatedBindClearance.toFixed(2)} mm clearance`,
       limitText: '>= 1.50 mm',
       formulaRef: 'Spring Solid Height & Surge Margin Standard',
-      remedy: 'Switch to higher-travel spring retainer/pocket or reduce valve lift.',
+      remedy:
+        'Increase installed spring height, switch to higher-travel spring/retainer, or reduce valve lift.',
     });
-  } else if (params.springCoilBindClearanceMm < 1.5) {
+  } else if (evaluatedBindClearance !== null && evaluatedBindClearance < 1.5) {
     flags.push({
       id: 'coil_bind',
       severity: 'warning',
       title: 'Marginal Coil Bind Clearance',
-      measuredText: `${params.springCoilBindClearanceMm.toFixed(2)} mm`,
+      measuredText: `${evaluatedBindClearance.toFixed(2)} mm`,
       limitText: '>= 1.50 mm',
       formulaRef: 'Coil Surge Impact Margin',
-      remedy: 'Verify retainer-to-seal clearance at full valve lift.',
+      remedy: 'Verify retainer-to-seal and coil-to-coil clearance at full valve lift.',
     });
   }
 
@@ -1289,12 +1584,13 @@ function buildCamDangerReport(
     });
   }
 
-  if (tc.overlapAtCheckDegCA > 65 || tc.intakePeakValveLiftMm > params.boreMm * 0.24) {
+  const activeOverlapDegCA = canonicalOverlapDegCA ?? tc.overlapAtCheckDegCA;
+  if (activeOverlapDegCA > 65 || tc.intakePeakValveLiftMm > params.boreMm * 0.24) {
     flags.push({
       id: 'ptv_overlap_risk',
       severity: 'warning',
       title: 'Piston-to-Valve Overlap Clearance Check',
-      measuredText: `OVL ${tc.overlapAtCheckDegCA.toFixed(1)} CA | Lift ${tc.intakePeakValveLiftMm.toFixed(1)} mm`,
+      measuredText: `OVL ${activeOverlapDegCA.toFixed(1)} CA | Lift ${tc.intakePeakValveLiftMm.toFixed(1)} mm`,
       limitText: 'Clay check >= 1.5 mm In / 2.0 mm Ex',
       formulaRef: 'Heywood TDC Overlap Valve Pocket Guideline',
       remedy: 'Cut deeper piston valve reliefs (coak piston) & clay-check before firing.',
@@ -1312,8 +1608,8 @@ function buildCamDangerReport(
     hasValveFloat: d.predictedValveFloatRpm < params.designRpm,
     hasUndercut: d.undercutDetected,
     hasHertzDanger: d.peakHertzStressMPa > allowableHertzMPa * 1.12,
-    hasCoilBind: params.springCoilBindClearanceMm < 1.0,
-    hasPressureAngleDanger: !isFlat && d.maxPressureAngleDeg > 33,
+    hasCoilBind: evaluatedBindClearance !== null && evaluatedBindClearance < 1.0,
+    hasPressureAngleDanger: !isFlat && d.maxPressureAngleDeg > phiDangerDeg,
     flags,
   };
 }
@@ -1399,13 +1695,20 @@ export function getFourStrokePhaseAtCrankDeg(
     -24,
     24
   );
+  const phaseShiftCA = analysis.valveTiming?.phaseComparison.phaseShiftDegCA ?? 0;
+  const baseIclDegCA =
+    analysis.valveTiming?.phaseComparison.baseline.centerlines.iclDegCA ??
+    analysis.timingCard.iclDegCA - phaseShiftCA;
+  const baseEclDegCA =
+    analysis.valveTiming?.phaseComparison.baseline.centerlines.eclDegCA ??
+    analysis.timingCard.eclDegCA + phaseShiftCA;
   const activeThresholdMm = analysis.valveTiming?.thresholdMm;
   const inspection = evaluateValveLiftAtCrankAngle(
     crankDeg,
     analysis.intakeProfile,
     analysis.exhaustProfile,
-    analysis.timingCard.iclDegCA,
-    analysis.timingCard.eclDegCA,
+    baseIclDegCA,
+    baseEclDegCA,
     safeTrimCam,
     activeThresholdMm
   );
@@ -1419,7 +1722,7 @@ export function getFourStrokePhaseAtCrankDeg(
     | 'EXHAUST';
 
   const trimCA = safeTrimCam * 2;
-  const localInCamDeg = (ca - (analysis.timingCard.iclDegCA + trimCA)) * 0.5;
+  const localInCamDeg = (ca - (baseIclDegCA + trimCA)) * 0.5;
   const sample =
     analysis.intakeProfile.length > 0
       ? sampleCamProfileAtDegCam(analysis.intakeProfile, localInCamDeg)

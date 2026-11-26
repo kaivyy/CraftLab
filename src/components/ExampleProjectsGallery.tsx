@@ -65,7 +65,7 @@ export function ExampleProjectsGallery({
               key={f.id}
               type="button"
               onClick={() => setGroupFilter(f.id)}
-              className={`min-h-[32px] px-2.5 py-1 text-[11px] font-medium rounded-[2px] border transition-colors ${
+              className={`min-h-[32px] px-2.5 py-1 text-caption font-medium rounded-[2px] border transition-colors ${
                 active
                   ? 'bg-[#00D9FF] text-[#080808] border-[#00D9FF] font-semibold'
                   : 'bg-[#171717] text-[#D4D4D4] border-[#292929] hover:border-[#00D9FF]/50'
@@ -94,12 +94,12 @@ export function ExampleProjectsGallery({
                   </span>
                   <div className="flex items-center gap-1 shrink-0">
                     {tpl.hasRealCadGlb && (
-                      <span className="text-[9px] font-mono-num px-1 py-0.5 border border-[#28C78A]/40 bg-[#28C78A]/10 text-[#28C78A] rounded-[2px]">
+                      <span className="text-micro font-mono-num px-1 py-0.5 border border-[#28C78A]/40 bg-[#28C78A]/10 text-[#28C78A] rounded-[2px]">
                         CAD GLB
                       </span>
                     )}
                     <span
-                      className={`text-[10px] px-1.5 py-0.5 border rounded-[2px] ${
+                      className={`text-2xs px-1.5 py-0.5 border rounded-[2px] ${
                         GROUP_BADGE_STYLE[tpl.group]
                       }`}
                     >
@@ -107,22 +107,22 @@ export function ExampleProjectsGallery({
                     </span>
                   </div>
                 </div>
-                <div className="font-mono-num text-[11px] text-[#00D9FF] truncate">
+                <div className="font-mono-num text-caption text-[#00D9FF] truncate">
                   {tpl.keySpec}
                 </div>
-                <p className="text-[11px] text-[#8A8A8A] line-clamp-2 leading-relaxed">
+                <p className="text-caption text-[#A1A1AA] line-clamp-2 leading-relaxed">
                   {tpl.description}
                 </p>
               </div>
 
               <div className="pt-2 border-t border-[#292929] flex items-center justify-between gap-2">
-                <span className="text-[10px] text-[#8A8A8A] truncate" title={tpl.reference}>
+                <span className="text-2xs text-[#A1A1AA] truncate" title={tpl.reference}>
                   Ref: {tpl.reference}
                 </span>
                 <button
                   type="button"
                   onClick={() => void openExampleTemplate(tpl.id)}
-                  className="shrink-0 min-h-[32px] inline-flex items-center gap-1 px-2.5 py-1 bg-[#0D0D0D] border border-[#00D9FF]/60 text-[#00D9FF] hover:bg-[#00D9FF] hover:text-[#080808] text-[11px] font-semibold rounded-[2px] transition-colors"
+                  className="shrink-0 min-h-[32px] inline-flex items-center gap-1 px-2.5 py-1 bg-[#0D0D0D] border border-[#00D9FF]/60 text-[#00D9FF] hover:bg-[#00D9FF] hover:text-[#080808] text-caption font-semibold rounded-[2px] transition-colors"
                 >
                   <Compass className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>

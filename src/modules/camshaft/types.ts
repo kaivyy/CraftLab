@@ -6,6 +6,7 @@ export type CamMotionLawId =
   | 'modified_sine'
   | 'polynomial_345'
   | 'polynomial_4567'
+  | 'automotive_poly'
   | 'custom_spline';
 
 export type CamFollowerType =
@@ -102,6 +103,12 @@ export interface CamshaftDesignParams {
   springSeatForceN: number;
   springRateNPerMm: number;
   springCoilBindClearanceMm: number;
+  springInstalledHeightMm?: number;
+  springSolidHeightMm?: number;
+  springFreeLengthMm?: number;
+  springWireDiameterMm?: number;
+  springMeanCoilDiaMm?: number;
+  springActiveCoils?: number;
   camMaterialId: CamMaterialId;
   oilGrade: CamOilGradeId;
   zddpPpm: number;
@@ -184,6 +191,7 @@ export interface CamTimingCard {
 }
 
 export type CamDangerFlagId =
+  | 'invalid_input'
   | 'undercut'
   | 'valve_float'
   | 'hertz_scuffing'
@@ -253,8 +261,16 @@ export interface CamDynamicsSummary {
   allowableHertzStressMPa: number;
   contactStressRatio: number;
   predictedValveFloatRpm: number;
+  quasiStaticFloatRpm: number;
+  floatModelType: 'quasi_static_force_balance';
+  floatModelAssumptions: string[];
   springSurgeNaturalHz: number;
   springSurgeHarmonicOrder: number;
+  springSurgeMassSource: 'wire_geometry' | 'empirical_estimate';
+  springGeometryStatus: 'Evaluated' | 'Not Evaluated';
+  springOpenHeightMm: number | null;
+  springCoilBindClearanceMm: number | null;
+  springPreloadCompressionMm: number | null;
   minSpringForceMarginN: number;
   ehlFilmThicknessUm: number;
   zddpRequiredPpm: number;
@@ -401,6 +417,17 @@ export interface ValveTimingAnalysis {
   phaseComparison: ValveTimingPhaseComparison;
 }
 
+export interface CamshaftInputValidationIssue {
+  field: string;
+  code: string;
+  message: string;
+}
+
+export interface CamshaftInputValidationResult {
+  valid: boolean;
+  issues: CamshaftInputValidationIssue[];
+}
+
 export interface CamshaftAnalysisResult {
   timingCard: CamTimingCard;
   intakeProfile: CamProfileSample[];
@@ -409,6 +436,7 @@ export interface CamshaftAnalysisResult {
   dynamics: CamDynamicsSummary;
   dangers: CamDangerReport;
   valveTiming: ValveTimingAnalysis;
+  inputValidation?: CamshaftInputValidationResult;
 }
 
 export interface CamLobePlacement {

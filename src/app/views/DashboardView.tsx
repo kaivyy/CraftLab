@@ -62,7 +62,7 @@ export function DashboardView() {
           <h1 className="text-lg sm:text-xl font-semibold tracking-tight text-[#F5F5F5]">
             Engineering Workspace
           </h1>
-          <p className="text-xs text-[#8A8A8A] mt-0.5">
+          <p className="text-xs text-[#A1A1AA] mt-0.5">
             Modular CAD, scientific calculation engine, and local IndexedDB project repository.
           </p>
         </div>
@@ -134,18 +134,18 @@ export function DashboardView() {
                             {proj.name}
                           </span>
                           {proj.isExample && (
-                            <span className="border border-[#F2B84B]/40 bg-[#F2B84B]/10 text-[#F2B84B] text-[10px] px-1.5 py-0.5 rounded-[2px]">
+                            <span className="border border-[#F2B84B]/40 bg-[#F2B84B]/10 text-[#F2B84B] text-2xs px-1.5 py-0.5 rounded-[2px]">
                               Example Project
                             </span>
                           )}
-                          <span className="border border-[#292929] bg-[#0D0D0D] text-[#8A8A8A] text-[10px] px-1.5 py-0.5 rounded-[2px]">
+                          <span className="border border-[#292929] bg-[#0D0D0D] text-[#A1A1AA] text-2xs px-1.5 py-0.5 rounded-[2px]">
                             {PROJECT_CATEGORY_LABELS[proj.category]}
                           </span>
                         </div>
-                        <p className="text-xs text-[#8A8A8A] mt-0.5 line-clamp-1">
+                        <p className="text-xs text-[#A1A1AA] mt-0.5 line-clamp-1">
                           {proj.description}
                         </p>
-                        <div className="font-mono-num text-[11px] text-[#8A8A8A] mt-1 flex items-center gap-3 flex-wrap">
+                        <div className="font-mono-num text-caption text-[#A1A1AA] mt-1 flex items-center gap-3 flex-wrap">
                           <span>Versions: {proj.versions.length}</span>
                           {proj.customParameters?.keySpec ? (
                             <span className="text-[#00D9FF]">{proj.customParameters.keySpec}</span>
@@ -197,21 +197,21 @@ export function DashboardView() {
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-semibold text-[#F5F5F5]">{mod.name}</span>
                       <span
-                        className={`text-[10px] font-mono-num px-1.5 py-0.5 border rounded-[2px] ${
+                        className={`text-2xs font-mono-num px-1.5 py-0.5 border rounded-[2px] ${
                           mod.status === 'active'
                             ? 'border-[#28C78A]/40 text-[#28C78A] bg-[#28C78A]/10'
-                            : 'border-[#8A8A8A]/40 text-[#8A8A8A] bg-[#111111]'
+                            : 'border-[#8A8A8A]/40 text-[#A1A1AA] bg-[#111111]'
                         }`}
                       >
                         {mod.status === 'active' ? `v${mod.version}` : 'Interface Ready'}
                       </span>
                     </div>
-                    <p className="text-[11px] text-[#8A8A8A] mt-1 leading-relaxed">
+                    <p className="text-caption text-[#A1A1AA] mt-1 leading-relaxed">
                       {mod.description}
                     </p>
                   </div>
                   <div className="flex items-center justify-between pt-1.5 border-t border-[#292929]">
-                    <span className="text-[10px] text-[#8A8A8A]">
+                    <span className="text-2xs text-[#A1A1AA]">
                       Core: {mod.coreInterfacesUsed.slice(0, 3).join(', ')}
                     </span>
                     <button
@@ -220,7 +220,7 @@ export function DashboardView() {
                         setProjCat(mod.category);
                         setCreateOpen(true);
                       }}
-                      className="text-[11px] text-[#00D9FF] hover:underline"
+                      className="text-caption text-[#00D9FF] hover:underline"
                     >
                       Create Project
                     </button>
@@ -242,26 +242,26 @@ export function DashboardView() {
             >
               <dl className="grid grid-cols-2 gap-2 text-xs">
                 <div className="bg-[#171717] border border-[#292929] p-2 rounded-[2px]">
-                  <dt className="text-[11px] text-[#8A8A8A]">Wingspan</dt>
+                  <dt className="text-caption text-[#A1A1AA]">Wingspan</dt>
                   <dd className="font-mono-num text-sm font-semibold text-[#F5F5F5]">
                     {currentProject.aircraftData.geometry.wingspanMm} mm
                   </dd>
                 </div>
                 <div className="bg-[#171717] border border-[#292929] p-2 rounded-[2px]">
-                  <dt className="text-[11px] text-[#8A8A8A]">Overall Length</dt>
+                  <dt className="text-caption text-[#A1A1AA]">Overall Length</dt>
                   <dd className="font-mono-num text-sm font-semibold text-[#F5F5F5]">
                     {currentProject.aircraftData.geometry.overallLengthMm} mm
                   </dd>
                 </div>
                 <div className="bg-[#171717] border border-[#292929] p-2 rounded-[2px]">
-                  <dt className="text-[11px] text-[#8A8A8A]">Propulsion</dt>
+                  <dt className="text-caption text-[#A1A1AA]">Propulsion</dt>
                   <dd className="font-mono-num text-xs font-semibold text-[#FF9B45] truncate">
                     {currentProject.aircraftData.propulsion.quantity}x{' '}
                     {currentProject.aircraftData.propulsion.ratedThrustNewtons} N
                   </dd>
                 </div>
                 <div className="bg-[#171717] border border-[#292929] p-2 rounded-[2px]">
-                  <dt className="text-[11px] text-[#8A8A8A]">Symmetry Lock</dt>
+                  <dt className="text-caption text-[#A1A1AA]">Symmetry Lock</dt>
                   <dd className="font-mono-num text-xs font-semibold text-[#28C78A]">
                     {currentProject.aircraftData.geometry.symmetryLocked ? 'Locked (Z=0)' : 'Unlocked'}
                   </dd>
@@ -355,9 +355,9 @@ export function DashboardView() {
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-medium text-[#F5F5F5] truncate">{sim.title}</span>
-                      <span className="font-mono-num text-[11px] text-[#28C78A]">{sim.durationMs} ms</span>
+                      <span className="font-mono-num text-caption text-[#28C78A]">{sim.durationMs} ms</span>
                     </div>
-                    <div className="text-[11px] text-[#8A8A8A] mt-0.5 truncate">{sim.method}</div>
+                    <div className="text-caption text-[#A1A1AA] mt-0.5 truncate">{sim.method}</div>
                   </li>
                 ))}
               </ul>
@@ -377,7 +377,7 @@ export function DashboardView() {
               </button>
             }
           >
-            <div className="flex items-center gap-3 text-xs text-[#8A8A8A] mb-3 pb-2 border-b border-[#292929]">
+            <div className="flex items-center gap-3 text-xs text-[#A1A1AA] mb-3 pb-2 border-b border-[#292929]">
               <span className="inline-flex items-center gap-1">
                 <Box className="w-3.5 h-3.5 text-[#00D9FF]" aria-hidden="true" />
                 <strong className="font-mono-num text-[#F5F5F5]">{components.length}</strong> catalog items
@@ -389,7 +389,7 @@ export function DashboardView() {
             </div>
 
             {activity.length === 0 ? (
-              <p className="text-xs text-[#8A8A8A]">
+              <p className="text-xs text-[#A1A1AA]">
                 No recorded project mutations yet. Creating, duplicating, renaming, or snapshotting a project logs real activity here.
               </p>
             ) : (
@@ -398,9 +398,9 @@ export function DashboardView() {
                   <li key={item.id} className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <span className="text-[#F5F5F5] font-medium">{item.projectName}: </span>
-                      <span className="text-[#8A8A8A]">{item.action}</span>
+                      <span className="text-[#A1A1AA]">{item.action}</span>
                     </div>
-                    <span className="font-mono-num text-[10px] text-[#8A8A8A] shrink-0">
+                    <span className="font-mono-num text-2xs text-[#A1A1AA] shrink-0">
                       {new Date(item.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                     </span>
                   </li>

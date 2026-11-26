@@ -85,7 +85,7 @@ export function SimulationCenterView() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#292929] pb-3">
         <div>
           <h1 className="text-lg sm:text-xl font-semibold text-[#F5F5F5]">Simulation Center</h1>
-          <p className="text-xs text-[#8A8A8A] mt-0.5">
+          <p className="text-xs text-[#A1A1AA] mt-0.5">
             Off-thread Web Worker numerical sweeps with explicit inputs, methods, assumptions, and limitations.
           </p>
         </div>
@@ -146,15 +146,15 @@ export function SimulationCenterView() {
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-semibold text-[#F5F5F5] inline-flex items-center gap-1.5">
-                      <Server className="w-3.5 h-3.5 text-[#8A8A8A]" aria-hidden="true" />
+                      <Server className="w-3.5 h-3.5 text-[#A1A1AA]" aria-hidden="true" />
                       {adapter.name}
                     </span>
-                    <span className="font-mono-num text-[10px] px-1.5 py-0.5 border border-[#8A8A8A]/40 text-[#8A8A8A] rounded-[2px]">
+                    <span className="font-mono-num text-2xs px-1.5 py-0.5 border border-[#8A8A8A]/40 text-[#A1A1AA] rounded-[2px]">
                       Not Connected
                     </span>
                   </div>
-                  <p className="text-[11px] text-[#8A8A8A]">{adapter.description}</p>
-                  <div className="font-mono-num text-[10px] text-[#8A8A8A]">
+                  <p className="text-caption text-[#A1A1AA]">{adapter.description}</p>
+                  <div className="font-mono-num text-2xs text-[#A1A1AA]">
                     Formats: {adapter.supportedFormats.join(', ')}
                   </div>
                 </div>
@@ -224,7 +224,7 @@ export function SimulationCenterView() {
                     <dl className="space-y-1">
                       {Object.entries(activeResult.inputsSummary).map(([k, v]) => (
                         <div key={k} className="flex justify-between gap-2">
-                          <dt className="text-[#8A8A8A]">{k}</dt>
+                          <dt className="text-[#A1A1AA]">{k}</dt>
                           <dd className="font-mono-num text-[#F5F5F5]">{v}</dd>
                         </div>
                       ))}

@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
-  ChevronDown,
   ChevronUp,
   Lock,
   ShieldAlert,
@@ -56,6 +55,7 @@ import {
   Panel,
   ProvenanceTag,
   ResetButton,
+  StudioInspectorSidebar,
 } from '@/components/ui/CadPrimitives';
 import {
   ElectricalSubPanel,
@@ -106,6 +106,7 @@ export function DesignStudioView() {
     viewport,
     setViewport,
     preferences,
+    updatePreferences,
     jetEngineParams,
     updateJetEngineParam,
     applyJetEnginePreset,
@@ -261,6 +262,35 @@ export function DesignStudioView() {
     [aircraft]
   );
 
+  const isF110 = viewport.modelSource === 'f110_turbofan';
+  const microTargetSpool = throttlePctToSpoolFraction(
+    viewport.engineThrottlePct,
+    engineCycle.idleSpoolFraction
+  );
+  const f110TargetSpool = 0.26 + 0.74 * (viewport.engineThrottlePct / 100);
+  const isLiveOperating = !isF110 && (viewport.engineRunning || liveSpool > 0.004);
+  const activeSpool = isLiveOperating
+    ? Math.max(0.01, liveSpool > 0.004 ? liveSpool : microTargetSpool)
+    : 1.0;
+  const activeCycle = useMemo(
+    () => (isLiveOperating ? computeJetEngineOperatingPoint(jetEngineParams, activeSpool) : engineCycle),
+    [isLiveOperating, jetEngineParams, activeSpool, engineCycle]
+  );
+
+  // Dynamic educational cycle metrics synchronized with live spool & off-design physics
+  const f110Spool =
+    viewport.engineRunning || liveSpool > 0.004
+      ? Math.max(liveSpool, viewport.engineRunning ? f110TargetSpool : 0)
+      : 0;
+  const isF110LiveOperating = isF110 && (viewport.engineRunning || liveSpool > 0.004);
+  const activeTurbofanCycle = useMemo(
+    () =>
+      isF110LiveOperating
+        ? computeTurbofanOperatingPoint(turbofanParams, viewport.engineThrottlePct, f110Spool)
+        : turbofanDesignWet,
+    [isF110LiveOperating, turbofanParams, viewport.engineThrottlePct, f110Spool, turbofanDesignWet]
+  );
+
   if (!activeProject || !aircraft || !wb || !aero || !symmetryReport || !designHealth) {
     return (
       <div className="p-4 sm:p-6 max-w-2xl mx-auto">
@@ -294,41 +324,12 @@ export function DesignStudioView() {
   const defG = SCIENTIFIC_DEFAULTS.geometry;
   const defAero = SCIENTIFIC_DEFAULTS.aeroTestConditions;
 
-  const isF110 = viewport.modelSource === 'f110_turbofan';
-  const microTargetSpool = throttlePctToSpoolFraction(
-    viewport.engineThrottlePct,
-    engineCycle.idleSpoolFraction
-  );
-  const f110TargetSpool = 0.26 + 0.74 * (viewport.engineThrottlePct / 100);
-  const isLiveOperating = !isF110 && (viewport.engineRunning || liveSpool > 0.004);
-  const activeSpool = isLiveOperating
-    ? Math.max(0.01, liveSpool > 0.004 ? liveSpool : microTargetSpool)
-    : 1.0;
-  const activeCycle = useMemo(
-    () => (isLiveOperating ? computeJetEngineOperatingPoint(jetEngineParams, activeSpool) : engineCycle),
-    [isLiveOperating, jetEngineParams, activeSpool, engineCycle]
-  );
-
   const selectedPartMeta = viewport.selectedPartId
     ? ASSEMBLY_PART_MAP[viewport.selectedPartId] ?? null
     : null;
   const selectedSimpleEngineMeta = viewport.selectedPartId
     ? SIMPLE_ENGINE_PARTS[viewport.selectedPartId] ?? null
     : null;
-
-  // Dynamic educational cycle metrics synchronized with live spool & off-design physics
-  const f110Spool =
-    viewport.engineRunning || liveSpool > 0.004
-      ? Math.max(liveSpool, viewport.engineRunning ? f110TargetSpool : 0)
-      : 0;
-  const isF110LiveOperating = isF110 && (viewport.engineRunning || liveSpool > 0.004);
-  const activeTurbofanCycle = useMemo(
-    () =>
-      isF110LiveOperating
-        ? computeTurbofanOperatingPoint(turbofanParams, viewport.engineThrottlePct, f110Spool)
-        : turbofanDesignWet,
-    [isF110LiveOperating, turbofanParams, viewport.engineThrottlePct, f110Spool, turbofanDesignWet]
-  );
   const liveRpmActual = isF110
     ? isF110LiveOperating
       ? activeTurbofanCycle.n1Rpm
@@ -389,7 +390,7 @@ export function DesignStudioView() {
       >
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#F5F5F5]">
+            <div className="text-caption font-semibold uppercase tracking-wider text-[#F5F5F5]">
               Jet Engine Journal Health
             </div>
             <div className="text-xs text-[#D4D4D4] mt-0.5">{engineHealth.headline}</div>
@@ -400,7 +401,7 @@ export function DesignStudioView() {
             onClick={() => resetJetEngineParams('all')}
           />
         </div>
-        <div className="grid grid-cols-3 gap-1.5 font-mono-num text-[11px]">
+        <div className="grid grid-cols-3 gap-1.5 font-mono-num text-caption">
           <div className="bg-[#0D0D0D] border border-[#28C78A]/40 px-2 py-1 rounded-[2px] text-[#28C78A]">
             {engineHealth.optimalCount} Optimal
           </div>
@@ -412,7 +413,7 @@ export function DesignStudioView() {
           </div>
         </div>
         {(engineHealth.criticalCount > 0 || engineHealth.warningCount > 0) && (
-          <ul className="space-y-1 pt-1 border-t border-[#292929]/70 text-[11px]">
+          <ul className="space-y-1 pt-1 border-t border-[#292929]/70 text-caption">
             {engineHealth.systemChecks
               .filter((c) => c.status !== 'optimal')
               .map((chk) => (
@@ -428,13 +429,13 @@ export function DesignStudioView() {
         {engineHealth.coupledRecommendations.length > 0 && (
           <div className="pt-1.5 border-t border-[#292929]/70 space-y-1.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-semibold text-[#00D9FF]">
+              <span className="text-caption font-semibold text-[#00D9FF]">
                 Saran Penyesuaian Parameter Terkait (Jurnal Ilmiah)
               </span>
               <button
                 type="button"
                 onClick={() => applyAllEngineSuggestions(engineHealth.coupledRecommendations)}
-                className="px-2 py-0.5 text-[10px] font-semibold rounded-[2px] border border-[#00D9FF]/60 bg-[#00D9FF]/15 text-[#00D9FF] hover:bg-[#00D9FF]/25 shrink-0"
+                className="px-2 py-0.5 text-2xs font-semibold rounded-[2px] border border-[#00D9FF]/60 bg-[#00D9FF]/15 text-[#00D9FF] hover:bg-[#00D9FF]/25 shrink-0"
               >
                 Terapkan Semua Saran
               </button>
@@ -443,20 +444,20 @@ export function DesignStudioView() {
               {engineHealth.coupledRecommendations.map((rec) => (
                 <li
                   key={rec.id}
-                  className="bg-[#0A1116] border border-[#00D9FF]/30 rounded-[2px] p-1.5 space-y-0.5 text-[11px]"
+                  className="bg-[#0A1116] border border-[#00D9FF]/30 rounded-[2px] p-1.5 space-y-0.5 text-caption"
                 >
                   <div className="flex items-start justify-between gap-1.5">
                     <span className="font-medium text-[#F5F5F5]">{rec.actionText}</span>
                     <button
                       type="button"
                       onClick={() => applyEngineSuggestion(rec)}
-                      className="shrink-0 px-1.5 py-0.5 text-[10px] font-semibold rounded-[2px] border border-[#00D9FF]/60 bg-[#00D9FF]/15 text-[#00D9FF] hover:bg-[#00D9FF]/25"
+                      className="shrink-0 px-1.5 py-0.5 text-2xs font-semibold rounded-[2px] border border-[#00D9FF]/60 bg-[#00D9FF]/15 text-[#00D9FF] hover:bg-[#00D9FF]/25"
                     >
                       Terapkan
                     </button>
                   </div>
-                  <div className="text-[10px] text-[#D4D4D4]">{rec.rationale}</div>
-                  <div className="text-[10px] text-[#8A8A8A]">Jurnal: {rec.journalReference}</div>
+                  <div className="text-2xs text-[#D4D4D4]">{rec.rationale}</div>
+                  <div className="text-2xs text-[#A1A1AA]">Jurnal: {rec.journalReference}</div>
                 </li>
               ))}
             </ul>
@@ -471,12 +472,12 @@ export function DesignStudioView() {
         action={<ProvenanceTag provenance="theoretical" compact />}
       >
         <div className="space-y-2 text-xs">
-          <p className="text-[11px] text-[#D4D4D4] leading-relaxed">
+          <p className="text-caption text-[#D4D4D4] leading-relaxed">
             {activeEngineSectionInfo.description}
           </p>
           {!isF110 && (
             <div>
-              <span className="block text-[10px] uppercase tracking-wider text-[#8A8A8A] mb-1">
+              <span className="block text-2xs uppercase tracking-wider text-[#A1A1AA] mb-1">
                 Standalone Scientific Preset
               </span>
               <CadDropdown
@@ -504,15 +505,15 @@ export function DesignStudioView() {
           )}
           <div className="grid grid-cols-3 gap-1.5 font-mono-num">
             <div className="bg-[#171717] border border-[#292929] p-1.5 rounded-[2px]">
-              <span className="block text-[10px] text-[#8A8A8A] font-sans">Live RPM</span>
+              <span className="block text-2xs text-[#A1A1AA] font-sans">Live RPM</span>
               <span className="text-[#00D9FF]">{estRpm.toLocaleString()}</span>
             </div>
             <div className="bg-[#171717] border border-[#292929] p-1.5 rounded-[2px]">
-              <span className="block text-[10px] text-[#8A8A8A] font-sans">Live OPR</span>
+              <span className="block text-2xs text-[#A1A1AA] font-sans">Live OPR</span>
               <span className="text-[#F5F5F5]">{estOpr}:1</span>
             </div>
             <div className="bg-[#171717] border border-[#292929] p-1.5 rounded-[2px]">
-              <span className="block text-[10px] text-[#8A8A8A] font-sans">Live EGT</span>
+              <span className="block text-2xs text-[#A1A1AA] font-sans">Live EGT</span>
               <span className="text-[#FF9B45]">{estEgtC} C</span>
             </div>
           </div>
@@ -525,13 +526,13 @@ export function DesignStudioView() {
                 <button
                   type="button"
                   onClick={() => setViewport({ selectedPartId: null })}
-                  className="text-[11px] text-[#8A8A8A] hover:text-[#F5F5F5] underline"
+                  className="text-caption text-[#A1A1AA] hover:text-[#F5F5F5] underline"
                 >
                   Clear
                 </button>
               </div>
               {selectedSimpleEngineMeta && (
-                <p className="text-[11px] text-[#D4D4D4] mt-1">
+                <p className="text-caption text-[#D4D4D4] mt-1">
                   {selectedSimpleEngineMeta.description}
                 </p>
               )}
@@ -697,33 +698,33 @@ export function DesignStudioView() {
             step={0.05}
             onChange={(v) => updateJetEngineParam('tipClearanceMm', v)}
           />
-          <div className="grid grid-cols-3 gap-1.5 pt-1 border-t border-[#292929] font-mono-num text-[11px]">
+          <div className="grid grid-cols-3 gap-1.5 pt-1 border-t border-[#292929] font-mono-num text-caption">
             <div className="bg-[#171717] border border-[#292929] p-1.5 rounded-[2px]">
-              <span className="block text-[10px] text-[#8A8A8A] font-sans">Whirl Margin</span>
+              <span className="block text-2xs text-[#A1A1AA] font-sans">Whirl Margin</span>
               <span className={engineCycle.shaftCriticalRpmRatio >= 1.25 ? 'text-[#28C78A]' : 'text-[#EF5350]'}>
                 {engineCycle.shaftCriticalRpmRatio.toFixed(2)}x
               </span>
             </div>
             <div className="bg-[#171717] border border-[#292929] p-1.5 rounded-[2px]">
-              <span className="block text-[10px] text-[#8A8A8A] font-sans">Bearing DN</span>
+              <span className="block text-2xs text-[#A1A1AA] font-sans">Bearing DN</span>
               <span className="text-[#00D9FF]">{(activeCycle.bearingDnIndex / 1e6).toFixed(2)}M</span>
             </div>
             <div className="bg-[#171717] border border-[#292929] p-1.5 rounded-[2px]">
-              <span className="block text-[10px] text-[#8A8A8A] font-sans">Cover Stress</span>
+              <span className="block text-2xs text-[#A1A1AA] font-sans">Cover Stress</span>
               <span className="text-[#F5F5F5]">{activeCycle.casingHoopStressMPa.toFixed(1)} MPa</span>
             </div>
           </div>
 
           <div className="bg-[#0D0D0D] border border-[#292929] p-2 rounded-[2px] space-y-1.5">
-            <div className="flex items-center justify-between gap-2 text-[10px] uppercase tracking-wider text-[#8A8A8A]">
+            <div className="flex items-center justify-between gap-2 text-2xs uppercase tracking-wider text-[#A1A1AA]">
               <span>ISO Manufacturing & Rotor Tolerance</span>
               <span className="text-[#28C78A] font-mono-num">
                 ISO 2768-1 f (+/-{engineCycle.isoCasingToleranceMm.toFixed(2)} mm)
               </span>
             </div>
-            <div className="grid grid-cols-2 gap-1.5 font-mono-num text-[11px]">
+            <div className="grid grid-cols-2 gap-1.5 font-mono-num text-caption">
               <div className="bg-[#141414] border border-[#292929] p-1.5 rounded-[2px] min-w-0">
-                <span className="block text-[10px] text-[#8A8A8A] font-sans truncate">Hot Tip Margin</span>
+                <span className="block text-2xs text-[#A1A1AA] font-sans truncate">Hot Tip Margin</span>
                 <span
                   className={
                     engineCycle.hotTipClearanceMarginMm >= 0.1
@@ -737,7 +738,7 @@ export function DesignStudioView() {
                 </span>
               </div>
               <div className="bg-[#141414] border border-[#292929] p-1.5 rounded-[2px] min-w-0">
-                <span className="block text-[10px] text-[#8A8A8A] font-sans truncate">
+                <span className="block text-2xs text-[#A1A1AA] font-sans truncate">
                   ISO 21940-11 G2.5 ({fmtMassG(engineCycle.rotorMassG)})
                 </span>
                 <span className="text-[#00D9FF] truncate block">
@@ -745,41 +746,41 @@ export function DesignStudioView() {
                 </span>
               </div>
               <div className="bg-[#141414] border border-[#292929] p-1.5 rounded-[2px] min-w-0">
-                <span className="block text-[10px] text-[#8A8A8A] font-sans truncate">Tip Loss (AGARD)</span>
+                <span className="block text-2xs text-[#A1A1AA] font-sans truncate">Tip Loss (AGARD)</span>
                 <span className="text-[#F5F5F5]">-{engineCycle.tipClearanceLossPct.toFixed(1)}% eff</span>
               </div>
               <div className="bg-[#141414] border border-[#292929] p-1.5 rounded-[2px] min-w-0">
-                <span className="block text-[10px] text-[#8A8A8A] font-sans truncate">M32 Bearing Mode</span>
+                <span className="block text-2xs text-[#A1A1AA] font-sans truncate">M32 Bearing Mode</span>
                 <span className="text-[#F5F5F5] truncate block">
                   {Math.round(engineCycle.rotorLumpedCriticalRpm).toLocaleString()} RPM
                 </span>
               </div>
               <div className="bg-[#141414] border border-[#292929] p-1.5 rounded-[2px] min-w-0">
-                <span className="block text-[10px] text-[#8A8A8A] font-sans truncate">Bearing OD / Tunnel</span>
+                <span className="block text-2xs text-[#A1A1AA] font-sans truncate">Bearing OD / Tunnel</span>
                 <span className="text-[#00D9FF] truncate block">
                   {engineCycle.bearingOuterDiaMm} / {engineCycle.bearingTunnelOdMm} mm
                 </span>
               </div>
               <div className="bg-[#141414] border border-[#292929] p-1.5 rounded-[2px] min-w-0">
-                <span className="block text-[10px] text-[#8A8A8A] font-sans truncate">Tunnel Gap (CORE)</span>
+                <span className="block text-2xs text-[#A1A1AA] font-sans truncate">Tunnel Gap (CORE)</span>
                 <span className={engineCycle.tunnelRadialClearanceMm >= 3.0 ? 'text-[#28C78A]' : 'text-[#EF5350]'}>
                   {engineCycle.tunnelRadialClearanceMm.toFixed(1)} mm
                 </span>
               </div>
               <div className="bg-[#141414] border border-[#292929] p-1.5 rounded-[2px] min-w-0">
-                <span className="block text-[10px] text-[#8A8A8A] font-sans truncate">Outer Annulus (CORE)</span>
+                <span className="block text-2xs text-[#A1A1AA] font-sans truncate">Outer Annulus (CORE)</span>
                 <span className={engineCycle.outerAnnulusGapMm >= 4.0 ? 'text-[#28C78A]' : 'text-[#EF5350]'}>
                   {engineCycle.outerAnnulusGapMm.toFixed(1)} mm
                 </span>
               </div>
               <div className="bg-[#141414] border border-[#292929] p-1.5 rounded-[2px] min-w-0">
-                <span className="block text-[10px] text-[#8A8A8A] font-sans truncate">Brg Axial Margin</span>
+                <span className="block text-2xs text-[#A1A1AA] font-sans truncate">Brg Axial Margin</span>
                 <span className={engineCycle.axialBearingMarginMm >= 1.5 ? 'text-[#28C78A]' : engineCycle.axialBearingMarginMm >= 0 ? 'text-[#F2B84B]' : 'text-[#EF5350]'}>
                   {engineCycle.axialBearingMarginMm.toFixed(1)} mm
                 </span>
               </div>
               <div className="bg-[#141414] border border-[#292929] p-1.5 rounded-[2px] col-span-2 min-w-0">
-                <span className="block text-[10px] text-[#8A8A8A] font-sans truncate">
+                <span className="block text-2xs text-[#A1A1AA] font-sans truncate">
                   1:1 Axial Stack ({preferences.lengthDisplayUnit})
                 </span>
                 <span className="text-[#D4D4D4] truncate block">
@@ -787,7 +788,7 @@ export function DesignStudioView() {
                 </span>
               </div>
               <div className="bg-[#141414] border border-[#292929] p-1.5 rounded-[2px] col-span-2 min-w-0">
-                <span className="block text-[10px] text-[#8A8A8A] font-sans truncate">
+                <span className="block text-2xs text-[#A1A1AA] font-sans truncate">
                   SKF Bearing + Windage Loss (Mech Eff {activeCycle.mechanicalEfficiencyPct.toFixed(2)}%)
                 </span>
                 <span className="text-[#FF9B45] truncate block">
@@ -795,7 +796,7 @@ export function DesignStudioView() {
                 </span>
               </div>
               <div className="bg-[#141414] border border-[#292929] p-1.5 rounded-[2px] col-span-2 min-w-0">
-                <span className="block text-[10px] text-[#8A8A8A] font-sans truncate">
+                <span className="block text-2xs text-[#A1A1AA] font-sans truncate">
                   Shaft &amp; Housing Fit ({engineCycle.isoHousingFitCode})
                 </span>
                 <span className="text-[#D4D4D4] truncate block" title={engineCycle.isoShaftFitCode}>
@@ -1005,8 +1006,8 @@ export function DesignStudioView() {
             step={10}
             onChange={(v) => updateJetEngineParam('turbineInletTempK', v)}
           />
-          <div className="bg-[#171717] border border-[#292929] p-1.5 rounded-[2px] flex items-center justify-between text-[11px] font-mono-num">
-            <span className="text-[#8A8A8A] font-sans">Self-Sustaining Idle RPM</span>
+          <div className="bg-[#171717] border border-[#292929] p-1.5 rounded-[2px] flex items-center justify-between text-caption font-mono-num">
+            <span className="text-[#A1A1AA] font-sans">Self-Sustaining Idle RPM</span>
             <span className="text-[#00D9FF]">
               {engineCycle.selfSustainingIdleRpm.toLocaleString()} RPM ({Math.round(engineCycle.idleSpoolFraction * 100)}%)
             </span>
@@ -1027,7 +1028,7 @@ export function DesignStudioView() {
       >
         <div className="space-y-2.5">
           <div>
-            <span className="block text-[11px] text-[#8A8A8A] mb-1">
+            <span className="block text-caption text-[#A1A1AA] mb-1">
               Mode Jalur Eksternal (3D Model)
             </span>
             <div className="grid grid-cols-3 gap-1">
@@ -1045,7 +1046,7 @@ export function DesignStudioView() {
                     type="button"
                     aria-pressed={active}
                     onClick={() => updateJetEngineParam('accessoryMode', mode.id)}
-                    className={`min-h-[32px] px-1.5 py-1 text-[10px] leading-tight font-medium rounded-[2px] border transition-colors ${
+                    className={`min-h-[32px] px-1.5 py-1 text-2xs leading-tight font-medium rounded-[2px] border transition-colors ${
                       active
                         ? 'border-[#00D9FF] bg-[#00D9FF]/15 text-[#00D9FF]'
                         : 'border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF]/50'
@@ -1085,17 +1086,17 @@ export function DesignStudioView() {
             onChange={(v) => updateJetEngineParam('fuelLineDiameterMm', v)}
           />
 
-          <div className="grid grid-cols-3 gap-1.5 pt-1 border-t border-[#292929] font-mono-num text-[11px]">
+          <div className="grid grid-cols-3 gap-1.5 pt-1 border-t border-[#292929] font-mono-num text-caption">
             <div className="bg-[#171717] border border-[#292929] p-1.5 rounded-[2px]">
-              <span className="block text-[10px] text-[#8A8A8A] font-sans">Est. Fuel Flow</span>
+              <span className="block text-2xs text-[#A1A1AA] font-sans">Est. Fuel Flow</span>
               <span className="text-[#FF9B45]">{activeCycle.fuelFlowMlMin} mL/min</span>
             </div>
             <div className="bg-[#171717] border border-[#292929] p-1.5 rounded-[2px]">
-              <span className="block text-[10px] text-[#8A8A8A] font-sans">Injector Pitch</span>
+              <span className="block text-2xs text-[#A1A1AA] font-sans">Injector Pitch</span>
               <span className="text-[#F5F5F5]">{engineCycle.injectorPitchMm.toFixed(1)} mm</span>
             </div>
             <div className="bg-[#171717] border border-[#292929] p-1.5 rounded-[2px]">
-              <span className="block text-[10px] text-[#8A8A8A] font-sans">Total Rotor Blades</span>
+              <span className="block text-2xs text-[#A1A1AA] font-sans">Total Rotor Blades</span>
               <span className="text-[#00D9FF]">{engineCycle.totalRotatingBlades} blades</span>
             </div>
           </div>
@@ -1108,9 +1109,9 @@ export function DesignStudioView() {
         subtitle="Xiang 2017, GTBA, RSS CORE limits, Aditya200247 CadQuery"
       >
         <div className="space-y-2.5">
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 font-mono-num text-[11px]">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 font-mono-num text-caption">
             <div className="bg-[#171717] border border-[#292929] p-1.5 rounded-[2px] min-w-0">
-              <span className="block text-[10px] text-[#8A8A8A] font-sans truncate">Inducer M1s,rel</span>
+              <span className="block text-2xs text-[#A1A1AA] font-sans truncate">Inducer M1s,rel</span>
               <span
                 className={
                   activeCycle.inducerRelMach <= 0.9
@@ -1124,7 +1125,7 @@ export function DesignStudioView() {
               </span>
             </div>
             <div className="bg-[#171717] border border-[#292929] p-1.5 rounded-[2px] min-w-0">
-              <span className="block text-[10px] text-[#8A8A8A] font-sans truncate">U2 Impeller</span>
+              <span className="block text-2xs text-[#A1A1AA] font-sans truncate">U2 Impeller</span>
               <span
                 className={
                   activeCycle.impellerTipSpeedMs <= 520
@@ -1138,7 +1139,7 @@ export function DesignStudioView() {
               </span>
             </div>
             <div className="bg-[#171717] border border-[#292929] p-1.5 rounded-[2px] min-w-0">
-              <span className="block text-[10px] text-[#8A8A8A] font-sans truncate">U tip Turbine</span>
+              <span className="block text-2xs text-[#A1A1AA] font-sans truncate">U tip Turbine</span>
               <span
                 className={
                   activeCycle.turbineTipSpeedMs <= 450
@@ -1152,7 +1153,7 @@ export function DesignStudioView() {
               </span>
             </div>
             <div className="bg-[#171717] border border-[#292929] p-1.5 rounded-[2px] min-w-0">
-              <span className="block text-[10px] text-[#8A8A8A] font-sans truncate">Turbine AN^2</span>
+              <span className="block text-2xs text-[#A1A1AA] font-sans truncate">Turbine AN^2</span>
               <span
                 className={
                   activeCycle.turbineAn2 <= 5e7
@@ -1166,7 +1167,7 @@ export function DesignStudioView() {
               </span>
             </div>
             <div className="bg-[#171717] border border-[#292929] p-1.5 rounded-[2px] min-w-0 col-span-2 sm:col-span-2">
-              <span className="block text-[10px] text-[#8A8A8A] font-sans truncate">Burst Margin (Robinson)</span>
+              <span className="block text-2xs text-[#A1A1AA] font-sans truncate">Burst Margin (Robinson)</span>
               <span
                 className={
                   activeCycle.impellerBurstMargin >= 1.5
@@ -1181,29 +1182,29 @@ export function DesignStudioView() {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 font-mono-num text-[11px]">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 font-mono-num text-caption">
             <div className="bg-[#141414] border border-[#292929] p-1.5 rounded-[2px] min-w-0">
-              <span className="block text-[10px] text-[#8A8A8A] font-sans truncate">V_exit Nozzle</span>
+              <span className="block text-2xs text-[#A1A1AA] font-sans truncate">V_exit Nozzle</span>
               <span className="text-[#00D9FF] truncate block">{activeCycle.exhaustVelocityMs.toFixed(0)} m/s</span>
             </div>
             <div className="bg-[#141414] border border-[#292929] p-1.5 rounded-[2px] min-w-0">
-              <span className="block text-[10px] text-[#8A8A8A] font-sans truncate">TSFC</span>
+              <span className="block text-2xs text-[#A1A1AA] font-sans truncate">TSFC</span>
               <span className="text-[#F5F5F5] truncate block">{activeCycle.tsfcGKnS.toFixed(1)} g/kNs</span>
             </div>
             <div className="bg-[#141414] border border-[#292929] p-1.5 rounded-[2px] min-w-0">
-              <span className="block text-[10px] text-[#8A8A8A] font-sans truncate">NPR</span>
+              <span className="block text-2xs text-[#A1A1AA] font-sans truncate">NPR</span>
               <span className="text-[#FF9B45] truncate block">
                 {activeCycle.nozzlePressureRatio.toFixed(2)} ({activeCycle.nozzleChoked ? 'Choked' : 'Subsonic'})
               </span>
             </div>
             <div className="bg-[#141414] border border-[#292929] p-1.5 rounded-[2px] min-w-0">
-              <span className="block text-[10px] text-[#8A8A8A] font-sans truncate">FAR (cp(T))</span>
+              <span className="block text-2xs text-[#A1A1AA] font-sans truncate">FAR (cp(T))</span>
               <span className="text-[#28C78A] truncate block">{activeCycle.fuelAirRatio.toFixed(4)}</span>
             </div>
           </div>
 
-          <div className="bg-[#0D0D0D] border border-[#292929] rounded-[2px] p-2 space-y-1 text-[11px]">
-            <div className="grid grid-cols-3 gap-1 text-[10px] uppercase tracking-wider text-[#8A8A8A] pb-1 border-b border-[#292929]">
+          <div className="bg-[#0D0D0D] border border-[#292929] rounded-[2px] p-2 space-y-1 text-caption">
+            <div className="grid grid-cols-3 gap-1 text-2xs uppercase tracking-wider text-[#A1A1AA] pb-1 border-b border-[#292929]">
               <span>Metric</span>
               <span className="truncate">CRAFTLAB (live)</span>
               <span className="truncate">KJ-66 publikasi</span>
@@ -1242,8 +1243,8 @@ export function DesignStudioView() {
             ].map((row) => {
               const diffPct = ((row.live - row.ref) / Math.max(1e-6, row.ref)) * 100;
               return (
-                <div key={row.label} className="grid grid-cols-3 gap-1 font-mono-num text-[11px] py-0.5">
-                  <span className="text-[#8A8A8A] font-sans truncate">{row.label}</span>
+                <div key={row.label} className="grid grid-cols-3 gap-1 font-mono-num text-caption py-0.5">
+                  <span className="text-[#A1A1AA] font-sans truncate">{row.label}</span>
                   <span className="text-[#00D9FF] truncate">
                     {row.fmt(row.live)} ({diffPct >= 0 ? '+' : ''}
                     {diffPct.toFixed(0)}%)
@@ -1254,7 +1255,7 @@ export function DesignStudioView() {
             })}
           </div>
 
-          <div className="bg-[#0D0D0D] border border-[#292929] rounded-[2px] p-2 text-[10px] text-[#B8B8B8] space-y-1">
+          <div className="bg-[#0D0D0D] border border-[#292929] rounded-[2px] p-2 text-2xs text-[#B8B8B8] space-y-1">
             <div className="text-[#F2B84B] font-semibold uppercase tracking-wider">
               Aset 3D Hasil Clone (Ref CAD Dropdown)
             </div>
@@ -1277,9 +1278,9 @@ export function DesignStudioView() {
         subtitle="CORE/combustor.py (Lefebvre), Diffuser Free-Vortex & Stations 0-8"
       >
         <div className="space-y-2.5">
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 font-mono-num text-[11px]">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 font-mono-num text-caption">
             <div className="bg-[#171717] border border-[#292929] p-1.5 rounded-[2px] min-w-0">
-              <span className="block text-[10px] text-[#8A8A8A] font-sans truncate">Residence tau_res</span>
+              <span className="block text-2xs text-[#A1A1AA] font-sans truncate">Residence tau_res</span>
               <span
                 className={
                   activeCycle.combustorResidenceTimeMs >= 1.8
@@ -1293,11 +1294,11 @@ export function DesignStudioView() {
               </span>
             </div>
             <div className="bg-[#171717] border border-[#292929] p-1.5 rounded-[2px] min-w-0">
-              <span className="block text-[10px] text-[#8A8A8A] font-sans truncate">dP34 / P03 (K=20)</span>
+              <span className="block text-2xs text-[#A1A1AA] font-sans truncate">dP34 / P03 (K=20)</span>
               <span className="text-[#FF9B45]">{activeCycle.combustorPressureDropPct.toFixed(1)}%</span>
             </div>
             <div className="bg-[#171717] border border-[#292929] p-1.5 rounded-[2px] min-w-0">
-              <span className="block text-[10px] text-[#8A8A8A] font-sans truncate">Combustor L/D</span>
+              <span className="block text-2xs text-[#A1A1AA] font-sans truncate">Combustor L/D</span>
               <span
                 className={
                   activeCycle.combustorLdRatio >= 0.7 && activeCycle.combustorLdRatio <= 2.0
@@ -1309,20 +1310,20 @@ export function DesignStudioView() {
               </span>
             </div>
             <div className="bg-[#171717] border border-[#292929] p-1.5 rounded-[2px] min-w-0">
-              <span className="block text-[10px] text-[#8A8A8A] font-sans truncate">Diffuser alpha3</span>
+              <span className="block text-2xs text-[#A1A1AA] font-sans truncate">Diffuser alpha3</span>
               <span className="text-[#00D9FF]">{activeCycle.diffuserVaneAngleDeg.toFixed(1)} deg</span>
             </div>
           </div>
 
-          <div className="bg-[#0D0D0D] border border-[#292929] rounded-[2px] p-2 space-y-1 text-[10px]">
-            <div className="grid grid-cols-4 gap-1 uppercase tracking-wider text-[#8A8A8A] pb-1 border-b border-[#292929]">
+          <div className="bg-[#0D0D0D] border border-[#292929] rounded-[2px] p-2 space-y-1 text-2xs">
+            <div className="grid grid-cols-4 gap-1 uppercase tracking-wider text-[#A1A1AA] pb-1 border-b border-[#292929]">
               <span>Stn</span>
               <span className="truncate">Lokasi</span>
               <span>T (K)</span>
               <span>P (kPa) / V</span>
             </div>
             {activeCycle.stations.map((st) => (
-              <div key={st.code} className="grid grid-cols-4 gap-1 font-mono-num py-0.5 text-[11px]">
+              <div key={st.code} className="grid grid-cols-4 gap-1 font-mono-num py-0.5 text-caption">
                 <span className="text-[#00D9FF]">St {st.code}</span>
                 <span className="text-[#D4D4D4] font-sans truncate">{st.name}</span>
                 <span className="text-[#F5F5F5]">{st.tempK.toFixed(0)}</span>
@@ -1356,7 +1357,7 @@ export function DesignStudioView() {
                 'text/x-python'
               )
             }
-            className="min-h-[34px] px-2 py-1.5 text-[11px] font-medium rounded-[2px] border border-[#00D9FF]/60 bg-[#00D9FF]/10 text-[#00D9FF] hover:bg-[#00D9FF]/20 truncate"
+            className="min-h-[34px] px-2 py-1.5 text-caption font-medium rounded-[2px] border border-[#00D9FF]/60 bg-[#00D9FF]/10 text-[#00D9FF] hover:bg-[#00D9FF]/20 truncate"
           >
             CadQuery STEP (.py)
           </button>
@@ -1369,7 +1370,7 @@ export function DesignStudioView() {
                 'text/plain'
               )
             }
-            className="min-h-[34px] px-2 py-1.5 text-[11px] font-medium rounded-[2px] border border-[#FF9B45]/60 bg-[#FF9B45]/10 text-[#FF9B45] hover:bg-[#FF9B45]/20 truncate"
+            className="min-h-[34px] px-2 py-1.5 text-caption font-medium rounded-[2px] border border-[#FF9B45]/60 bg-[#FF9B45]/10 text-[#FF9B45] hover:bg-[#FF9B45]/20 truncate"
           >
             CalculiX FEA (.inp)
           </button>
@@ -1382,7 +1383,7 @@ export function DesignStudioView() {
                 'application/json'
               )
             }
-            className="min-h-[34px] px-2 py-1.5 text-[11px] font-medium rounded-[2px] border border-[#28C78A]/60 bg-[#28C78A]/10 text-[#28C78A] hover:bg-[#28C78A]/20 truncate"
+            className="min-h-[34px] px-2 py-1.5 text-caption font-medium rounded-[2px] border border-[#28C78A]/60 bg-[#28C78A]/10 text-[#28C78A] hover:bg-[#28C78A]/20 truncate"
           >
             Spec &amp; ISO (.json)
           </button>
@@ -1412,7 +1413,7 @@ export function DesignStudioView() {
                   role="tab"
                   aria-selected={active}
                   onClick={() => setKbTab(t.id)}
-                  className={`min-h-[30px] px-1.5 py-1 text-[10px] font-medium rounded-[2px] border truncate transition-colors ${
+                  className={`min-h-[30px] px-1.5 py-1 text-2xs font-medium rounded-[2px] border truncate transition-colors ${
                     active
                       ? 'border-[#00D9FF] bg-[#00D9FF]/15 text-[#00D9FF]'
                       : 'border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF]/50'
@@ -1425,7 +1426,7 @@ export function DesignStudioView() {
           </div>
 
           {kbTab === 'alloys' && (
-            <div className="space-y-1.5 text-[10px]">
+            <div className="space-y-1.5 text-2xs">
               {TURBOMACHINERY_ALLOYS.map((a) => (
                 <div key={a.name} className="bg-[#0D0D0D] border border-[#292929] rounded-[2px] p-1.5">
                   <div className="flex items-center justify-between gap-2">
@@ -1443,7 +1444,7 @@ export function DesignStudioView() {
           )}
 
           {kbTab === 'bearings' && (
-            <div className="space-y-1.5 text-[10px]">
+            <div className="space-y-1.5 text-2xs">
               {HIGHSPEED_BEARINGS.map((b) => (
                 <div key={b.code} className="bg-[#0D0D0D] border border-[#292929] rounded-[2px] p-1.5">
                   <div className="flex items-center justify-between gap-2">
@@ -1461,7 +1462,7 @@ export function DesignStudioView() {
           )}
 
           {kbTab === 'engines' && (
-            <div className="space-y-1.5 text-[10px]">
+            <div className="space-y-1.5 text-2xs">
               {PUBLISHED_REFERENCE_ENGINES.map((e) => (
                 <div key={e.name} className="bg-[#0D0D0D] border border-[#292929] rounded-[2px] p-1.5">
                   <div className="flex items-center justify-between gap-2">
@@ -1479,7 +1480,7 @@ export function DesignStudioView() {
           )}
 
           {kbTab === 'iso' && (
-            <div className="space-y-2 text-[10px]">
+            <div className="space-y-2 text-2xs">
               <div className="space-y-1">
                 {ISO_STANDARDS_SUMMARY.map((iso) => (
                   <div key={iso.standard} className="bg-[#0D0D0D] border border-[#292929] rounded-[2px] p-1.5">
@@ -1521,7 +1522,7 @@ export function DesignStudioView() {
       >
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#F5F5F5]">
+            <div className="text-caption font-semibold uppercase tracking-wider text-[#F5F5F5]">
               Fighter Turbofan Cycle Health
             </div>
             <div className="text-xs text-[#D4D4D4] mt-0.5">{turbofanHealth.headline}</div>
@@ -1532,7 +1533,7 @@ export function DesignStudioView() {
             onClick={resetTurbofanParams}
           />
         </div>
-        <div className="grid grid-cols-3 gap-1.5 font-mono-num text-[11px]">
+        <div className="grid grid-cols-3 gap-1.5 font-mono-num text-caption">
           <div className="bg-[#0D0D0D] border border-[#28C78A]/40 px-2 py-1 rounded-[2px] text-[#28C78A]">
             {turbofanHealth.optimalCount} Optimal
           </div>
@@ -1544,7 +1545,7 @@ export function DesignStudioView() {
           </div>
         </div>
         {(turbofanHealth.criticalCount > 0 || turbofanHealth.warningCount > 0) && (
-          <ul className="space-y-1 pt-1 border-t border-[#292929]/70 text-[11px]">
+          <ul className="space-y-1 pt-1 border-t border-[#292929]/70 text-caption">
             {turbofanHealth.systemChecks
               .filter((c) => c.status !== 'optimal')
               .map((chk) => (
@@ -1567,7 +1568,7 @@ export function DesignStudioView() {
       >
         <div className="space-y-2.5 text-xs">
           <div>
-            <span className="block text-[10px] uppercase tracking-wider text-[#8A8A8A] mb-1">
+            <span className="block text-2xs uppercase tracking-wider text-[#A1A1AA] mb-1">
               Fighter Propulsion Reference (F110 / F-22 F119)
             </span>
             <CadDropdown
@@ -1594,33 +1595,33 @@ export function DesignStudioView() {
 
           <div className="grid grid-cols-3 gap-1.5 font-mono-num">
             <div className="bg-[#171717] border border-[#292929] p-1.5 rounded-[2px]">
-              <span className="block text-[10px] text-[#8A8A8A] font-sans">N1 (LP Fan)</span>
+              <span className="block text-2xs text-[#A1A1AA] font-sans">N1 (LP Fan)</span>
               <span className="text-[#00D9FF]">
                 {activeTurbofanCycle.n1Rpm.toLocaleString()} ({activeTurbofanCycle.n1Pct.toFixed(0)}%)
               </span>
             </div>
             <div className="bg-[#171717] border border-[#292929] p-1.5 rounded-[2px]">
-              <span className="block text-[10px] text-[#8A8A8A] font-sans">N2 (HP Core)</span>
+              <span className="block text-2xs text-[#A1A1AA] font-sans">N2 (HP Core)</span>
               <span className="text-[#28C78A]">
                 {activeTurbofanCycle.n2Rpm.toLocaleString()} ({activeTurbofanCycle.n2Pct.toFixed(0)}%)
               </span>
             </div>
             <div className="bg-[#171717] border border-[#292929] p-1.5 rounded-[2px]">
-              <span className="block text-[10px] text-[#8A8A8A] font-sans">Regime</span>
+              <span className="block text-2xs text-[#A1A1AA] font-sans">Regime</span>
               <span className={activeTurbofanCycle.afterburnerActive ? 'text-[#FF9B45]' : 'text-[#F5F5F5]'}>
                 {activeTurbofanCycle.regime}
               </span>
             </div>
             <div className="bg-[#171717] border border-[#292929] p-1.5 rounded-[2px]">
-              <span className="block text-[10px] text-[#8A8A8A] font-sans">Live OPR</span>
+              <span className="block text-2xs text-[#A1A1AA] font-sans">Live OPR</span>
               <span className="text-[#F5F5F5]">{estOpr}:1</span>
             </div>
             <div className="bg-[#171717] border border-[#292929] p-1.5 rounded-[2px]">
-              <span className="block text-[10px] text-[#8A8A8A] font-sans">Live EGT</span>
+              <span className="block text-2xs text-[#A1A1AA] font-sans">Live EGT</span>
               <span className="text-[#FF9B45]">{estEgtC} C</span>
             </div>
             <div className="bg-[#171717] border border-[#292929] p-1.5 rounded-[2px]">
-              <span className="block text-[10px] text-[#8A8A8A] font-sans">Net Thrust</span>
+              <span className="block text-2xs text-[#A1A1AA] font-sans">Net Thrust</span>
               <span className="text-[#00D9FF]">{activeTurbofanCycle.netThrustKn.toFixed(1)} kN</span>
             </div>
           </div>
@@ -1767,8 +1768,8 @@ export function DesignStudioView() {
         subtitle={activeTurbofanPreset.benchmark.source}
       >
         <div className="space-y-2.5">
-          <div className="bg-[#0D0D0D] border border-[#292929] rounded-[2px] p-2 space-y-1 text-[11px]">
-            <div className="grid grid-cols-3 gap-1 text-[10px] uppercase tracking-wider text-[#8A8A8A] pb-1 border-b border-[#292929]">
+          <div className="bg-[#0D0D0D] border border-[#292929] rounded-[2px] p-2 space-y-1 text-caption">
+            <div className="grid grid-cols-3 gap-1 text-2xs uppercase tracking-wider text-[#A1A1AA] pb-1 border-b border-[#292929]">
               <span>Metric</span>
               <span>CRAFTLAB</span>
               <span>Published</span>
@@ -1800,23 +1801,23 @@ export function DesignStudioView() {
                 ref: `${activeTurbofanPreset.benchmark.twRatio.toFixed(2)}:1`,
               },
             ].map((row) => (
-              <div key={row.label} className="grid grid-cols-3 gap-1 font-mono-num text-[11px] py-0.5">
-                <span className="text-[#8A8A8A] font-sans truncate">{row.label}</span>
+              <div key={row.label} className="grid grid-cols-3 gap-1 font-mono-num text-caption py-0.5">
+                <span className="text-[#A1A1AA] font-sans truncate">{row.label}</span>
                 <span className="text-[#00D9FF] truncate">{row.live}</span>
                 <span className="text-[#D4D4D4] truncate">{row.ref}</span>
               </div>
             ))}
           </div>
 
-          <div className="bg-[#0D0D0D] border border-[#292929] rounded-[2px] p-2 space-y-1 text-[10px]">
-            <div className="grid grid-cols-4 gap-1 uppercase tracking-wider text-[#8A8A8A] pb-1 border-b border-[#292929]">
+          <div className="bg-[#0D0D0D] border border-[#292929] rounded-[2px] p-2 space-y-1 text-2xs">
+            <div className="grid grid-cols-4 gap-1 uppercase tracking-wider text-[#A1A1AA] pb-1 border-b border-[#292929]">
               <span>Stn</span>
               <span className="truncate">Lokasi</span>
               <span>T (K)</span>
               <span>P (kPa) / V</span>
             </div>
             {activeTurbofanCycle.stations.map((st) => (
-              <div key={st.code} className="grid grid-cols-4 gap-1 font-mono-num py-0.5 text-[11px]">
+              <div key={st.code} className="grid grid-cols-4 gap-1 font-mono-num py-0.5 text-caption">
                 <span className="text-[#00D9FF]">St {st.code}</span>
                 <span className="text-[#D4D4D4] font-sans truncate">{st.name}</span>
                 <span className="text-[#F5F5F5]">{st.tempK.toFixed(0)}</span>
@@ -1849,7 +1850,7 @@ export function DesignStudioView() {
       >
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#F5F5F5]">
+            <div className="text-caption font-semibold uppercase tracking-wider text-[#F5F5F5]">
               System Design Health
             </div>
             <div className="text-xs text-[#D4D4D4] mt-0.5">{designHealth.headline}</div>
@@ -1860,7 +1861,7 @@ export function DesignStudioView() {
             onClick={() => resetAircraftSection('all')}
           />
         </div>
-        <div className="grid grid-cols-3 gap-1.5 font-mono-num text-[11px]">
+        <div className="grid grid-cols-3 gap-1.5 font-mono-num text-caption">
           <div className="bg-[#0D0D0D] border border-[#28C78A]/40 px-2 py-1 rounded-[2px] text-[#28C78A]">
             {designHealth.optimalCount} Optimal
           </div>
@@ -1872,7 +1873,7 @@ export function DesignStudioView() {
           </div>
         </div>
         {(designHealth.criticalCount > 0 || designHealth.warningCount > 0) && (
-          <ul className="space-y-1 pt-1 border-t border-[#292929]/70 text-[11px]">
+          <ul className="space-y-1 pt-1 border-t border-[#292929]/70 text-caption">
             {designHealth.systemChecks
               .filter((c) => c.status !== 'optimal')
               .map((chk) => (
@@ -1886,13 +1887,13 @@ export function DesignStudioView() {
         {designHealth.coupledRecommendations.length > 0 && (
           <div className="pt-1.5 border-t border-[#292929]/70 space-y-1.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-semibold text-[#00D9FF]">
+              <span className="text-caption font-semibold text-[#00D9FF]">
                 Saran Penyesuaian Parameter Terkait (Jurnal Ilmiah)
               </span>
               <button
                 type="button"
                 onClick={() => applyAllAircraftSuggestions(designHealth.coupledRecommendations)}
-                className="px-2 py-0.5 text-[10px] font-semibold rounded-[2px] border border-[#00D9FF]/60 bg-[#00D9FF]/15 text-[#00D9FF] hover:bg-[#00D9FF]/25 shrink-0"
+                className="px-2 py-0.5 text-2xs font-semibold rounded-[2px] border border-[#00D9FF]/60 bg-[#00D9FF]/15 text-[#00D9FF] hover:bg-[#00D9FF]/25 shrink-0"
               >
                 Terapkan Semua Saran
               </button>
@@ -1901,20 +1902,20 @@ export function DesignStudioView() {
               {designHealth.coupledRecommendations.map((rec) => (
                 <li
                   key={rec.id}
-                  className="bg-[#0A1116] border border-[#00D9FF]/30 rounded-[2px] p-1.5 space-y-0.5 text-[11px]"
+                  className="bg-[#0A1116] border border-[#00D9FF]/30 rounded-[2px] p-1.5 space-y-0.5 text-caption"
                 >
                   <div className="flex items-start justify-between gap-1.5">
                     <span className="font-medium text-[#F5F5F5]">{rec.actionText}</span>
                     <button
                       type="button"
                       onClick={() => applyAircraftSuggestion(rec)}
-                      className="shrink-0 px-1.5 py-0.5 text-[10px] font-semibold rounded-[2px] border border-[#00D9FF]/60 bg-[#00D9FF]/15 text-[#00D9FF] hover:bg-[#00D9FF]/25"
+                      className="shrink-0 px-1.5 py-0.5 text-2xs font-semibold rounded-[2px] border border-[#00D9FF]/60 bg-[#00D9FF]/15 text-[#00D9FF] hover:bg-[#00D9FF]/25"
                     >
                       Terapkan
                     </button>
                   </div>
-                  <div className="text-[10px] text-[#D4D4D4]">{rec.rationale}</div>
-                  <div className="text-[10px] text-[#8A8A8A]">Jurnal: {rec.journalReference}</div>
+                  <div className="text-2xs text-[#D4D4D4]">{rec.rationale}</div>
+                  <div className="text-2xs text-[#A1A1AA]">Jurnal: {rec.journalReference}</div>
                 </li>
               ))}
             </ul>
@@ -1932,23 +1933,23 @@ export function DesignStudioView() {
             <button
               type="button"
               onClick={() => setViewport({ selectedPartId: null })}
-              className="text-[11px] text-[#8A8A8A] hover:text-[#F5F5F5] underline shrink-0"
+              className="text-caption text-[#A1A1AA] hover:text-[#F5F5F5] underline shrink-0"
             >
               Clear
             </button>
           </div>
           {selectedPartMeta && (
             <>
-              <div className="font-mono-num text-[11px] text-[#F2B84B]">
+              <div className="font-mono-num text-caption text-[#F2B84B]">
                 {STAGE_LABELS[selectedPartMeta.stage]}
               </div>
-              <p className="text-[11px] text-[#D4D4D4] leading-relaxed">
+              <p className="text-caption text-[#D4D4D4] leading-relaxed">
                 {selectedPartMeta.description}
               </p>
             </>
           )}
           {selectedSimpleEngineMeta && (
-            <p className="text-[11px] text-[#D4D4D4] leading-relaxed">
+            <p className="text-caption text-[#D4D4D4] leading-relaxed">
               {selectedSimpleEngineMeta.description}
             </p>
           )}
@@ -1961,7 +1962,7 @@ export function DesignStudioView() {
                     viewport.visualizationMode === 'isolate' ? 'solid' : 'isolate',
                 })
               }
-              className="min-h-[30px] px-2 py-1 text-[11px] rounded-[2px] border border-[#00D9FF]/50 bg-[#111111] text-[#00D9FF]"
+              className="min-h-[30px] px-2 py-1 text-caption rounded-[2px] border border-[#00D9FF]/50 bg-[#111111] text-[#00D9FF]"
             >
               {viewport.visualizationMode === 'isolate' ? 'Exit Isolation' : 'Isolate Part'}
             </button>
@@ -1987,15 +1988,15 @@ export function DesignStudioView() {
           <div className="space-y-2.5 text-xs">
             <div className="grid grid-cols-3 gap-1.5 font-mono-num">
               <div className="bg-[#171717] border border-[#292929] p-1.5 rounded-[2px]">
-                <span className="block text-[10px] text-[#8A8A8A] font-sans">Est. Spool RPM</span>
+                <span className="block text-2xs text-[#A1A1AA] font-sans">Est. Spool RPM</span>
                 <span className="text-[#00D9FF]">{estRpm.toLocaleString()}</span>
               </div>
               <div className="bg-[#171717] border border-[#292929] p-1.5 rounded-[2px]">
-                <span className="block text-[10px] text-[#8A8A8A] font-sans">Est. OPR</span>
+                <span className="block text-2xs text-[#A1A1AA] font-sans">Est. OPR</span>
                 <span className="text-[#F5F5F5]">{estOpr}:1</span>
               </div>
               <div className="bg-[#171717] border border-[#292929] p-1.5 rounded-[2px]">
-                <span className="block text-[10px] text-[#8A8A8A] font-sans">Est. EGT</span>
+                <span className="block text-2xs text-[#A1A1AA] font-sans">Est. EGT</span>
                 <span className={estEgtC > 720 && !isF110 ? 'text-[#F2B84B]' : 'text-[#FF9B45]'}>
                   {estEgtC} C
                 </span>
@@ -2026,7 +2027,7 @@ export function DesignStudioView() {
       >
         <div className="space-y-2.5">
           <div>
-            <label htmlFor="param-edit-mode" className="block text-[11px] text-[#8A8A8A] mb-1">
+            <label htmlFor="param-edit-mode" className="block text-caption text-[#A1A1AA] mb-1">
               Parametric Update Mode
             </label>
             <CadDropdown
@@ -2045,7 +2046,7 @@ export function DesignStudioView() {
           <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#292929]">
             <div className="text-xs">
               <span className="font-medium text-[#F5F5F5] block">Bilateral Symmetry (Z=0)</span>
-              <span className="text-[10px] text-[#8A8A8A]">
+              <span className="text-2xs text-[#A1A1AA]">
                 {g.symmetryLocked ? 'Mirroring active' : 'Independent L/R edit'}
               </span>
             </div>
@@ -2398,19 +2399,19 @@ export function DesignStudioView() {
         subtitle={`Vertex check across ${symmetryReport.centerlineAxis} (tol ${symmetryReport.toleranceMm} mm)`}
         action={
           symmetryReport.overallPassed ? (
-            <span className="inline-flex items-center gap-1 text-[11px] font-mono-num text-[#28C78A]">
+            <span className="inline-flex items-center gap-1 text-caption font-mono-num text-[#28C78A]">
               <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
               PASS
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1 text-[11px] font-mono-num text-[#EF5350]">
+            <span className="inline-flex items-center gap-1 text-caption font-mono-num text-[#EF5350]">
               <ShieldAlert className="w-3.5 h-3.5" aria-hidden="true" />
               DEVIATION
             </span>
           )
         }
       >
-        <div className="space-y-1.5 text-[11px] font-mono-num">
+        <div className="space-y-1.5 text-caption font-mono-num">
           {symmetryReport.pairs.map((pair) => (
             <div
               key={pair.pairName}
@@ -2436,7 +2437,7 @@ export function DesignStudioView() {
   );
 
   return (
-    <div className="flex-1 flex flex-col min-h-0">
+    <div className="flex-1 flex flex-col min-h-0 lg:h-full lg:overflow-hidden">
       {/* Sub-workspace Navigation Bar */}
       <div className="shrink-0 bg-[#0D0D0D] border-b border-[#292929] px-3 py-1.5 flex items-center justify-between gap-2 overflow-x-auto">
         <div className="flex items-center gap-1" role="tablist" aria-label="Aircraft Engineering Subsystems">
@@ -2452,7 +2453,7 @@ export function DesignStudioView() {
                 className={`min-h-[34px] whitespace-nowrap px-2.5 py-1 text-xs font-medium rounded-[2px] border transition-colors ${
                   active
                     ? 'bg-[#171717] border-[#00D9FF]/60 text-[#00D9FF]'
-                    : 'bg-transparent border-transparent text-[#8A8A8A] hover:text-[#F5F5F5] hover:bg-[#141414]'
+                    : 'bg-transparent border-transparent text-[#A1A1AA] hover:text-[#F5F5F5] hover:bg-[#141414]'
                 }`}
               >
                 {tab.label}
@@ -2460,7 +2461,7 @@ export function DesignStudioView() {
             );
           })}
         </div>
-        <div className="hidden xl:flex items-center gap-2 shrink-0 text-[11px] font-mono-num text-[#8A8A8A]">
+        <div className="hidden xl:flex items-center gap-2 shrink-0 text-caption font-mono-num text-[#A1A1AA]">
           <FitStatusBadge
             status={
               designHealth.overallStatus === 'critical'
@@ -2486,10 +2487,10 @@ export function DesignStudioView() {
       </div>
 
       {designSubTab === 'geometry' ? (
-        <div className="flex-1 flex flex-col lg:flex-row min-h-0 relative">
+        <div className="flex-1 flex flex-col lg:flex-row min-h-0 lg:overflow-hidden relative">
           {/* Center: 3D Viewport + Bottom Measurements Dock */}
-          <div className="flex-1 flex flex-col min-w-0 min-h-[420px] lg:min-h-[calc(100dvh-100px)]">
-            <div className="flex-1 min-h-[340px]">
+          <div className="flex-1 flex flex-col min-w-0 min-h-[420px] lg:min-h-0 lg:h-full lg:overflow-y-auto lg:overscroll-contain">
+            <div className="w-full shrink-0">
               <DesignViewport aircraft={aircraft} cgMm={wb.cgMm} />
             </div>
 
@@ -2499,13 +2500,13 @@ export function DesignStudioView() {
                 <>
                   <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-[11px] font-semibold uppercase tracking-wider text-[#8A8A8A]">
+                      <span className="text-caption font-semibold uppercase tracking-wider text-[#A1A1AA]">
                         Live Turbomachinery Aerodynamics &amp; Journal Limits
                       </span>
                       <span
-                        className={`px-1.5 py-0.5 text-[10px] font-mono-num rounded-[2px] border ${
+                        className={`px-1.5 py-0.5 text-2xs font-mono-num rounded-[2px] border ${
                           !isF110LiveOperating
-                            ? 'border-[#292929] bg-[#141414] text-[#8A8A8A]'
+                            ? 'border-[#292929] bg-[#141414] text-[#A1A1AA]'
                             : activeTurbofanCycle.afterburnerActive
                               ? 'border-[#FF9B45]/70 bg-[#FF9B45]/15 text-[#FF9B45]'
                               : 'border-[#28C78A]/60 bg-[#28C78A]/15 text-[#28C78A]'
@@ -2555,7 +2556,7 @@ export function DesignStudioView() {
                       subtext={`${Math.round(activeTurbofanCycle.netThrustLbf).toLocaleString()} lbf`}
                     />
                   </div>
-                  <div className="mt-2 pt-1.5 border-t border-[#292929] flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[10px] font-mono-num text-[#B8B8B8]">
+                  <div className="mt-2 pt-1.5 border-t border-[#292929] flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-2xs font-mono-num text-[#B8B8B8]">
                     <span>
                       <strong className="text-[#00D9FF] font-sans">Input:</strong>{' '}
                       N1 {activeTurbofanCycle.n1Rpm.toLocaleString()} | N2 {activeTurbofanCycle.n2Rpm.toLocaleString()} RPM | Air {activeTurbofanCycle.airMassFlowKgS.toFixed(1)} kg/s | Fuel {activeTurbofanCycle.totalFuelKgS.toFixed(2)} kg/s | Alt {turbofanParams.altitudeM} m M {turbofanParams.flightMach.toFixed(1)}
@@ -2570,14 +2571,14 @@ export function DesignStudioView() {
                 <>
                   <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-[11px] font-semibold uppercase tracking-wider text-[#8A8A8A]">
+                      <span className="text-caption font-semibold uppercase tracking-wider text-[#A1A1AA]">
                         Live Turbomachinery Aerodynamics &amp; Journal Limits
                       </span>
                       {!isF110 && (
                         <span
-                          className={`px-1.5 py-0.5 text-[10px] font-mono-num rounded-[2px] border ${
+                          className={`px-1.5 py-0.5 text-2xs font-mono-num rounded-[2px] border ${
                             !isLiveOperating
-                              ? 'border-[#292929] bg-[#141414] text-[#8A8A8A]'
+                              ? 'border-[#292929] bg-[#141414] text-[#A1A1AA]'
                               : !viewport.engineRunning
                                 ? 'border-[#F2B84B]/60 bg-[#F2B84B]/15 text-[#F2B84B]'
                                 : activeSpool < engineCycle.idleSpoolFraction * 0.92
@@ -2657,7 +2658,7 @@ export function DesignStudioView() {
                     />
                   </div>
                   {!isF110 && (
-                    <div className="mt-2 pt-1.5 border-t border-[#292929] flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[10px] font-mono-num text-[#B8B8B8]">
+                    <div className="mt-2 pt-1.5 border-t border-[#292929] flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-2xs font-mono-num text-[#B8B8B8]">
                       <span>
                         <strong className="text-[#00D9FF] font-sans">Input:</strong>{' '}
                         {isLiveOperating ? liveRpmActual.toLocaleString() : jetEngineParams.designRpm.toLocaleString()} RPM | Air {activeCycle.airMassFlowKgS.toFixed(2)} kg/s | Fuel {activeCycle.fuelFlowMlMin} mL/min | T04 {(activeCycle.stations[4]?.tempK ?? jetEngineParams.turbineInletTempK).toFixed(0)} K
@@ -2672,7 +2673,7 @@ export function DesignStudioView() {
               ) : (
                 <>
                   <div className="flex items-center justify-between mb-2">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-[#8A8A8A]">
+                    <span className="text-caption font-semibold uppercase tracking-wider text-[#A1A1AA]">
                       Live Parametric Measurements &amp; Conceptual Aerodynamics
                     </span>
                     <ProvenanceTag provenance="theoretical" compact />
@@ -2726,16 +2727,18 @@ export function DesignStudioView() {
 
           {/* Desktop Right Properties Inspector (mounted only on desktop to avoid duplicate form IDs) */}
           {isDesktop ? (
-            <aside
-              aria-label="Parametric Properties Inspector"
-              className="w-[340px] shrink-0 bg-[#0D0D0D] border-l border-[#292929] p-3 overflow-y-auto max-h-[calc(100dvh-100px)]"
+            <StudioInspectorSidebar
+              ariaLabel="Parametric Properties Inspector"
+              title="Parametric Inspector"
+              titleAs="h1"
+              collapsed={Boolean(preferences.inspectorCollapsed)}
+              widthMode={preferences.inspectorWidth ?? 'standard'}
+              onToggleCollapsed={() =>
+                updatePreferences({ inspectorCollapsed: !preferences.inspectorCollapsed })
+              }
             >
-              <h1 className="text-xs font-semibold uppercase tracking-wider text-[#F5F5F5] mb-2.5 flex items-center gap-1.5">
-                <Sliders className="w-3.5 h-3.5 text-[#00D9FF]" aria-hidden="true" />
-                <span>Parametric Inspector</span>
-              </h1>
               {inspectorContent}
-            </aside>
+            </StudioInspectorSidebar>
           ) : (
             /* Mobile & Tablet Expandable Bottom Sheet for Properties */
             <div className="border-t border-[#292929] bg-[#111111]">
@@ -2743,30 +2746,33 @@ export function DesignStudioView() {
                 type="button"
                 onClick={() => setMobileSheetExpanded(!mobileSheetExpanded)}
                 aria-expanded={mobileSheetExpanded}
-                className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between text-xs font-semibold text-[#F5F5F5] bg-[#141414]"
+                className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between text-xs font-semibold text-[#F5F5F5] bg-[#141414] transition-colors"
               >
                 <span className="inline-flex items-center gap-2">
                   <Sliders className="w-4 h-4 text-[#00D9FF]" aria-hidden="true" />
                   <span>Parametric Geometry &amp; Symmetry Inspector</span>
                 </span>
-                {mobileSheetExpanded ? (
-                  <ChevronDown className="w-4 h-4 text-[#00D9FF]" aria-hidden="true" />
-                ) : (
-                  <ChevronUp className="w-4 h-4 text-[#00D9FF]" aria-hidden="true" />
-                )}
+                <ChevronUp
+                  className={`w-4 h-4 text-[#00D9FF] transition-transform duration-200 ease-out ${
+                    mobileSheetExpanded ? 'rotate-180' : ''
+                  }`}
+                  aria-hidden="true"
+                />
               </button>
-              {mobileSheetExpanded && <div className="p-3">{inspectorContent}</div>}
+              {mobileSheetExpanded && <div className="p-3 animate-craftlab-expand">{inspectorContent}</div>}
             </div>
           )}
         </div>
       ) : (
-        <div className="p-3 sm:p-4 lg:p-5 max-w-[1500px] w-full mx-auto">
-          <h1 className="sr-only">{SUB_TABS.find((t) => t.id === designSubTab)?.label}</h1>
-          {designSubTab === 'weight_balance' && <WeightBalanceSubPanel aircraft={aircraft} />}
-          {designSubTab === 'propulsion' && <PropulsionSubPanel aircraft={aircraft} />}
-          {designSubTab === 'fuel' && <FuelSystemSubPanel aircraft={aircraft} />}
-          {designSubTab === 'electrical' && <ElectricalSubPanel aircraft={aircraft} />}
-          {designSubTab === 'structures' && <StructuresSubPanel aircraft={aircraft} />}
+        <div className="flex-1 min-h-0 lg:overflow-y-auto lg:overscroll-contain">
+          <div className="p-3 sm:p-4 lg:p-5 max-w-[1500px] w-full mx-auto">
+            <h1 className="sr-only">{SUB_TABS.find((t) => t.id === designSubTab)?.label}</h1>
+            {designSubTab === 'weight_balance' && <WeightBalanceSubPanel aircraft={aircraft} />}
+            {designSubTab === 'propulsion' && <PropulsionSubPanel aircraft={aircraft} />}
+            {designSubTab === 'fuel' && <FuelSystemSubPanel aircraft={aircraft} />}
+            {designSubTab === 'electrical' && <ElectricalSubPanel aircraft={aircraft} />}
+            {designSubTab === 'structures' && <StructuresSubPanel aircraft={aircraft} />}
+          </div>
         </div>
       )}
     </div>

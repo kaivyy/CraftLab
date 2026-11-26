@@ -1,5 +1,6 @@
 import { triggerBrowserDownload } from '@/modules/jet-engine/cadAndFeaExport';
-import { generateValveTimingReportMarkdown } from './camExport';
+import { generateValveTimingReportMarkdown } from './valveTimingReport';
+import { resolveEffectiveRockerRatio } from './camValvetrainKinematics';
 import { computeEngineDisplacementCc } from './camEngineLayout';
 import { sampleCamProfileAtDegCam } from './camMath';
 import { computeGUMUncertainty, type MeasurementToolKitId } from './camMetrology';
@@ -70,7 +71,12 @@ export function generateWorkshopJobSheetMarkdown(
   lines.push(`| Valves per cylinder (In / Ex) | ${bp.intakeValvesPerCyl} / ${bp.exhaustValvesPerCyl} |`);
   lines.push(`| Valve diameter (In / Ex) | ${fmtLen(params.intakeValveDiaMm, unitSystem)} / ${fmtLen(params.exhaustValveDiaMm, unitSystem)} |`);
   lines.push(`| Valve included angle | ${bp.valveIncludedAngleDeg.toFixed(1)} deg (${bp.chamberGeometry}) |`);
-  lines.push(`| Follower / rocker ratio | ${params.followerType} / ${params.rockerArmRatio.toFixed(2)}:1 |`);
+  const effRockerRatio = resolveEffectiveRockerRatio(params);
+  const ratioNote =
+    Math.abs(effRockerRatio - params.rockerArmRatio) > 1e-3
+      ? `${effRockerRatio.toFixed(2)}:1 effective (${params.rockerArmRatio.toFixed(2)}:1 nominal bypassed)`
+      : `${effRockerRatio.toFixed(2)}:1`;
+  lines.push(`| Follower / rocker ratio | ${params.followerType} / ${ratioNote} |`);
   lines.push(`| Cold lash (In / Ex) | ${fmtLen(params.valveLashMm, unitSystem, 3)} / ${fmtLen(exhaustLash, unitSystem, 3)} |`);
   lines.push(`| Base circle / cam lift (In / Ex) | ${fmtLen(params.baseCircleDiameterMm, unitSystem)} / ${fmtLen(params.intakeCamLiftMm, unitSystem)} / ${fmtLen(params.exhaustCamLiftMm, unitSystem)} |`);
   lines.push(`| Design RPM | ${params.designRpm} |`);
@@ -101,9 +107,17 @@ export function generateWorkshopJobSheetMarkdown(
   lines.push(`| Spring seat force | ${params.springSeatForceN.toFixed(0)} N |`);
   lines.push(`| Spring rate | ${params.springRateNPerMm.toFixed(1)} N/mm |`);
   lines.push(`| Peak spring force at full lift | ${peakSpringForceN.toFixed(0)} N |`);
-  lines.push(`| Coil bind clearance | ${fmtLen(params.springCoilBindClearanceMm, unitSystem)} |`);
-  lines.push(`| Predicted valve float RPM | ${dyn.predictedValveFloatRpm} (margin ${floatMarginRpm >= 0 ? '+' : ''}${floatMarginRpm} RPM vs design) |`);
-  lines.push(`| Spring surge frequency | ${dyn.springSurgeNaturalHz} Hz (order ${dyn.springSurgeHarmonicOrder}) |`);
+  lines.push(
+    `| Coil bind clearance | ${
+      dyn.springGeometryStatus === 'Evaluated' && dyn.springCoilBindClearanceMm !== null
+        ? fmtLen(dyn.springCoilBindClearanceMm, unitSystem)
+        : 'Not Evaluated (missing spring heights)'
+    } |`
+  );
+  lines.push(
+    `| Quasi-static valve float RPM | ${dyn.quasiStaticFloatRpm} (margin ${floatMarginRpm >= 0 ? '+' : ''}${floatMarginRpm} RPM vs design; force-balance upper bound) |`
+  );
+  lines.push(`| Spring surge frequency | ${dyn.springSurgeNaturalHz} Hz (order ${dyn.springSurgeHarmonicOrder}, ${dyn.springSurgeMassSource}) |`);
   lines.push('');
   lines.push('## 5. Dial Indicator Table (every 10 degCam)');
   lines.push('');

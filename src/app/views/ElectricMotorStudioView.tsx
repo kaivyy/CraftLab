@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ChevronDown, ChevronUp, Sliders } from 'lucide-react';
+import { ChevronUp, Sliders } from 'lucide-react';
 import { useAppStore } from '@/stores/useAppStore';
 import {
   computeElectricMotorOperatingPoint,
@@ -18,11 +18,14 @@ import {
   Panel,
   ProvenanceTag,
   ResetButton,
+  StudioInspectorSidebar,
 } from '@/components/ui/CadPrimitives';
 
 export function ElectricMotorStudioView() {
   const {
     viewport,
+    preferences,
+    updatePreferences,
     electricMotorParams,
     updateElectricMotorParam,
     applyElectricMotorPreset,
@@ -101,7 +104,7 @@ export function ElectricMotorStudioView() {
   const inspectorContent = (
     <div className="space-y-3">
       {realCadAsset && (
-        <div className="rounded-[2px] border border-[#28C78A]/40 bg-[#28C78A]/10 p-2.5 text-[11px] space-y-1">
+        <div className="rounded-[2px] border border-[#28C78A]/40 bg-[#28C78A]/10 p-2.5 text-caption space-y-1">
           <div className="font-semibold text-[#28C78A]">Real Internet 3D CAD Model Loaded</div>
           <div className="text-[#F5F5F5]">{realCadAsset.label}</div>
           <div className="text-[#B8B8B8]">
@@ -126,7 +129,7 @@ export function ElectricMotorStudioView() {
       >
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#F5F5F5]">
+            <div className="text-caption font-semibold uppercase tracking-wider text-[#F5F5F5]">
               Electric Motor IEEE 112 Health
             </div>
             <div className="text-xs text-[#D4D4D4] mt-0.5">{health.headline}</div>
@@ -137,7 +140,7 @@ export function ElectricMotorStudioView() {
             onClick={resetElectricMotorParams}
           />
         </div>
-        <div className="grid grid-cols-3 gap-1.5 font-mono-num text-[11px]">
+        <div className="grid grid-cols-3 gap-1.5 font-mono-num text-caption">
           <div className="bg-[#0D0D0D] border border-[#28C78A]/40 px-2 py-1 rounded-[2px] text-[#28C78A]">
             {health.optimalCount} Optimal
           </div>
@@ -157,7 +160,7 @@ export function ElectricMotorStudioView() {
       >
         <div className="space-y-2.5 text-xs">
           <div>
-            <span className="block text-[10px] uppercase tracking-wider text-[#8A8A8A] mb-1">
+            <span className="block text-2xs uppercase tracking-wider text-[#A1A1AA] mb-1">
               Motor Topology Preset (EV IPM / BLDC Outrunner / Hub / Axial-Flux)
             </span>
             <CadDropdown
@@ -177,7 +180,7 @@ export function ElectricMotorStudioView() {
           </div>
 
           <div>
-            <span className="block text-[10px] text-[#8A8A8A] mb-1">Rotor / Stator Topology</span>
+            <span className="block text-2xs text-[#A1A1AA] mb-1">Rotor / Stator Topology</span>
             <CadDropdown
               ariaLabel="Motor Topology"
               value={electricMotorParams.topology}
@@ -192,15 +195,15 @@ export function ElectricMotorStudioView() {
 
           <div className="grid grid-cols-3 gap-1.5 font-mono-num">
             <div className="bg-[#171717] border border-[#292929] p-1.5 rounded-[2px]">
-              <span className="block text-[10px] text-[#8A8A8A] font-sans">Shaft Power</span>
+              <span className="block text-2xs text-[#A1A1AA] font-sans">Shaft Power</span>
               <span className="text-[#00D9FF]">{activeCycle.shaftPowerKw.toFixed(1)} kW</span>
             </div>
             <div className="bg-[#171717] border border-[#292929] p-1.5 rounded-[2px]">
-              <span className="block text-[10px] text-[#8A8A8A] font-sans">Torque</span>
+              <span className="block text-2xs text-[#A1A1AA] font-sans">Torque</span>
               <span className="text-[#28C78A]">{activeCycle.shaftTorqueNm.toFixed(1)} Nm</span>
             </div>
             <div className="bg-[#171717] border border-[#292929] p-1.5 rounded-[2px]">
-              <span className="block text-[10px] text-[#8A8A8A] font-sans">Efficiency</span>
+              <span className="block text-2xs text-[#A1A1AA] font-sans">Efficiency</span>
               <span className="text-[#FF9B45]">{activeCycle.efficiencyPct.toFixed(1)}%</span>
             </div>
           </div>
@@ -297,17 +300,17 @@ export function ElectricMotorStudioView() {
   );
 
   return (
-    <div className="flex-1 flex flex-col min-h-0">
-      <div className="bg-[#0D0D0D] border-b border-[#292929] px-3 py-2 flex items-center justify-between gap-2">
+    <div className="flex-1 flex flex-col min-h-0 lg:h-full lg:overflow-hidden">
+      <div className="shrink-0 bg-[#0D0D0D] border-b border-[#292929] px-3 py-2 flex items-center justify-between gap-2">
         <div className="min-w-0">
           <h1 className="text-xs sm:text-sm font-semibold text-[#F5F5F5] truncate">
             Electric Motor CAD &amp; Electromagnetics Studio ({activePreset.label})
           </h1>
-          <p className="text-[11px] text-[#8A8A8A] truncate">
+          <p className="text-caption text-[#A1A1AA] truncate">
             Dedicated Drivetrain Workspace: EV IPM PMSM, BLDC Outrunner 3D CAD, Direct-Drive Hub &amp; Axial-Flux
           </p>
         </div>
-        <div className="hidden sm:flex items-center gap-2 shrink-0 text-[11px] font-mono-num">
+        <div className="hidden sm:flex items-center gap-2 shrink-0 text-caption font-mono-num">
           <span className="border border-[#292929] bg-[#141414] px-2 py-0.5 rounded-[2px] text-[#00D9FF]">
             {electricMotorParams.statorSlots}s{electricMotorParams.poleCount}p
           </span>
@@ -317,23 +320,23 @@ export function ElectricMotorStudioView() {
         </div>
       </div>
 
-      <div className="flex-1 flex flex-col lg:flex-row min-h-0">
-        <div className="flex-1 flex flex-col min-w-0 min-h-0">
-          <div className="flex-1 min-h-[380px] lg:min-h-[480px]">
+      <div className="flex-1 flex flex-col lg:flex-row min-h-0 lg:overflow-hidden">
+        <div className="flex-1 flex flex-col min-w-0 min-h-0 lg:overflow-y-auto lg:overscroll-contain">
+          <div className="w-full shrink-0">
             <ElectricMotorViewport />
           </div>
 
           <div className="shrink-0 bg-[#0D0D0D] border-t border-[#292929] px-3 py-2">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#8A8A8A]">
+                <span className="text-caption font-semibold uppercase tracking-wider text-[#A1A1AA]">
                   Live Electric Motor Electromagnetics &amp; IEEE 112 Limits
                 </span>
                 <span
-                  className={`px-1.5 py-0.5 text-[10px] font-mono-num rounded-[2px] border ${
+                  className={`px-1.5 py-0.5 text-2xs font-mono-num rounded-[2px] border ${
                     isLiveOperating
                       ? 'border-[#28C78A]/60 bg-[#28C78A]/15 text-[#28C78A]'
-                      : 'border-[#292929] bg-[#141414] text-[#8A8A8A]'
+                      : 'border-[#292929] bg-[#141414] text-[#A1A1AA]'
                   }`}
                 >
                   {isLiveOperating
@@ -381,7 +384,7 @@ export function ElectricMotorStudioView() {
               />
             </div>
 
-            <div className="mt-2 pt-1.5 border-t border-[#292929] flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[10px] font-mono-num text-[#B8B8B8]">
+            <div className="mt-2 pt-1.5 border-t border-[#292929] flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-2xs font-mono-num text-[#B8B8B8]">
               <span>
                 <strong className="text-[#00D9FF] font-sans">Input:</strong>{' '}
                 {electricMotorParams.busVoltageV} V DC | {activeCycle.phaseCurrentA.toFixed(0)} A | {activeCycle.inputPowerKw.toFixed(1)} kW elec | {electricMotorParams.statorSlots}s{electricMotorParams.poleCount}p
@@ -395,35 +398,37 @@ export function ElectricMotorStudioView() {
         </div>
 
         {isDesktop ? (
-          <aside
-            aria-label="Electric Motor Properties Inspector"
-            className="w-[340px] shrink-0 bg-[#0D0D0D] border-l border-[#292929] p-3 overflow-y-auto max-h-[calc(100dvh-100px)]"
+          <StudioInspectorSidebar
+            ariaLabel="Electric Motor Properties Inspector"
+            title="Electric Motor Inspector"
+            collapsed={Boolean(preferences.inspectorCollapsed)}
+            widthMode={preferences.inspectorWidth ?? 'standard'}
+            onToggleCollapsed={() =>
+              updatePreferences({ inspectorCollapsed: !preferences.inspectorCollapsed })
+            }
           >
-            <div className="text-xs font-semibold uppercase tracking-wider text-[#F5F5F5] mb-2.5 flex items-center gap-1.5">
-              <Sliders className="w-3.5 h-3.5 text-[#00D9FF]" aria-hidden="true" />
-              <span>Electric Motor Inspector</span>
-            </div>
             {inspectorContent}
-          </aside>
+          </StudioInspectorSidebar>
         ) : (
           <div className="border-t border-[#292929] bg-[#111111]">
             <button
               type="button"
               onClick={() => setMobileSheetExpanded(!mobileSheetExpanded)}
               aria-expanded={mobileSheetExpanded}
-              className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between text-xs font-semibold text-[#F5F5F5] bg-[#141414]"
+              className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between text-xs font-semibold text-[#F5F5F5] bg-[#141414] transition-colors"
             >
               <span className="inline-flex items-center gap-2">
                 <Sliders className="w-4 h-4 text-[#00D9FF]" aria-hidden="true" />
                 <span>Electric Motor Parameters &amp; Spec</span>
               </span>
-              {mobileSheetExpanded ? (
-                <ChevronDown className="w-4 h-4 text-[#00D9FF]" aria-hidden="true" />
-              ) : (
-                <ChevronUp className="w-4 h-4 text-[#00D9FF]" aria-hidden="true" />
-              )}
+              <ChevronUp
+                className={`w-4 h-4 text-[#00D9FF] transition-transform duration-200 ease-out ${
+                  mobileSheetExpanded ? 'rotate-180' : ''
+                }`}
+                aria-hidden="true"
+              />
             </button>
-            {mobileSheetExpanded && <div className="p-3">{inspectorContent}</div>}
+            {mobileSheetExpanded && <div className="p-3 animate-craftlab-expand">{inspectorContent}</div>}
           </div>
         )}
       </div>
