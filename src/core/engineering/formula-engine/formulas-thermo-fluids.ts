@@ -202,7 +202,7 @@ export const THERMO_FLUID_FORMULAS: FormulaDefinition[] = [
     description: 'Analytical mean aerodynamic chord for a straight-tapered trapezoidal wing where lambda = c_t / c_r.',
     inputs: [
       { key: 'c_r', symbol: 'c_r', name: 'Root Chord', dimension: 'length', siUnit: 'm', defaultUnit: 'mm', defaultValue: 490, min: 0.001, description: 'Wing root chord' },
-      { key: 'c_t', symbol: 'c_t', name: 'Tip Chord', dimension: 'length', siUnit: 'm', defaultUnit: 'mm', defaultValue: 135, min: 0.001, description: 'Wing tip chord' },
+      { key: 'c_t', symbol: 'c_t', name: 'Tip Chord', dimension: 'length', siUnit: 'm', defaultUnit: 'mm', defaultValue: 135, min: 0, description: 'Wing tip chord' },
     ],
     output: { symbol: 'MAC', name: 'Mean Aerodynamic Chord', dimension: 'length', siUnit: 'm', defaultUnit: 'mm' },
     constantsUsed: [],
@@ -244,28 +244,42 @@ export const THERMO_FLUID_FORMULAS: FormulaDefinition[] = [
   },
   {
     id: 'aero_isa_density',
-    name: 'ISA Tropospheric Air Density',
+    name: 'ISA Standard Atmosphere Air Density',
     domain: 'aerodynamics',
     expression: 'rho(h) = P(h) / (R_air * T(h))',
-    description: 'International Standard Atmosphere dry-air density as a function of geometric altitude h in the troposphere.',
+    description: 'U.S. Standard Atmosphere 1976 dry-air density across the troposphere and lower/upper stratosphere (0 to 32,000 m).',
     inputs: [
-      { key: 'h', symbol: 'h', name: 'Altitude', dimension: 'length', siUnit: 'm', defaultUnit: 'm', defaultValue: 0, min: 0, max: 11000, description: 'Altitude above mean sea level' },
+      { key: 'h', symbol: 'h', name: 'Altitude', dimension: 'length', siUnit: 'm', defaultUnit: 'm', defaultValue: 0, min: 0, max: 32000, description: 'Altitude above mean sea level' },
     ],
     output: { symbol: 'rho', name: 'Air Density', dimension: 'density', siUnit: 'kg/m^3', defaultUnit: 'kg/m^3' },
     constantsUsed: ['ISA_SEA_LEVEL_TEMP', 'ISA_SEA_LEVEL_PRESSURE', 'ISA_LAPSE_RATE', 'SPECIFIC_GAS_DRY_AIR', 'STANDARD_GRAVITY'],
-    validityConditions: ['0 m <= h <= 11,000 m (Troposphere)'],
-    assumptions: ['Dry ideal gas, standard day temperature profile'],
+    validityConditions: ['0 m <= h <= 32,000 m (Troposphere & Stratosphere)'],
+    assumptions: ['Dry ideal gas, U.S. Standard Atmosphere 1976 temperature profile'],
     reference: 'U.S. Standard Atmosphere 1976 (NASA-TM-X-74335)',
     provenance: 'verified_engineering',
     verificationStatus: 'verified',
     evaluateSI: ({ h }) => {
       const T0 = SCIENTIFIC_CONSTANTS.ISA_SEA_LEVEL_TEMP.value;
       const P0 = SCIENTIFIC_CONSTANTS.ISA_SEA_LEVEL_PRESSURE.value;
-      const L = SCIENTIFIC_CONSTANTS.ISA_LAPSE_RATE.value;
+      const L0 = SCIENTIFIC_CONSTANTS.ISA_LAPSE_RATE.value;
       const R = SCIENTIFIC_CONSTANTS.SPECIFIC_GAS_DRY_AIR.value;
       const g = SCIENTIFIC_CONSTANTS.STANDARD_GRAVITY.value;
-      const T = T0 - L * h;
-      const P = P0 * Math.pow(T / T0, g / (R * L));
+      const hClamped = Math.max(0, Math.min(32000, h));
+      const T11 = T0 - L0 * 11000;
+      const P11 = P0 * Math.pow(T11 / T0, g / (R * L0));
+      if (hClamped <= 11000) {
+        const T = T0 - L0 * hClamped;
+        const P = P0 * Math.pow(T / T0, g / (R * L0));
+        return P / (R * T);
+      }
+      if (hClamped <= 20000) {
+        const P = P11 * Math.exp((-g * (hClamped - 11000)) / (R * T11));
+        return P / (R * T11);
+      }
+      const P20 = P11 * Math.exp((-g * (20000 - 11000)) / (R * T11));
+      const L2 = 0.001; // K/m upper stratosphere warming rate
+      const T = T11 + L2 * (hClamped - 20000);
+      const P = P20 * Math.pow(T / T11, -g / (R * L2));
       return P / (R * T);
     },
     testCases: [
@@ -339,6 +353,7 @@ export const THERMO_FLUID_FORMULAS: FormulaDefinition[] = [
     provenance: 'theoretical',
     verificationStatus: 'verified',
     evaluateSI: ({ TC, TH }) => {
+      if (TC <= 0) throw new Error('Cold reservoir temperature T_C must exceed 0 K.');
       if (TH <= TC) throw new Error('Hot reservoir temperature T_H must exceed cold reservoir temperature T_C.');
       return 1 - TC / TH;
     },

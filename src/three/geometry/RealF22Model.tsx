@@ -416,4 +416,3 @@ export function RealF22Model({
   );
 }
 
-useGLTF.preload(MODEL_URL);

@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { type ThreeEvent, useFrame } from '@react-three/fiber';
-import { Html, useGLTF } from '@react-three/drei';
+import { useGLTF } from '@react-three/drei';
 import type { EngineCoverMode } from '@/modules/jet-engine/parametricEngine';
 import type { VisualizationMode } from '@/stores/useAppStore';
 import { animationRuntime } from '../animationRuntime';
@@ -49,6 +49,7 @@ interface RealInternetEngineMeshProps {
 const mThrottleA = new THREE.Matrix4();
 const mThrottleB = new THREE.Matrix4();
 const mThrottleC = new THREE.Matrix4();
+const SELECTED_HIGHLIGHT_COLOR = new THREE.Color('#00D9FF');
 
 interface DynoCouplingConfig {
   axis: 'x' | 'y' | 'z';
@@ -163,21 +164,23 @@ function VTwinInternalAssembly({
 
       {/* Left & Right Bank Forged Pistons with 3 Compression/Oil Rings */}
       {[pistonLRef, pistonRRef].map((pRef, pi) => (
-        <group key={pi} ref={pRef} position={[0, 0, pi === 0 ? -0.026 : 0.026]}>
-          <mesh position={[0, pistonH * 0.25, 0]}>
-            <cylinderGeometry args={[rBore, rBore, pistonH, 26]} />
-            <meshStandardMaterial color="#E2E8F0" metalness={0.88} roughness={0.2} />
-          </mesh>
-          {[0.48, 0.34, 0.2].map((f, rIdx) => (
-            <mesh key={rIdx} position={[0, pistonH * f, 0]} rotation={[Math.PI / 2, 0, 0]}>
-              <torusGeometry args={[rBore * 1.01, 0.008, 6, 26]} />
-              <meshStandardMaterial
-                color={rIdx === 2 ? '#D97706' : '#334155'}
-                metalness={0.92}
-                roughness={0.2}
-              />
+        <group key={pi} position={[0, 0, pi === 0 ? -0.026 : 0.026]}>
+          <group ref={pRef}>
+            <mesh position={[0, pistonH * 0.25, 0]}>
+              <cylinderGeometry args={[rBore, rBore, pistonH, 26]} />
+              <meshStandardMaterial color="#E2E8F0" metalness={0.88} roughness={0.2} />
             </mesh>
-          ))}
+            {[0.48, 0.34, 0.2].map((f, rIdx) => (
+              <mesh key={rIdx} position={[0, pistonH * f, 0]} rotation={[Math.PI / 2, 0, 0]}>
+                <torusGeometry args={[rBore * 1.01, 0.008, 6, 26]} />
+                <meshStandardMaterial
+                  color={rIdx === 2 ? '#D97706' : '#334155'}
+                  metalness={0.92}
+                  roughness={0.2}
+                />
+              </mesh>
+            ))}
+          </group>
         </group>
       ))}
     </group>
@@ -245,6 +248,8 @@ export function RealInternetEngineMesh({
     parts,
     hasEmbeddedAnims,
     beltTextures,
+    createdMaterials,
+    createdGeometries,
     primaryFixture,
     secondaryFixture,
     torqueAxis,
@@ -268,6 +273,8 @@ export function RealInternetEngineMesh({
     );
 
     const createdBeltTextures: Array<{ tex: THREE.CanvasTexture; ratio: number }> = [];
+    const createdMats: THREE.Material[] = [];
+    const createdGeos: THREE.BufferGeometry[] = [];
     const meshes: THREE.Mesh[] = [];
     clone.traverse((obj) => {
       if (obj instanceof THREE.Mesh) meshes.push(obj);
@@ -296,6 +303,7 @@ export function RealInternetEngineMesh({
       if (mesh.geometry && !mesh.geometry.attributes.normal) {
         mesh.geometry = mesh.geometry.clone();
         mesh.geometry.computeVertexNormals();
+        createdGeos.push(mesh.geometry);
       }
 
       const rawMat = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
@@ -360,7 +368,11 @@ export function RealInternetEngineMesh({
 
       if (isBeltOrChain) {
         const isChain = ln === 'chain';
+        const prevGeo = mesh.geometry;
         applySeamlessLoopBeltUVs(mesh, beltPlane);
+        if (mesh.geometry && mesh.geometry !== prevGeo) {
+          createdGeos.push(mesh.geometry);
+        }
         const tex = createAnimatedBeltTexture(isChain ? 'timing_chain' : 'ribbed_belt');
         mat.map = tex;
         mat.color.set('#FFFFFF');
@@ -369,6 +381,7 @@ export function RealInternetEngineMesh({
         createdBeltTextures.push({ tex, ratio: isChain ? 1.8 : 2.2 });
       }
 
+      createdMats.push(mat);
       mesh.material = mat;
       mesh.castShadow = true;
       mesh.receiveShadow = true;
@@ -555,7 +568,8 @@ export function RealInternetEngineMesh({
         inAnchor = { pos: [0.37, 0.17, -0.35], dir: [-0.7, -0.1, 0.7], radius: 0.075, span: 0.28 };
         exAnchor = { pos: [0.36, 0.06, 0.42], dir: [0.15, -0.15, 0.98], radius: 0.052, span: 0.34 };
       } else if (rigMode === 'inline6_2jz') {
-        const fireAt = [0, 480, 240, 600, 120, 360];
+        const phiTdcOffsetDeg = twoJzRig?.phi0Deg?.length ? -twoJzRig.phi0Deg[0] : 48.32;
+        const fireAt = [0, 480, 240, 600, 120, 360].map((d) => (d + phiTdcOffsetDeg) % 720);
         const zCyls = [0, -0.0923, -0.1846, -0.2769, -0.3692, -0.4615];
         chambers = zCyls.map((z, idx) => ({
           position: [0, 0.232, z],
@@ -572,14 +586,14 @@ export function RealInternetEngineMesh({
             rotation: [0, 0, Math.PI / 2],
             boreRadius: 40,
             strokeLength: 50.6,
-            fireAtDeg: 0,
+            fireAtDeg: 270,
           },
           {
             position: [225, 0, 0],
             rotation: [0, 0, -Math.PI / 2],
             boreRadius: 40,
             strokeLength: 50.6,
-            fireAtDeg: 360,
+            fireAtDeg: 630,
           },
         ];
         inAnchor = { pos: [0, 115, 0], dir: [0, -1, 0], radius: 34, span: 150 };
@@ -630,6 +644,8 @@ export function RealInternetEngineMesh({
       parts: wrappedParts,
       hasEmbeddedAnims: mechAnims.length > 0 && rigMode === 'native_anim',
       beltTextures: createdBeltTextures,
+      createdMaterials: createdMats,
+      createdGeometries: createdGeos,
       primaryFixture: fix1,
       secondaryFixture: fix2,
       torqueAxis: tAxis,
@@ -644,8 +660,14 @@ export function RealInternetEngineMesh({
       for (const b of beltTextures) {
         b.tex.dispose();
       }
+      for (const m of createdMaterials) {
+        m.dispose();
+      }
+      for (const g of createdGeometries) {
+        g.dispose();
+      }
     };
-  }, [beltTextures]);
+  }, [beltTextures, createdMaterials, createdGeometries]);
 
   useEffect(() => {
     if (rigMode === 'inline4_atlas' && i4Rig) {
@@ -699,6 +721,7 @@ export function RealInternetEngineMesh({
     mixerRef.current = mixer;
     return () => {
       mixer.stopAllAction();
+      mixer.uncacheRoot(clonedScene);
       mixerRef.current = null;
     };
   }, [clonedScene, gltf.animations, hasEmbeddedAnims]);
@@ -744,6 +767,12 @@ export function RealInternetEngineMesh({
       }
 
       const isTransp = item.baseTransparent || opacity < 0.99;
+      const needsShaderRebuild =
+        mat.wireframe !== wireframe ||
+        mat.transparent !== isTransp ||
+        (mat.clippingPlanes?.length ?? 0) !== clipPlanes.length ||
+        (clipPlanes.length > 0 && mat.clippingPlanes?.[0] !== clipPlanes[0]) ||
+        mat.side !== side;
       item.mesh.visible = visible;
       mat.wireframe = wireframe;
       mat.transparent = isTransp;
@@ -751,10 +780,12 @@ export function RealInternetEngineMesh({
       mat.opacity = opacity;
       mat.clippingPlanes = clipPlanes;
       mat.side = side;
-      mat.color.copy(isSelected ? new THREE.Color('#00D9FF') : item.baseColor);
+      mat.color.copy(isSelected ? SELECTED_HIGHLIGHT_COLOR : item.baseColor);
       mat.metalness = isSelected ? 0.5 : item.baseMetalness;
       mat.roughness = isSelected ? 0.25 : item.baseRoughness;
-      mat.needsUpdate = true;
+      if (needsShaderRebuild) {
+        mat.needsUpdate = true;
+      }
     }
   }, [parts, selectedPartId, visualizationMode, engineCoverMode, i4Rig, twoJzRig, rigMode, halfCutPlane]);
 
@@ -897,7 +928,7 @@ export function RealInternetEngineMesh({
 
   const renderFixture = (
     cfg: DynoCouplingConfig | null,
-    refObj: React.RefObject<THREE.Group>
+    refObj: React.RefObject<THREE.Group | null>
   ) => {
     if (!cfg) return null;
     const r = cfg.radius;
@@ -1030,12 +1061,11 @@ export function RealInternetEngineMesh({
   );
 }
 
-export function RealEngineLoadingFallback({ label = 'Loading 3D CAD Model...' }: { label?: string }) {
+export function RealEngineLoadingFallback(_props: { label?: string }) {
   return (
-    <Html center zIndexRange={[10, 0]}>
-      <div className="bg-[#111111]/95 border border-[#00D9FF] px-3 py-1.5 rounded-[2px] text-xs font-mono-num text-[#F5F5F5] whitespace-nowrap max-w-[85vw] truncate">
-        {label}
-      </div>
-    </Html>
+    <mesh rotation={[Math.PI / 4, Math.PI / 4, 0]}>
+      <octahedronGeometry args={[0.14, 0]} />
+      <meshBasicMaterial color="#00D9FF" wireframe transparent opacity={0.65} />
+    </mesh>
   );
 }

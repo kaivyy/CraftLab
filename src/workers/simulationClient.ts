@@ -66,15 +66,29 @@ export function runSimulationAsync(
 
   return new Promise((resolve, reject) => {
     const requestId = `req_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-    const timeout = window.setTimeout(() => {
+    const cleanup = () => {
+      window.clearTimeout(timeout);
       worker.removeEventListener('message', onMessage);
+      worker.removeEventListener('error', onError);
+    };
+
+    const timeout = window.setTimeout(() => {
+      cleanup();
+      worker.terminate();
+      if (workerInstance === worker) workerInstance = null;
       resolve(executeSimulationSync(category, aircraft, material));
     }, 8000);
 
+    const onError = (event: ErrorEvent) => {
+      cleanup();
+      worker.terminate();
+      if (workerInstance === worker) workerInstance = null;
+      reject(new Error(event.message || 'Simulation worker encountered an execution error.'));
+    };
+
     const onMessage = (event: MessageEvent<{ requestId: string; ok: boolean; result?: SimulationResult; error?: string }>) => {
       if (event.data.requestId !== requestId) return;
-      window.clearTimeout(timeout);
-      worker.removeEventListener('message', onMessage);
+      cleanup();
       if (event.data.ok && event.data.result) {
         resolve(event.data.result);
       } else {
@@ -83,6 +97,7 @@ export function runSimulationAsync(
     };
 
     worker.addEventListener('message', onMessage);
+    worker.addEventListener('error', onError);
     worker.postMessage({ requestId, category, aircraft, material });
   });
 }

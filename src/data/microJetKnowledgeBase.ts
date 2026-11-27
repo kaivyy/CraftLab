@@ -33,13 +33,13 @@ export const MICROJET_PRESETS: MicroJetPreset[] = [
       compressorStages: 1,
       compressorBladeCount: 16,
       diffuserVaneCount: 15,
-      turbineNgvCount: 13,
-      turbineBladeCount: 12,
+      turbineNgvCount: 15,
+      turbineBladeCount: 23,
       turbineStages: 1,
       turbineDiameterMm: 66,
       fuelInjectorCount: 12,
-      shaftDiameterMm: 12,
-      bearingSpanMm: 115,
+      shaftDiameterMm: 8,
+      bearingSpanMm: 88,
     },
   },
   {
@@ -298,7 +298,7 @@ export const HIGHSPEED_BEARINGS: HighSpeedBearingSpec[] = [
     oilMistDnLimit: 1.6e6,
     greaseDnLimit: 0.55e6,
     preloadN: '25 - 45 N (spring rear)',
-    isoFits: 'Shaft h5 (0/-6 um) | Housing H6 (+9/0 um)',
+    isoFits: 'Shaft h5 (0/-6 um) | Housing 22 mm H6 (+13/0 um)',
   },
   {
     code: 'ISO 688 Hybrid Si3N4 (Thin Section)',
@@ -308,7 +308,7 @@ export const HIGHSPEED_BEARINGS: HighSpeedBearingSpec[] = [
     oilMistDnLimit: 1.4e6,
     greaseDnLimit: 0.50e6,
     preloadN: '20 - 35 N (spring rear)',
-    isoFits: 'Shaft h5 (0/-6 um) | Housing H6 (+8/0 um)',
+    isoFits: 'Shaft h5 (0/-6 um) | Housing 16 mm H6 (+11/0 um)',
   },
   {
     code: 'ISO 7000 Hybrid Si3N4 (10 mm Bore)',
@@ -318,7 +318,7 @@ export const HIGHSPEED_BEARINGS: HighSpeedBearingSpec[] = [
     oilMistDnLimit: 1.6e6,
     greaseDnLimit: 0.55e6,
     preloadN: '35 - 60 N (duplex front)',
-    isoFits: 'Shaft h5 (0/-6 um) | Housing H6 (+9/0 um)',
+    isoFits: 'Shaft h5 (0/-6 um) | Housing 26 mm H6 (+13/0 um)',
   },
   {
     code: 'ISO 7001 Hybrid Si3N4 (12 mm Bore)',
@@ -328,7 +328,7 @@ export const HIGHSPEED_BEARINGS: HighSpeedBearingSpec[] = [
     oilMistDnLimit: 1.6e6,
     greaseDnLimit: 0.55e6,
     preloadN: '40 - 70 N (duplex front)',
-    isoFits: 'Shaft h5 (0/-8 um) | Housing H6 (+11/0 um)',
+    isoFits: 'Shaft h5 (0/-8 um) | Housing 28 mm H6 (+13/0 um)',
   },
 ];
 
@@ -341,7 +341,7 @@ export const ISO_STANDARDS_SUMMARY = [
   {
     standard: 'ISO 286-2:2010',
     grade: 'Shaft h5 / JS5 & Bearing Housing H6',
-    rule: 'e.g. 12 mm shaft: h5 (0/-8 um), JS5 (+/-4.0 um), H6 (+11/0 um).',
+    rule: 'e.g. 12 mm shaft: h5 (0/-8 um), JS5 (+/-4.0 um); 28 mm housing OD: H6 (+13/0 um).',
   },
   {
     standard: 'ISO 2768-1:1989 Class f (Fine)',

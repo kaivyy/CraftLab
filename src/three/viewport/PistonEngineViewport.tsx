@@ -1,4 +1,5 @@
-import React, { Component, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Component, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Canvas, useThree } from '@react-three/fiber';
 import {
   ContactShadows,
@@ -11,13 +12,19 @@ import {
 } from '@react-three/drei';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import {
+  Box,
+  Camera,
+  ChevronDown,
+  Eye,
   Flame,
   Grid3X3,
   Layers,
   Maximize2,
   Minimize,
+  MoreHorizontal,
   Pause,
   RotateCcw,
+  Sliders,
   Sparkles,
   Tag,
 } from 'lucide-react';
@@ -40,7 +47,9 @@ import {
 } from '../geometry/RealInternetEngineMesh';
 import { animationRuntime } from '../animationRuntime';
 import { CadDropdown, SafeRangeSlider } from '@/components/ui/CadPrimitives';
+import { ViewportIconMenu, ViewportIconToggle } from '@/components/ui/ViewportOverlayControls';
 import { attachWebGLContextRecovery, usePageVisibility } from '@/hooks/usePageVisibility';
+import { useLanguage } from '@/core/i18n';
 
 const CAMERA_PRESET_POSITIONS: Record<CameraPreset, [number, number, number]> = {
   isometric: [-1.9, 1.15, 2.05],
@@ -63,7 +72,7 @@ function CameraRig({
   projection: 'perspective' | 'orthographic';
 }) {
   const controlsRef = useRef<OrbitControlsImpl | null>(null);
-  const { camera } = useThree();
+  const { camera, invalidate } = useThree();
 
   useEffect(() => {
     const pos = CAMERA_PRESET_POSITIONS[preset] ?? CAMERA_PRESET_POSITIONS.isometric;
@@ -77,7 +86,12 @@ function CameraRig({
       controlsRef.current.target.set(0, 0, 0);
       controlsRef.current.update();
     }
-  }, [preset, nonce, projection, camera]);
+    invalidate();
+  }, [preset, nonce, projection, camera, invalidate]);
+
+  useEffect(() => {
+    invalidate();
+  });
 
   return (
     <OrbitControls
@@ -140,7 +154,16 @@ const CAMERA_VIEWS: Array<{ id: CameraPreset; label: string }> = [
   { id: 'right', label: 'Right' },
 ];
 
-export function PistonEngineViewport() {
+export function PistonEngineViewport({
+  mobileSettingsOpen = false,
+  onToggleMobileSettings,
+  actionBarRef,
+}: {
+  mobileSettingsOpen?: boolean;
+  onToggleMobileSettings?: () => void;
+  actionBarRef?: React.RefObject<HTMLDivElement | null>;
+} = {}) {
+  const { t } = useLanguage();
   const {
     viewport,
     pistonEngineParams,
@@ -159,6 +182,61 @@ export function PistonEngineViewport() {
   const [cssFullscreen, setCssFullscreen] = useState(false);
   const [rigSummary, setRigSummary] = useState('');
   const [showCombustionFx, setShowCombustionFx] = useState(true);
+  const [actionsMenuOpen, setActionsMenuOpen] = useState(false);
+  const actionsTriggerRef = useRef<HTMLButtonElement>(null);
+  const actionsPopoverRef = useRef<HTMLDivElement>(null);
+  const [actionsMenuPos, setActionsMenuPos] = useState<{ top: number; right: number } | null>(null);
+
+  const updateActionsMenuPos = useCallback(() => {
+    if (typeof window === 'undefined' || !actionsTriggerRef.current) return;
+    const rect = actionsTriggerRef.current.getBoundingClientRect();
+    setActionsMenuPos({
+      top: Math.round(rect.bottom + 4),
+      right: Math.max(8, Math.round(window.innerWidth - rect.right)),
+    });
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!actionsMenuOpen) {
+      setActionsMenuPos(null);
+      return;
+    }
+    updateActionsMenuPos();
+  }, [actionsMenuOpen, updateActionsMenuPos]);
+
+  useEffect(() => {
+    if (!actionsMenuOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as Node;
+      if (actionsTriggerRef.current?.contains(target) || actionsPopoverRef.current?.contains(target)) {
+        return;
+      }
+      setActionsMenuOpen(false);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setActionsMenuOpen(false);
+    };
+    const onViewportChange = () => updateActionsMenuPos();
+    document.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('resize', onViewportChange);
+    window.addEventListener('scroll', onViewportChange, true);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('resize', onViewportChange);
+      window.removeEventListener('scroll', onViewportChange, true);
+    };
+  }, [actionsMenuOpen, updateActionsMenuPos]);
+
+  useEffect(() => {
+    if (!cssFullscreen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setCssFullscreen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [cssFullscreen]);
 
   const realCadAsset = PISTON_REAL_CAD_ASSETS[pistonEngineParams.presetId];
   const showingRealCad = viewport.pistonViewMode === 'real_cad' && Boolean(realCadAsset);
@@ -187,10 +265,10 @@ export function PistonEngineViewport() {
   );
 
   const coverModes: Array<{ id: EngineCoverMode; label: string; shortLabel: string }> = [
-    { id: 'full_cover', label: 'Full Assembly', shortLabel: 'Full' },
-    { id: 'ghost_cover', label: 'Ghost Block', shortLabel: 'Ghost' },
-    { id: 'half_cutaway', label: 'Half Cutaway', shortLabel: 'Cutaway' },
-    { id: 'no_cover', label: 'Internal Only', shortLabel: 'Internal' },
+    { id: 'full_cover', label: t('Full Assembly', 'Rakitan Penuh'), shortLabel: t('Full', 'Penuh') },
+    { id: 'ghost_cover', label: t('Ghost Block', 'Blok Transparan'), shortLabel: 'Ghost' },
+    { id: 'half_cutaway', label: t('Half Cutaway', 'Cutaway Setengah'), shortLabel: 'Cutaway' },
+    { id: 'no_cover', label: t('Internal Only', 'Internal Saja'), shortLabel: 'Internal' },
   ];
 
   const resetView = () => {
@@ -214,21 +292,27 @@ export function PistonEngineViewport() {
           : 'relative w-full'
       } bg-[#F4F6F9] flex flex-col`}
     >
-      {/* Top Unified Camshaft-Style Viewport Control Bar (2 Clean Bands) */}
-      <div className="shrink-0 bg-[#0D0D0D] border-b border-[#292929] px-2 py-1.5 flex flex-col gap-1.5 z-30">
-        {/* Band 1: Engine Selector (Left) | Mode Toggle (Center) | Camshaft Link (Right) */}
-        <div className="grid grid-cols-[minmax(0,1fr)_auto] sm:flex sm:flex-wrap sm:items-center sm:justify-between gap-1.5 w-full">
-          <div className="min-w-0 sm:order-1">
+      {/* Slim Single-Row Studio Action Bar (Engine Preset | View Mode | Settings | Camshaft Link) */}
+      <div
+        ref={actionBarRef}
+        className="shrink-0 bg-[#0D0D0D] border-b border-[#292929] px-2 py-1 flex items-center justify-between gap-1.5 z-30"
+      >
+        <div className="flex items-center gap-1.5 min-w-0 flex-1">
+          <div className="min-w-0 flex-1 sm:flex-initial">
             <CadDropdown
-              ariaLabel="Piston Engine Architecture Selector"
-              prefix="Engine"
+              ariaLabel={t('Piston Engine Architecture Selector', 'Pemilih Arsitektur Mesin Piston')}
+              prefix={t('Engine', 'Mesin')}
+              hidePrefixBelowSm
               searchable
-              searchPlaceholder="Cari mesin (2JZ, I4, V8, V12, Boxer...)"
+              searchPlaceholder={t(
+                'Search engine (2JZ, I4, V8, V12, Boxer...)',
+                'Cari mesin (2JZ, I4, V8, V12, Boxer...)'
+              )}
               categories={[
-                { id: 'all', label: 'Semua' },
-                { id: 'inline', label: 'Single / Inline' },
-                { id: 'v_angle', label: 'V-Engine' },
-                { id: 'specialty', label: 'Boxer / Radial' },
+                { id: 'all', label: t('All', 'Semua') },
+                { id: 'inline', label: t('Single / Inline', 'Tunggal / Segaris') },
+                { id: 'v_angle', label: t('V-Engine', 'Mesin V') },
+                { id: 'specialty', label: t('Boxer / Radial', 'Boxer / Radial') },
               ]}
               value={pistonEngineParams.presetId}
               options={PISTON_ENGINE_PRESETS.map((p) => {
@@ -265,22 +349,106 @@ export function PistonEngineViewport() {
                   engineCoverMode: keepRealCad ? 'full_cover' : 'no_cover',
                 });
               }}
-              className="w-full sm:w-[215px] xl:w-[240px] [&>button]:min-h-[36px] sm:[&>button]:min-h-[28px] [&>button]:px-2"
+              className="w-full sm:w-[215px] xl:w-[240px] [&>button]:min-h-[30px] md:[&>button]:min-h-[28px] [&>button]:px-2"
             />
           </div>
 
-          <div className="flex items-center gap-1 shrink-0 sm:order-3 sm:ml-auto">
+          <div
+            className="inline-flex rounded-[2px] border border-[#292929] overflow-hidden shrink-0"
+            role="group"
+            aria-label={t('Piston 3D View Mode', 'Mode Tampilan 3D Piston')}
+          >
+            <button
+              type="button"
+              aria-label={t('Live Kinematics', 'Kinematika Langsung')}
+              aria-pressed={!showingRealCad}
+              onClick={() =>
+                setViewport({ pistonViewMode: 'cutaway_kinematics', selectedPartId: null })
+              }
+              className={`min-h-[30px] md:min-h-[28px] px-1.5 sm:px-2 text-2xs sm:text-caption font-medium transition-colors whitespace-nowrap inline-flex items-center justify-center cursor-pointer ${
+                !showingRealCad
+                  ? 'bg-[#FF9B45] text-[#080808] font-semibold'
+                  : 'bg-[#111111] text-[#D4D4D4] hover:text-[#F5F5F5]'
+              }`}
+            >
+              <span className="sm:hidden">{t('Kin', 'Kin')}</span>
+              <span className="hidden sm:inline">{t('Live Kinematics', 'Kinematika Langsung')}</span>
+            </button>
+            <button
+              type="button"
+              disabled={!realCadAsset}
+              aria-label={t('Real 3D CAD', 'CAD 3D Nyata')}
+              aria-pressed={showingRealCad}
+              onClick={() =>
+                setViewport({
+                  pistonViewMode: 'real_cad',
+                  engineCoverMode: 'full_cover',
+                  selectedPartId: null,
+                })
+              }
+              className={`min-h-[30px] md:min-h-[28px] px-1.5 sm:px-2 text-2xs sm:text-caption font-medium transition-colors whitespace-nowrap inline-flex items-center justify-center ${
+                showingRealCad
+                  ? 'bg-[#28C78A] text-[#080808] font-semibold cursor-pointer'
+                  : realCadAsset
+                    ? 'bg-[#111111] text-[#D4D4D4] hover:text-[#F5F5F5] cursor-pointer'
+                    : 'bg-[#0D0D0D] text-[#555555] cursor-not-allowed'
+              }`}
+              title={
+                realCadAsset
+                  ? t(
+                      `Extracted real CAD GLB (${realCadAsset.source})`,
+                      `Model CAD GLB nyata terekstrak (${realCadAsset.source})`
+                    )
+                  : t(
+                      'This preset uses Live Cutaway Kinematics mode (adjust bore/stroke dynamically)',
+                      'Preset ini menggunakan mode Live Cutaway Kinematics (ubah bore/stroke secara langsung)'
+                    )
+              }
+            >
+              <span className="sm:hidden">3D CAD</span>
+              <span className="hidden sm:inline">{t('Real 3D CAD', 'CAD 3D Nyata')}</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1 shrink-0">
+          {onToggleMobileSettings && (
+            <button
+              type="button"
+              data-testid="piston-mobile-settings-trigger"
+              onClick={() => {
+                if (!mobileSettingsOpen && typeof window !== 'undefined' && window.scrollY > 0) {
+                  window.scrollTo({ top: 0 });
+                }
+                onToggleMobileSettings();
+              }}
+              aria-expanded={mobileSettingsOpen}
+              aria-controls="piston-mobile-settings-panel"
+              aria-label={t('Piston Settings', 'Setting Mesin')}
+              className={`lg:hidden cursor-pointer min-h-[30px] md:min-h-[28px] inline-flex items-center justify-center gap-1 px-2 text-2xs sm:text-caption font-semibold rounded-[2px] border transition-colors whitespace-nowrap ${
+                mobileSettingsOpen
+                  ? 'border-[#00D9FF] bg-[#00D9FF]/15 text-[#00D9FF]'
+                  : 'border-[#292929] bg-[#141414] text-[#E5E7EB] hover:border-[#00D9FF]/60 hover:text-[#00D9FF]'
+              }`}
+            >
+              <Sliders className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" aria-hidden="true" />
+              <span className="hidden sm:inline">{t('Settings', 'Setting')}</span>
+            </button>
+          )}
+
+          {/* Desktop Camshaft Link Controls */}
+          <div className="hidden md:flex items-center gap-1 shrink-0">
             {linkedCamToPiston && (
               <>
-                <span className="hidden md:inline-flex items-center px-1.5 py-0.5 text-2xs font-mono-num rounded-[2px] border border-[#28C78A]/60 bg-[#28C78A]/15 text-[#28C78A] whitespace-nowrap">
-                  Linked to Camshaft Studio
+                <span className="hidden xl:inline-flex items-center px-1.5 py-0.5 text-2xs font-mono-num rounded-[2px] border border-[#28C78A]/60 bg-[#28C78A]/15 text-[#28C78A] whitespace-nowrap">
+                  {t('Linked to Camshaft Studio', 'Terhubung ke Studio Camshaft')}
                 </span>
                 <button
                   type="button"
                   onClick={() => setLinkedCamToPiston(false)}
-                  className="min-h-[36px] sm:min-h-[28px] cursor-pointer px-2 py-0.5 text-2xs sm:text-caption font-sans rounded-[2px] border border-[#292929] bg-[#141414] text-[#CBD5E1] hover:border-[#F2B84B]/60 hover:text-[#F2B84B] whitespace-nowrap transition-colors"
+                  className="min-h-[28px] cursor-pointer px-2 py-0.5 text-caption font-sans rounded-[2px] border border-[#292929] bg-[#141414] text-[#CBD5E1] hover:border-[#F2B84B]/60 hover:text-[#F2B84B] whitespace-nowrap transition-colors"
                 >
-                  Unlink Cam
+                  {t('Unlink Cam', 'Putus Tautan')}
                 </button>
               </>
             )}
@@ -294,226 +462,224 @@ export function PistonEngineViewport() {
               }}
               title={
                 linkedCamToPiston
-                  ? 'Back to Camshaft Studio'
-                  : 'Open Camshaft Designer Studio'
+                  ? t('Back to Camshaft Studio', 'Kembali ke Studio Camshaft')
+                  : t('Open Camshaft Designer Studio', 'Buka Studio Desainer Camshaft')
               }
-              className="min-h-[36px] sm:min-h-[28px] cursor-pointer inline-flex items-center justify-center px-2 sm:px-2.5 py-0.5 text-2xs sm:text-caption font-medium rounded-[2px] border border-[#00D9FF]/60 bg-[#00D9FF]/12 text-[#00D9FF] hover:bg-[#00D9FF]/22 whitespace-nowrap transition-colors"
+              className="min-h-[28px] cursor-pointer inline-flex items-center justify-center px-2.5 py-0.5 text-caption font-medium rounded-[2px] border border-[#00D9FF]/60 bg-[#00D9FF]/12 text-[#00D9FF] hover:bg-[#00D9FF]/22 whitespace-nowrap transition-colors"
             >
-              {linkedCamToPiston ? 'Back to Camshaft Studio' : 'Camshaft Designer'}
+              {linkedCamToPiston
+                ? t('Back to Camshaft Studio', 'Kembali ke Camshaft')
+                : 'Camshaft Designer'}
             </button>
           </div>
 
-          <div
-            className="col-span-2 sm:order-2 grid grid-cols-2 w-full sm:w-auto sm:inline-flex rounded-[2px] border border-[#292929] overflow-hidden shrink-0"
-            role="group"
-            aria-label="Piston 3D View Mode"
-          >
+          {/* Mobile Camshaft Studio / Link Menu */}
+          <div className="relative md:hidden shrink-0">
             <button
+              ref={actionsTriggerRef}
               type="button"
-              aria-pressed={!showingRealCad}
-              onClick={() =>
-                setViewport({ pistonViewMode: 'cutaway_kinematics', selectedPartId: null })
-              }
-              className={`min-h-[36px] sm:min-h-[28px] px-2 text-caption font-medium transition-colors whitespace-nowrap inline-flex items-center justify-center cursor-pointer ${
-                !showingRealCad
-                  ? 'bg-[#FF9B45] text-[#080808] font-semibold'
-                  : 'bg-[#111111] text-[#D4D4D4] hover:text-[#F5F5F5]'
-              }`}
-            >
-              Live Kinematics
-            </button>
-            <button
-              type="button"
-              disabled={!realCadAsset}
-              aria-pressed={showingRealCad}
-              onClick={() =>
-                setViewport({
-                  pistonViewMode: 'real_cad',
-                  engineCoverMode: 'full_cover',
-                  selectedPartId: null,
-                })
-              }
-              className={`min-h-[36px] sm:min-h-[28px] px-2 text-caption font-medium transition-colors whitespace-nowrap inline-flex items-center justify-center ${
-                showingRealCad
-                  ? 'bg-[#28C78A] text-[#080808] font-semibold cursor-pointer'
-                  : realCadAsset
-                    ? 'bg-[#111111] text-[#D4D4D4] hover:text-[#F5F5F5] cursor-pointer'
-                    : 'bg-[#0D0D0D] text-[#555555] cursor-not-allowed'
-              }`}
-              title={
-                realCadAsset
-                  ? `Extracted real CAD GLB (${realCadAsset.source})`
-                  : 'Preset ini menggunakan mode Live Cutaway Kinematics (ubah blok/stroke secara live)'
-              }
-            >
-              Real 3D CAD
-            </button>
-          </div>
-        </div>
-
-        {/* Band 2: Camera / Mode / View / Komponen (Left, 1 row on mobile) | FX / Grid / Labels / Reset / Full (Right) */}
-        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-1.5 w-full">
-          <div
-            className={`grid ${
-              showingRealCad ? 'grid-cols-3' : 'grid-cols-4'
-            } sm:flex sm:flex-wrap sm:items-center gap-1 w-full sm:w-auto`}
-          >
-            {(() => {
-              const compactDropdownCls =
-                'min-w-0 w-full [&>button]:min-h-[36px] sm:[&>button]:min-h-[28px] [&>button]:px-1 sm:[&>button]:px-1.5 [&>button]:gap-0.5 sm:[&>button]:gap-1.5 [&>button]:text-2xs sm:[&>button]:text-caption [&_svg]:w-3 [&_svg]:h-3 sm:[&_svg]:w-3.5 sm:[&_svg]:h-3.5';
-              return (
-                <>
-                  <CadDropdown
-                    ariaLabel="Piston Camera Angle"
-                    prefix="Cam"
-                    value={viewport.cameraPreset === 'reset' ? 'isometric' : viewport.cameraPreset}
-                    options={CAMERA_VIEWS.map((v) => ({
-                      value: v.id,
-                      label: v.label,
-                      shortLabel: v.label,
-                    }))}
-                    onChange={(val) => triggerCameraPreset(val)}
-                    className={`${compactDropdownCls} sm:w-[88px]`}
-                  />
-
-                  <CadDropdown
-                    ariaLabel="Piston Visualization Mode"
-                    prefix="Mode"
-                    value={viewport.visualizationMode}
-                    options={VIZ_MODES.map((m) => ({ value: m.id, label: m.label }))}
-                    onChange={(val) => setViewport({ visualizationMode: val })}
-                    className={`${compactDropdownCls} sm:w-[100px]`}
-                  />
-
-                  <CadDropdown
-                    ariaLabel="Piston Cover Cutaway Mode"
-                    prefix="View"
-                    value={viewport.engineCoverMode}
-                    options={coverModes.map((cm) => ({
-                      value: cm.id,
-                      label: cm.label,
-                      shortLabel: cm.shortLabel,
-                    }))}
-                    onChange={(val) => setViewport({ engineCoverMode: val })}
-                    className={`${compactDropdownCls} sm:w-[116px]`}
-                  />
-
-                  {!showingRealCad && (
-                    <CadDropdown
-                      ariaLabel="Pilih Komponen Mesin"
-                      prefix="Komponen"
-                      searchable
-                      searchPlaceholder="Cari komponen..."
-                      value={viewport.selectedPartId ?? ''}
-                      options={[
-                        { value: '', label: 'Semua Komponen (Full)', shortLabel: 'Semua' },
-                        ...Object.values(PISTON_ENGINE_PARTS).map((pt) => ({
-                          value: pt.id,
-                          label: pt.label,
-                          shortLabel: pt.label.split(',')[0].split('&')[0].trim(),
-                        })),
-                      ]}
-                      onChange={(val) => setViewport({ selectedPartId: val || null })}
-                      className={`${compactDropdownCls} sm:w-[132px]`}
-                    />
-                  )}
-                </>
-              );
-            })()}
-          </div>
-
-          <div
-            className={`grid ${
-              showingRealCad ? 'grid-cols-4' : 'grid-cols-5'
-            } sm:flex sm:items-center gap-1 w-full sm:w-auto sm:ml-auto shrink-0`}
-          >
-            <button
-              type="button"
-              onClick={() => setShowCombustionFx(!showCombustionFx)}
-              aria-pressed={showCombustionFx}
-              aria-label="Toggle Combustion & Airflow FX"
-              title="Toggle 3D Combustion Flame, Spark Ignition, Intake Air & Exhaust Plume FX"
-              className={`w-full sm:w-auto justify-center min-h-[36px] sm:min-h-[28px] inline-flex items-center gap-1 px-1 sm:px-2 text-2xs sm:text-caption rounded-[2px] border cursor-pointer transition-[color,background-color,border-color,transform] duration-150 active:scale-95 whitespace-nowrap ${
-                showCombustionFx
-                  ? 'border-[#FF9B45]/70 bg-[#FF9B45]/15 text-[#FF9B45] font-medium'
-                  : 'border-[#292929] bg-[#111111] text-[#A1A1AA]'
-              }`}
-            >
-              <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span>FX</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewport({ showGrid: !viewport.showGrid })}
-              aria-pressed={viewport.showGrid}
-              className={`w-full sm:w-auto justify-center min-h-[36px] sm:min-h-[28px] inline-flex items-center gap-1 px-1 sm:px-2 text-2xs sm:text-caption rounded-[2px] border cursor-pointer transition-[color,background-color,border-color,transform] duration-150 active:scale-95 whitespace-nowrap ${
-                viewport.showGrid
+              data-testid="piston-actions-menu-trigger"
+              aria-haspopup="menu"
+              aria-expanded={actionsMenuOpen}
+              aria-label={t('Piston Studio Actions', 'Menu Aksi Studio Piston')}
+              onClick={() => setActionsMenuOpen((v) => !v)}
+              className={`min-h-[30px] inline-flex items-center gap-0.5 px-1.5 text-2xs font-medium rounded-[2px] border transition-colors whitespace-nowrap ${
+                actionsMenuOpen || linkedCamToPiston
                   ? 'border-[#00D9FF]/60 bg-[#171717] text-[#00D9FF]'
-                  : 'border-[#292929] bg-[#111111] text-[#A1A1AA]'
+                  : 'border-[#292929] bg-[#141414] text-[#E5E7EB] hover:border-[#00D9FF]/60'
               }`}
             >
-              <Grid3X3 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span>Grid</span>
-            </button>
-            {!showingRealCad && (
-              <button
-                type="button"
-                onClick={() => setViewport({ showLabels: !viewport.showLabels })}
-                aria-pressed={viewport.showLabels}
-                className={`w-full sm:w-auto justify-center min-h-[36px] sm:min-h-[28px] inline-flex items-center gap-1 px-1 sm:px-2 text-2xs sm:text-caption rounded-[2px] border cursor-pointer transition-[color,background-color,border-color,transform] duration-150 active:scale-95 whitespace-nowrap ${
-                  viewport.showLabels
-                    ? 'border-[#00D9FF]/60 bg-[#171717] text-[#00D9FF]'
-                    : 'border-[#292929] bg-[#111111] text-[#A1A1AA]'
+              <MoreHorizontal className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <ChevronDown
+                className={`w-3 h-3 shrink-0 transition-transform ${
+                  actionsMenuOpen ? 'rotate-180 text-[#00D9FF]' : 'text-[#A1A1AA]'
                 }`}
-              >
-                <Tag className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span>Labels</span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={resetView}
-              aria-label="Reset 3D"
-              title="Reset 3D camera, cover & throttle"
-              className="w-full sm:w-auto justify-center min-h-[36px] sm:min-h-[28px] inline-flex items-center gap-1 px-1 sm:px-2 text-2xs sm:text-caption rounded-[2px] border border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF] cursor-pointer transition-[color,background-color,border-color,transform] duration-150 active:scale-95 whitespace-nowrap"
-            >
-              <RotateCcw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span>Reset</span>
+                aria-hidden="true"
+              />
             </button>
-            <button
-              type="button"
-              onClick={() => setCssFullscreen(!cssFullscreen)}
-              className="w-full sm:w-auto justify-center min-h-[36px] sm:min-h-[28px] inline-flex items-center gap-1 px-1 sm:px-2 text-2xs sm:text-caption rounded-[2px] border border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF] cursor-pointer transition-[color,background-color,border-color,transform] duration-150 active:scale-95 whitespace-nowrap"
-            >
-              {cssFullscreen ? (
-                <Minimize className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              ) : (
-                <Maximize2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              )}
-              <span>{cssFullscreen ? 'Exit' : 'Full'}</span>
-            </button>
+            {actionsMenuOpen &&
+              actionsMenuPos &&
+              (typeof document !== 'undefined'
+                ? createPortal(
+                    <div
+                      ref={actionsPopoverRef}
+                      role="menu"
+                      aria-label={t('Piston Studio Actions', 'Menu Aksi Studio Piston')}
+                      style={{
+                        position: 'fixed',
+                        top: actionsMenuPos.top,
+                        right: actionsMenuPos.right,
+                      }}
+                      className="w-56 bg-[#111111] border border-[#00D9FF]/50 rounded-[3px] shadow-2xl py-1 z-[90]"
+                    >
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setActionsMenuOpen(false);
+                          if (!linkedCamToPiston) {
+                            syncCamshaftFromPistonEngine();
+                          }
+                          setRoute('camshaft_studio');
+                        }}
+                        className="w-full min-h-[38px] px-3 py-1.5 flex items-center gap-2 text-left text-xs font-medium text-[#00D9FF] hover:bg-[#171717] transition-colors"
+                      >
+                        <span>
+                          {linkedCamToPiston
+                            ? t('Back to Camshaft Studio', 'Kembali ke Studio Camshaft')
+                            : 'Camshaft Designer'}
+                        </span>
+                      </button>
+                      {linkedCamToPiston && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setActionsMenuOpen(false);
+                            setLinkedCamToPiston(false);
+                          }}
+                          className="w-full min-h-[38px] px-3 py-1.5 flex items-center gap-2 text-left text-xs text-[#F2B84B] hover:bg-[#171717] transition-colors"
+                        >
+                          <span>{t('Unlink Cam', 'Putus Tautan')}</span>
+                        </button>
+                      )}
+                    </div>,
+                    document.body
+                  )
+                : null)}
           </div>
         </div>
       </div>
 
-      {/* 3D Canvas */}
+      {/* 3D Canvas with Google-Maps-Style Bare Floating Controls */}
       <div
         data-testid="piston-canvas-stage"
         className={
           cssFullscreen
             ? 'relative flex-1 min-h-0 overflow-hidden'
-            : 'relative w-full h-[300px] sm:h-[380px] lg:h-[clamp(310px,52dvh,560px)] overflow-hidden'
+            : 'relative w-full h-[350px] sm:h-[390px] lg:h-[clamp(330px,53dvh,570px)] overflow-hidden'
         }
       >
+        {/* Top-Right Bare Overlay Controls: Camera, Mode, Cover Cutaway, Parts, Fullscreen */}
+        <div className="absolute top-2 right-2 z-20 flex flex-col items-center gap-0.5">
+          <ViewportIconMenu
+            ariaLabel={t('Piston Camera Angle', 'Sudut Kamera Piston')}
+            headerLabel={t('Camera Angle', 'Sudut Kamera')}
+            icon={<Camera className="w-4 h-4" aria-hidden="true" />}
+            value={viewport.cameraPreset === 'reset' ? 'isometric' : viewport.cameraPreset}
+            options={CAMERA_VIEWS.map((v) => ({ value: v.id, label: v.label }))}
+            onChange={(val) => triggerCameraPreset(val)}
+            popupWidth={168}
+          />
+          <ViewportIconMenu
+            ariaLabel={t('Piston Visualization Mode', 'Mode Visualisasi Piston')}
+            headerLabel={t('Display Mode', 'Mode Tampilan')}
+            icon={<Layers className="w-4 h-4" aria-hidden="true" />}
+            active={viewport.visualizationMode !== 'solid'}
+            value={viewport.visualizationMode}
+            options={VIZ_MODES.map((m) => ({ value: m.id, label: m.label }))}
+            onChange={(val) => setViewport({ visualizationMode: val })}
+            popupWidth={180}
+          />
+          <ViewportIconMenu
+            ariaLabel={t('Piston Cover Cutaway Mode', 'Mode Cutaway Penutup Piston')}
+            headerLabel={t('Housing View', 'Mode Penutup')}
+            icon={<Eye className="w-4 h-4" aria-hidden="true" />}
+            active={viewport.engineCoverMode !== (showingRealCad ? 'full_cover' : 'no_cover')}
+            value={viewport.engineCoverMode}
+            options={coverModes.map((cm) => ({ value: cm.id, label: cm.label }))}
+            onChange={(val) => setViewport({ engineCoverMode: val })}
+            popupWidth={196}
+          />
+          {!showingRealCad && (
+            <ViewportIconMenu
+              ariaLabel={t('Select Engine Part', 'Pilih Komponen Mesin')}
+              headerLabel={t('Engine Parts', 'Komponen Mesin')}
+              searchable
+              searchPlaceholder={t('Search parts...', 'Cari komponen...')}
+              icon={<Box className="w-4 h-4" aria-hidden="true" />}
+              active={Boolean(viewport.selectedPartId)}
+              value={viewport.selectedPartId ?? ''}
+              options={[
+                {
+                  value: '',
+                  label: t('All Parts (Full)', 'Semua Komponen (Penuh)'),
+                },
+                ...Object.values(PISTON_ENGINE_PARTS).map((pt) => ({
+                  value: pt.id,
+                  label: pt.label,
+                })),
+              ]}
+              onChange={(val) => setViewport({ selectedPartId: val || null })}
+              popupWidth={236}
+            />
+          )}
+          <ViewportIconToggle
+            ariaLabel={cssFullscreen ? t('Exit', 'Keluar') : t('Full', 'Penuh')}
+            title={cssFullscreen ? t('Exit fullscreen viewport', 'Keluar layar penuh') : t('Enter Fullscreen', 'Layar Penuh')}
+            active={cssFullscreen}
+            onClick={() => setCssFullscreen(!cssFullscreen)}
+            icon={
+              cssFullscreen ? (
+                <Minimize className="w-4 h-4" aria-hidden="true" />
+              ) : (
+                <Maximize2 className="w-4 h-4" aria-hidden="true" />
+              )
+            }
+          />
+        </div>
+
+        {/* Bottom-Right Bare Inspection Toggles: FX, Grid, Labels, Reset */}
+        <div className="absolute bottom-2 right-2 z-20 flex items-center gap-0.5">
+          <ViewportIconToggle
+            ariaLabel={t(
+              'Toggle Combustion & Airflow FX',
+              'Aktif/Nonaktifkan Efek Pembakaran & Aliran Udara'
+            )}
+            title={t(
+              'Toggle 3D Combustion Flame, Spark Ignition, Intake Air & Exhaust Plume FX',
+              'Aktif/Nonaktifkan Api Pembakaran 3D, Busi, Aliran Masuk & Asap Knalpot'
+            )}
+            active={showCombustionFx}
+            activeTone="amber"
+            onClick={() => setShowCombustionFx(!showCombustionFx)}
+            icon={<Sparkles className="w-4 h-4" aria-hidden="true" />}
+          />
+          <ViewportIconToggle
+            ariaLabel={t('Toggle Engineering Grid', 'Tampilkan/Sembunyikan Grid')}
+            active={viewport.showGrid}
+            onClick={() => setViewport({ showGrid: !viewport.showGrid })}
+            icon={<Grid3X3 className="w-4 h-4" aria-hidden="true" />}
+          />
+          {!showingRealCad && (
+            <ViewportIconToggle
+              ariaLabel={t('Labels', 'Label')}
+              active={viewport.showLabels}
+              onClick={() => setViewport({ showLabels: !viewport.showLabels })}
+              icon={<Tag className="w-4 h-4" aria-hidden="true" />}
+            />
+          )}
+          <ViewportIconToggle
+            ariaLabel="Reset 3D"
+            title={t('Reset 3D camera, cover & throttle', 'Reset kamera 3D, penutup & gas')}
+            onClick={resetView}
+            icon={<RotateCcw className="w-4 h-4" aria-hidden="true" />}
+          />
+        </div>
+
         <PistonWebGLErrorBoundary>
           <Canvas
-            frameloop={isPageVisible ? 'always' : 'demand'}
+            frameloop={
+              isPageVisible && (viewport.engineRunning || viewport.assemblyPlaying)
+                ? 'always'
+                : 'demand'
+            }
             shadows
             dpr={[1, 1.5]}
             gl={{ antialias: true, localClippingEnabled: true, powerPreference: 'high-performance' }}
-            onCreated={({ gl }) => {
+            onCreated={({ gl, invalidate }) => {
               webglCleanupRef.current?.();
-              webglCleanupRef.current = attachWebGLContextRecovery(gl);
+              webglCleanupRef.current = attachWebGLContextRecovery(gl, () => invalidate());
             }}
           >
             <color attach="background" args={['#F4F6F9']} />
@@ -627,7 +793,7 @@ export function PistonEngineViewport() {
               onClick={() => setViewport({ selectedPartId: null })}
               className="text-2xs text-[#9CA3AF] hover:text-[#F5F5F5] underline cursor-pointer shrink-0"
             >
-              Clear
+              {t('Clear', 'Hapus')}
             </button>
           </div>
         )}
@@ -651,12 +817,12 @@ export function PistonEngineViewport() {
             ) : (
               <Flame className="w-3.5 h-3.5 text-[#FF9B45]" aria-hidden="true" />
             )}
-            <span>{viewport.engineRunning ? 'Stop Engine' : 'Start Engine'}</span>
+            <span>{viewport.engineRunning ? t('Stop Engine', 'Hentikan Mesin') : t('Start Engine', 'Nyalakan Mesin')}</span>
           </button>
 
           <div className="flex-1 sm:flex-initial min-w-0 flex items-center gap-1.5 bg-[#0D0D0D] border border-[#292929] rounded-[2px] px-2 py-1 min-h-[36px] sm:min-h-[34px]">
             <label htmlFor="ice-throttle-slider" className="text-caption text-[#A1A1AA] shrink-0">
-              Throttle
+              {t('Throttle', 'Gas')}
             </label>
             <SafeRangeSlider
               id="ice-throttle-slider"
@@ -675,7 +841,7 @@ export function PistonEngineViewport() {
 
         <div className="w-full sm:w-auto flex items-center gap-2 bg-[#0D0D0D] border border-[#292929] rounded-[2px] px-2.5 py-1 min-h-[36px] sm:min-h-[34px]">
           <label htmlFor="ice-explode-slider" className="text-caption text-[#A1A1AA] shrink-0">
-            Explode Assembly
+            {t('Explode Assembly', 'Bongkar Rakitan')}
           </label>
           <SafeRangeSlider
             id="ice-explode-slider"

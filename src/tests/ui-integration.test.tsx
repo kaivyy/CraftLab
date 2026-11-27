@@ -96,7 +96,7 @@ describe('CRAFTLAB UI Integration', () => {
     expect(document.documentElement.dataset.theme).toBe('soft_dark');
     await user.click(screen.getByRole('button', { name: 'Dark CAD' }));
     expect(document.documentElement.dataset.theme).toBe('dark');
-    await user.click(screen.getByRole('button', { name: 'Soft Dark (Anti-Silinder)' }));
+    await user.click(screen.getByRole('button', { name: 'Soft Dark (Low Glare)' }));
     expect(document.documentElement.dataset.theme).toBe('soft_dark');
     await user.click(screen.getByRole('button', { name: 'Light Mode' }));
     expect(document.documentElement.dataset.theme).toBe('light');
@@ -214,20 +214,49 @@ describe('CRAFTLAB UI Integration', () => {
       expect(screen.getByText('Engineering Workspace')).toBeInTheDocument();
     });
 
-    const homeTipBtn = screen.getByRole('button', { name: 'Info Create Project' });
+    const homeTipBtn = screen.getByRole('button', { name: 'About Create Project' });
     await user.click(homeTipBtn);
     const homeTooltip = screen.getByRole('tooltip');
-    expect(homeTooltip).toHaveTextContent('Tentang Create Project');
+    expect(homeTooltip).toHaveTextContent('About Create Project');
     expect(homeTooltip).toHaveTextContent('IndexedDB');
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.queryByRole('tooltip')).toBeNull();
 
     await user.click(screen.getAllByRole('button', { name: 'Projects' })[0]);
     expect(screen.getByRole('heading', { name: 'Projects Registry' })).toBeInTheDocument();
-    const projectsTipBtn = screen.getByRole('button', { name: 'Info Create Project' });
+    const projectsTipBtn = screen.getByRole('button', { name: 'About Create Project' });
     await user.click(projectsTipBtn);
-    expect(screen.getByRole('tooltip')).toHaveTextContent('Tentang Create Project');
+    expect(screen.getByRole('tooltip')).toHaveTextContent('About Create Project');
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+
+  it('replaces header 3D Studio shortcut with borderless EN/ID flag switcher that switches UI language cleanly', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Engineering Workspace')).toBeInTheDocument();
+    });
+
+    expect(screen.queryByRole('button', { name: '3D Studio' })).toBeNull();
+    const langBtn = screen.getByTestId('language-switcher');
+    expect(langBtn).toBeInTheDocument();
+    expect(langBtn).toHaveClass('border-0', 'bg-transparent');
+    expect(langBtn).toHaveTextContent('EN');
+    expect(document.documentElement.lang).toBe('en');
+
+    const themeBtn = screen.getByRole('button', { name: 'Switch color theme' });
+    expect(themeBtn).toHaveClass('border-0', 'bg-transparent');
+
+    await user.click(langBtn);
+    expect(document.documentElement.lang).toBe('id');
+    expect(langBtn).toHaveTextContent('ID');
+    expect(screen.getByText('Ruang Kerja Rekayasa')).toBeInTheDocument();
+
+    await user.click(langBtn);
+    expect(document.documentElement.lang).toBe('en');
+    expect(langBtn).toHaveTextContent('EN');
+    expect(screen.getByText('Engineering Workspace')).toBeInTheDocument();
   });
 });

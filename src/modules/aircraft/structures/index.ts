@@ -84,7 +84,7 @@ export function computePreliminarySparAnalysis(
   const deflectionRatioPct = (tipDeflectionM / semiSpanM) * 100;
 
   const allowableMPa = Math.min(
-    material.properties.tensileStrengthMPa.value,
+    material.properties.yieldStrengthMPa?.value ?? material.properties.tensileStrengthMPa.value,
     material.properties.compressiveStrengthMPa.value
   );
   const safetyFactor = allowableMPa / Math.max(1e-6, maxBendingStressMPa);

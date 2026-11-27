@@ -1,10 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
-  ChevronUp,
   Lock,
   ShieldAlert,
-  Sliders,
   Unlock,
 } from 'lucide-react';
 import { useAppStore, type DesignSubTab } from '@/stores/useAppStore';
@@ -16,13 +14,13 @@ import {
   ASSEMBLY_PART_MAP,
   STAGE_LABELS,
 } from '@/modules/aircraft/geometry/assemblyConfig';
-import { SIMPLE_ENGINE_PARTS } from '@/three/geometry/SimpleMicroJetModel';
+import { getSimpleEngineParts } from '@/three/geometry/SimpleMicroJetModel';
 import { animationRuntime } from '@/three/animationRuntime';
 import {
   computeJetEngineCycleAndGeometry,
   computeJetEngineOperatingPoint,
   DEFAULT_JET_ENGINE_PARAMS,
-  ENGINE_SECTION_LABELS,
+  getEngineSectionLabels,
   evaluateJetEngineHealth,
   throttlePctToSpoolFraction,
   type JetEngineDesignParams,
@@ -34,17 +32,21 @@ import {
   TURBOFAN_PRESETS,
   type TurbofanDesignParams,
 } from '@/modules/jet-engine/turbofanEngine';
+import { useLanguage } from '@/core/i18n';
 import { computeWeightAndBalance } from '@/modules/aircraft/weight-balance';
 import { computeAircraftAerodynamics } from '@/modules/aircraft/aerodynamics';
 import { comparePropulsionSystems } from '@/modules/aircraft/propulsion';
 import { analyzeElectricalSystem } from '@/modules/aircraft/electrical';
 import { computePreliminarySparAnalysis } from '@/modules/aircraft/structures';
 import { validateAircraftGeometryConstraints } from '@/core/engineering/validation';
-import {
-  evaluateAircraftDesignHealth,
-  type CoupledParameterSuggestion,
-} from '@/core/engineering/validation/designHealth';
-import { DesignViewport } from '@/three/viewport/DesignViewport';
+import { evaluateAircraftDesignHealth } from '@/core/engineering/validation/designHealth';
+import type { CoupledParameterSuggestion } from '@/core/engineering/validation/designHealth';
+
+const DesignViewport = lazy(() =>
+  import('@/three/viewport/DesignViewport').then((m) => ({
+    default: m.DesignViewport,
+  }))
+);
 import {
   AlertBanner,
   CadDropdown,
@@ -57,6 +59,7 @@ import {
   ResetButton,
   StudioInspectorSidebar,
 } from '@/components/ui/CadPrimitives';
+import { MobileStudioSettingsDrawer } from '@/components/ui/MobileStudioSettingsDrawer';
 import {
   ElectricalSubPanel,
   FuelSystemSubPanel,
@@ -92,6 +95,7 @@ const SUB_TABS: Array<{ id: DesignSubTab; label: string }> = [
 const SCIENTIFIC_DEFAULTS = createDefaultF22AircraftState();
 
 export function DesignStudioView() {
+  const { language, t } = useLanguage();
   const {
     projects,
     activeProjectId,
@@ -134,8 +138,11 @@ export function DesignStudioView() {
   };
 
   const [mobileSheetExpanded, setMobileSheetExpanded] = useState(false);
+  const actionBarRef = useRef<HTMLDivElement>(null);
   const [kbTab, setKbTab] = useState<'alloys' | 'bearings' | 'engines' | 'iso'>('alloys');
   const [liveSpool, setLiveSpool] = useState(0);
+  const liveSpoolRef = useRef(0);
+  liveSpoolRef.current = liveSpool;
   const isEngineView =
     viewport.modelSource === 'f110_turbofan' || viewport.modelSource === 'simple_microjet';
   const isAnyPropulsionView = isEngineView;
@@ -146,8 +153,8 @@ export function DesignStudioView() {
   );
 
   const engineHealth = useMemo(
-    () => evaluateJetEngineHealth(jetEngineParams),
-    [jetEngineParams]
+    () => evaluateJetEngineHealth(jetEngineParams, language),
+    [jetEngineParams, language]
   );
 
   const turbofanDesignWet = useMemo(
@@ -161,8 +168,8 @@ export function DesignStudioView() {
   );
 
   const turbofanHealth = useMemo(
-    () => evaluateTurbofanHealth(turbofanParams),
-    [turbofanParams]
+    () => evaluateTurbofanHealth(turbofanParams, language),
+    [turbofanParams, language]
   );
 
   const activeTurbofanPreset = useMemo(
@@ -172,12 +179,13 @@ export function DesignStudioView() {
 
   useEffect(() => {
     if (!isAnyPropulsionView) return;
-    if (!viewport.engineRunning && animationRuntime.spool <= 0.004 && liveSpool <= 0.004) {
+    if (!viewport.engineRunning && animationRuntime.spool <= 0.004 && liveSpoolRef.current <= 0.004) {
       return;
     }
     const timer = window.setInterval(() => {
       const rt = animationRuntime.spool;
       if (rt > 0.004) {
+        liveSpoolRef.current = rt;
         setLiveSpool(rt);
       } else if (viewport.engineRunning) {
         const target =
@@ -186,12 +194,16 @@ export function DesignStudioView() {
             : throttlePctToSpoolFraction(viewport.engineThrottlePct, engineCycle.idleSpoolFraction);
         setLiveSpool((prev) => {
           const next = prev + (target - prev) * 0.25;
-          return Math.abs(target - next) < 0.004 ? target : next;
+          const settled = Math.abs(target - next) < 0.004 ? target : next;
+          liveSpoolRef.current = settled;
+          return settled;
         });
       } else {
         setLiveSpool((prev) => {
           const next = prev * 0.78;
-          return next < 0.004 ? 0 : next;
+          const settled = next < 0.004 ? 0 : next;
+          liveSpoolRef.current = settled;
+          return settled;
         });
       }
     }, 100);
@@ -201,7 +213,6 @@ export function DesignStudioView() {
     viewport.engineThrottlePct,
     viewport.modelSource,
     isAnyPropulsionView,
-    liveSpool,
     engineCycle.idleSpoolFraction,
   ]);
   const activePresetId = useMemo(() => {
@@ -246,8 +257,8 @@ export function DesignStudioView() {
     const mat =
       materials.find((m) => m.id === aircraft.structuralLoadCase.materialId) ?? materials[0];
     const struct = computePreliminarySparAnalysis(aircraft, wb.totalMassKg, mat);
-    return evaluateAircraftDesignHealth(aircraft, wb, aero, prop, elec, struct);
-  }, [aircraft, wb, aero, materials]);
+    return evaluateAircraftDesignHealth(aircraft, wb, aero, prop, elec, struct, language);
+  }, [aircraft, wb, aero, materials, language]);
 
   const symmetryReport = useMemo(() => {
     if (!aircraft) return null;
@@ -255,7 +266,7 @@ export function DesignStudioView() {
     const report = validateAircraftSymmetry(parts, 0.5);
     parts.forEach((p) => p.geometry.dispose());
     return report;
-  }, [aircraft]);
+  }, [aircraft?.geometry, aircraft?.fuelTanks]);
 
   const constraintIssues = useMemo(
     () => (aircraft ? validateAircraftGeometryConstraints(aircraft.geometry) : []),
@@ -291,12 +302,24 @@ export function DesignStudioView() {
     [isF110LiveOperating, turbofanParams, viewport.engineThrottlePct, f110Spool, turbofanDesignWet]
   );
 
+  const localizedSimpleParts = useMemo(
+    () => getSimpleEngineParts(language),
+    [language]
+  );
+  const localizedSectionLabels = useMemo(
+    () => getEngineSectionLabels(language),
+    [language]
+  );
+
   if (!activeProject || !aircraft || !wb || !aero || !symmetryReport || !designHealth) {
     return (
       <div className="p-4 sm:p-6 max-w-2xl mx-auto">
         <EmptyState
-          title="No Aircraft 3D Project Active"
-          description="The active project does not use the RC Aircraft 3D module, or no project is selected. Load the F-22 Twin-Engine RC Jet example or create an RC Aircraft project."
+          title={t('No Aircraft 3D Project Active', 'Tidak Ada Proyek Pesawat 3D Aktif')}
+          description={t(
+            'The active project does not use the RC Aircraft 3D module, or no project is selected. Load the F-22 Twin-Engine RC Jet example or create an RC Aircraft project.',
+            'Proyek aktif tidak menggunakan modul Pesawat RC 3D, atau belum ada proyek dipilih. Muat contoh F-22 Twin-Engine RC Jet atau buat proyek Pesawat RC.'
+          )}
           action={
             <div className="flex flex-wrap gap-2 justify-center">
               <button
@@ -304,14 +327,14 @@ export function DesignStudioView() {
                 onClick={() => void loadExampleProject()}
                 className="min-h-[40px] px-3 py-1.5 bg-[#00D9FF] text-[#080808] font-semibold text-xs rounded-[2px]"
               >
-                Load F-22 Example Project
+                {t('Load F-22 Example Project', 'Muat Proyek Contoh F-22')}
               </button>
               <button
                 type="button"
                 onClick={() => setRoute('projects')}
                 className="min-h-[40px] px-3 py-1.5 bg-[#171717] border border-[#292929] text-xs text-[#F5F5F5] rounded-[2px]"
               >
-                Go to Projects
+                {t('Go to Projects', 'Buka Proyek')}
               </button>
             </div>
           }
@@ -328,7 +351,7 @@ export function DesignStudioView() {
     ? ASSEMBLY_PART_MAP[viewport.selectedPartId] ?? null
     : null;
   const selectedSimpleEngineMeta = viewport.selectedPartId
-    ? SIMPLE_ENGINE_PARTS[viewport.selectedPartId] ?? null
+    ? localizedSimpleParts[viewport.selectedPartId] ?? null
     : null;
   const liveRpmActual = isF110
     ? isF110LiveOperating
@@ -348,7 +371,7 @@ export function DesignStudioView() {
     : isLiveOperating
       ? activeCycle.egtCelsius
       : 15;
-  const activeEngineSectionInfo = ENGINE_SECTION_LABELS[viewport.engineSectionFocus];
+  const activeEngineSectionInfo = localizedSectionLabels[viewport.engineSectionFocus];
 
   const applyEngineSuggestion = (s: CoupledParameterSuggestion) => {
     updateJetEngineParam(s.targetKey as keyof JetEngineDesignParams, s.suggestedValue);
@@ -391,13 +414,16 @@ export function DesignStudioView() {
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
             <div className="text-caption font-semibold uppercase tracking-wider text-[#F5F5F5]">
-              Jet Engine Journal Health
+              {t('Jet Engine Journal Health', 'Kesehatan Jurnal Mesin Jet')}
             </div>
             <div className="text-xs text-[#D4D4D4] mt-0.5">{engineHealth.headline}</div>
           </div>
           <ResetButton
-            label="Reset All"
-            title="Reset all jet engine parameters to KJ-66 / Zweifel scientific baseline"
+            label={t('Reset All', 'Reset Semua')}
+            title={t(
+              'Reset all jet engine parameters to KJ-66 / Zweifel scientific baseline',
+              'Reset semua parameter mesin jet ke standar ilmiah KJ-66 / Zweifel'
+            )}
             onClick={() => resetJetEngineParams('all')}
           />
         </div>
@@ -406,10 +432,10 @@ export function DesignStudioView() {
             {engineHealth.optimalCount} Optimal
           </div>
           <div className="bg-[#0D0D0D] border border-[#F2B84B]/40 px-2 py-1 rounded-[2px] text-[#F2B84B]">
-            {engineHealth.warningCount} Over/Under
+            {engineHealth.warningCount} {t('Over/Under', 'Peringatan')}
           </div>
           <div className="bg-[#0D0D0D] border border-[#EF5350]/40 px-2 py-1 rounded-[2px] text-[#EF5350]">
-            {engineHealth.criticalCount} Critical
+            {engineHealth.criticalCount} {t('Critical', 'Kritis')}
           </div>
         </div>
         {(engineHealth.criticalCount > 0 || engineHealth.warningCount > 0) && (
@@ -430,14 +456,17 @@ export function DesignStudioView() {
           <div className="pt-1.5 border-t border-[#292929]/70 space-y-1.5">
             <div className="flex items-center justify-between gap-2">
               <span className="text-caption font-semibold text-[#00D9FF]">
-                Saran Penyesuaian Parameter Terkait (Jurnal Ilmiah)
+                {t(
+                  'Coupled Parameter Recommendations (Journal)',
+                  'Saran Penyesuaian Parameter Terkait (Jurnal Ilmiah)'
+                )}
               </span>
               <button
                 type="button"
                 onClick={() => applyAllEngineSuggestions(engineHealth.coupledRecommendations)}
                 className="px-2 py-0.5 text-2xs font-semibold rounded-[2px] border border-[#00D9FF]/60 bg-[#00D9FF]/15 text-[#00D9FF] hover:bg-[#00D9FF]/25 shrink-0"
               >
-                Terapkan Semua Saran
+                {t('Apply All Suggestions', 'Terapkan Semua Saran')}
               </button>
             </div>
             <ul className="space-y-1">
@@ -453,11 +482,13 @@ export function DesignStudioView() {
                       onClick={() => applyEngineSuggestion(rec)}
                       className="shrink-0 px-1.5 py-0.5 text-2xs font-semibold rounded-[2px] border border-[#00D9FF]/60 bg-[#00D9FF]/15 text-[#00D9FF] hover:bg-[#00D9FF]/25"
                     >
-                      Terapkan
+                      {t('Apply', 'Terapkan')}
                     </button>
                   </div>
                   <div className="text-2xs text-[#D4D4D4]">{rec.rationale}</div>
-                  <div className="text-2xs text-[#A1A1AA]">Jurnal: {rec.journalReference}</div>
+                  <div className="text-2xs text-[#A1A1AA]">
+                    {t('Journal:', 'Jurnal:')} {rec.journalReference}
+                  </div>
                 </li>
               ))}
             </ul>
@@ -647,13 +678,13 @@ export function DesignStudioView() {
         </div>
       </Panel>
 
-      {/* Panel 1B: Main Shaft & Bearing Assembly (Bagian E) */}
+      {/* Panel 1B: Main Shaft & Bearing Assembly (Section E) */}
       <Panel
-        title="Main Shaft & Bearing Assembly (Bagian E)"
+        title={t('Main Shaft & Bearing Assembly (Section E)', 'Main Shaft & Bearing Assembly (Bagian E)')}
         subtitle="Rao Rotor Dynamics & Harris Hybrid Ceramic DN"
         action={
           <ResetButton
-            title="Reset shaft and bearing geometry"
+            title={t('Reset shaft and bearing geometry', 'Reset geometri poros dan bantalan')}
             onClick={() => resetJetEngineParams('shaft_cover')}
           />
         }
@@ -822,7 +853,7 @@ export function DesignStudioView() {
         <div className="space-y-2.5">
           <NumberInputRow
             id="eng-comp-stages"
-            label="Compressor Rotor Stages (Bagian Baling)"
+            label={t('Compressor Rotor Stages (Rotor Group)', 'Tingkat Rotor Kompresor (Bagian Baling)')}
             value={jetEngineParams.compressorStages}
             defaultValue={DEFAULT_JET_ENGINE_PARAMS.compressorStages}
             health={engineHealth.fields.compressorStages}
@@ -835,7 +866,7 @@ export function DesignStudioView() {
           />
           <NumberInputRow
             id="eng-comp-blades"
-            label="Compressor Rotor Blade Count"
+            label={t('Compressor Rotor Blade Count', 'Jumlah Sudu Rotor Kompresor')}
             value={jetEngineParams.compressorBladeCount}
             defaultValue={DEFAULT_JET_ENGINE_PARAMS.compressorBladeCount}
             health={engineHealth.fields.compressorBladeCount}
@@ -848,7 +879,7 @@ export function DesignStudioView() {
           />
           <NumberInputRow
             id="eng-diffuser-vanes"
-            label="Diffuser Stator Vane Count"
+            label={t('Diffuser Stator Vane Count', 'Jumlah Sudu Stator Diffuser')}
             value={jetEngineParams.diffuserVaneCount}
             defaultValue={DEFAULT_JET_ENGINE_PARAMS.diffuserVaneCount}
             health={engineHealth.fields.diffuserVaneCount}
@@ -861,7 +892,7 @@ export function DesignStudioView() {
           />
           <NumberInputRow
             id="eng-blade-chord"
-            label="Blade Chord Width (Lebar Blade)"
+            label={t('Blade Chord Width', 'Lebar Chord Sudu (Blade)')}
             value={jetEngineParams.bladeChordMm}
             defaultValue={DEFAULT_JET_ENGINE_PARAMS.bladeChordMm}
             health={engineHealth.fields.bladeChordMm}
@@ -874,7 +905,7 @@ export function DesignStudioView() {
           />
           <NumberInputRow
             id="eng-blade-thick"
-            label="Blade Airfoil Thickness (Tebal)"
+            label={t('Blade Airfoil Thickness', 'Ketebalan Airfoil Sudu')}
             value={jetEngineParams.bladeThicknessMm}
             defaultValue={DEFAULT_JET_ENGINE_PARAMS.bladeThicknessMm}
             health={engineHealth.fields.bladeThicknessMm}
@@ -887,7 +918,7 @@ export function DesignStudioView() {
           />
           <NumberInputRow
             id="eng-blade-pitch"
-            label="Blade Pitch / Stagger Angle"
+            label={t('Blade Pitch / Stagger Angle', 'Sudut Pitch / Stagger Sudu')}
             value={jetEngineParams.bladePitchDeg}
             defaultValue={DEFAULT_JET_ENGINE_PARAMS.bladePitchDeg}
             health={engineHealth.fields.bladePitchDeg}
@@ -903,11 +934,11 @@ export function DesignStudioView() {
 
       {/* Panel 3: Turbine & NGV Blading */}
       <Panel
-        title="Turbine & NGV Blading"
+        title={t('Turbine & NGV Blading', 'Sudu Turbin & NGV')}
         subtitle="Zweifel (1945) 0.8-1.08 & Campbell GCD <= 2"
         action={
           <ResetButton
-            title="Reset turbine blading"
+            title={t('Reset turbine blading', 'Reset sudu turbin')}
             onClick={() => resetJetEngineParams('turbine')}
           />
         }
@@ -915,7 +946,7 @@ export function DesignStudioView() {
         <div className="space-y-2.5">
           <NumberInputRow
             id="eng-turb-dia"
-            label="Turbine Rotor Tip Diameter"
+            label={t('Turbine Rotor Tip Diameter', 'Diameter Ujung Rotor Turbin')}
             value={jetEngineParams.turbineDiameterMm}
             defaultValue={DEFAULT_JET_ENGINE_PARAMS.turbineDiameterMm}
             health={engineHealth.fields.turbineDiameterMm}
@@ -928,7 +959,7 @@ export function DesignStudioView() {
           />
           <NumberInputRow
             id="eng-turb-stages"
-            label="Turbine Rotor Stages (Bagian Turbin)"
+            label={t('Turbine Rotor Stages (Turbine Group)', 'Tingkat Rotor Turbin (Bagian Turbin)')}
             value={jetEngineParams.turbineStages}
             defaultValue={DEFAULT_JET_ENGINE_PARAMS.turbineStages}
             health={engineHealth.fields.turbineStages}
@@ -1029,14 +1060,14 @@ export function DesignStudioView() {
         <div className="space-y-2.5">
           <div>
             <span className="block text-caption text-[#A1A1AA] mb-1">
-              Mode Jalur Eksternal (3D Model)
+              {t('External Routing Mode (3D Model)', 'Mode Jalur Eksternal (Model 3D)')}
             </span>
             <div className="grid grid-cols-3 gap-1">
               {(
                 [
-                  { id: 'fuel_only', label: 'Fuel Saja (Default DIY)' },
-                  { id: 'fuel_and_ecu', label: 'Fuel + ECU Listrik' },
-                  { id: 'bare_core', label: 'Tanpa Jalur (Core)' },
+                  { id: 'fuel_only', label: t('Fuel Only (DIY Default)', 'Fuel Saja (Default DIY)') },
+                  { id: 'fuel_and_ecu', label: t('Fuel + Electric ECU', 'Fuel + ECU Listrik') },
+                  { id: 'bare_core', label: t('No External Lines (Core)', 'Tanpa Jalur (Core)') },
                 ] as const
               ).map((mode) => {
                 const active = jetEngineParams.accessoryMode === mode.id;
@@ -1257,16 +1288,25 @@ export function DesignStudioView() {
 
           <div className="bg-[#0D0D0D] border border-[#292929] rounded-[2px] p-2 text-2xs text-[#B8B8B8] space-y-1">
             <div className="text-[#F2B84B] font-semibold uppercase tracking-wider">
-              Aset 3D Hasil Clone (Ref CAD Dropdown)
+              {t('Cloned 3D CAD Assets (CAD Ref Dropdown)', 'Aset 3D Hasil Clone (Ref CAD Dropdown)')}
             </div>
             <div className="truncate">
-              STL Aktif: kj66_turbojet_cutaway.stl &amp; kj66_turbojet_full.stl (Aditya200247/Micro-Turbojet: tanpa lisensi eksplisit, dipakai sebagai referensi visual/edukasi)
+              {t(
+                'Active STLs: kj66_turbojet_cutaway.stl & kj66_turbojet_full.stl (Aditya200247/Micro-Turbojet: no explicit license, used for visual/educational reference)',
+                'STL Aktif: kj66_turbojet_cutaway.stl & kj66_turbojet_full.stl (Aditya200247/Micro-Turbojet: tanpa lisensi eksplisit, dipakai sebagai referensi visual/edukasi)'
+              )}
             </div>
             <div className="truncate">
-              STL Combustor: kj66_fuel_chamber.stl (Akash-9070/Turbo3D, MIT)
+              {t(
+                'Combustor STL: kj66_fuel_chamber.stl (Akash-9070/Turbo3D, MIT)',
+                'STL Combustor: kj66_fuel_chamber.stl (Akash-9070/Turbo3D, MIT)'
+              )}
             </div>
             <div className="truncate">
-              STEP Arsip (/root/repos/3dengine): Aditya200247 turbojet.step, Turbo3D impeller.step, mpmithunkumar Stage-1/2 rotor+stator+turbine .stp, Varuntejas1 assembly.step
+              {t(
+                'Archived STEP (/root/repos/3dengine): Aditya200247 turbojet.step, Turbo3D impeller.step, mpmithunkumar Stage-1/2 rotor+stator+turbine .stp, Varuntejas1 assembly.step',
+                'STEP Arsip (/root/repos/3dengine): Aditya200247 turbojet.step, Turbo3D impeller.step, mpmithunkumar Stage-1/2 rotor+stator+turbine .stp, Varuntejas1 assembly.step'
+              )}
             </div>
           </div>
         </div>
@@ -1336,8 +1376,11 @@ export function DesignStudioView() {
 
           <AlertBanner
             tone="warning"
-            title="Batas Keamanan Ruang Bakar & Terbang"
-            message="Screening 1D Lefebvre & CORE ini hanya untuk pembelajaran ukuran/neraca energi, bukan blueprint fabrikasi wadah bertekanan. Uji fisik wajib memakai plan terbukti (mis. KJ-66 GTBA) di test cell berpelindung; untuk RC terbang nyata gunakan turbin bersertifikat atau EDF."
+            title={t('Combustor & Flight Safety Limits', 'Batas Keamanan Ruang Bakar & Terbang')}
+            message={t(
+              'This 1D Lefebvre & CORE screening is for sizing/energy balance study only, not a pressure-vessel fabrication blueprint. Physical testing must use proven plans (e.g., KJ-66 GTBA) in a shielded test cell; for actual RC flight use a certified turbine or EDF.',
+              'Screening 1D Lefebvre & CORE ini hanya untuk pembelajaran ukuran/neraca energi, bukan blueprint fabrikasi wadah bertekanan. Uji fisik wajib memakai plan terbukti (mis. KJ-66 GTBA) di test cell berpelindung; untuk RC terbang nyata gunakan turbin bersertifikat atau EDF.'
+            )}
           />
         </div>
       </Panel>
@@ -1345,7 +1388,10 @@ export function DesignStudioView() {
       {/* Panel 8: Standalone CAD / FEA / Spec Exporter */}
       <Panel
         title="Standalone CAD / FEA / Spec Exporter"
-        subtitle="Export parameter live ke CadQuery STEP, CalculiX FEA & JSON Dossier"
+        subtitle={t(
+          'Export live parameters to CadQuery STEP, CalculiX FEA & JSON Dossier',
+          'Ekspor parameter live ke CadQuery STEP, CalculiX FEA & JSON Dossier'
+        )}
       >
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
           <button
@@ -1392,8 +1438,11 @@ export function DesignStudioView() {
 
       {/* Panel 9: Standalone Micro-Jet Offline Knowledge Base */}
       <Panel
-        title="Standalone Micro-Jet Knowledge Base"
-        subtitle="Material Superalloy, Bantalan Keramik, Referensi Mesin & ISO/Safety"
+        title={t('Standalone Micro-Jet Knowledge Base', 'Basis Pengetahuan Micro-Jet Mandiri')}
+        subtitle={t(
+          'Superalloy Materials, Ceramic Bearings, Engine References & ISO/Safety',
+          'Material Superalloy, Bantalan Keramik, Referensi Mesin & ISO/Keselamatan'
+        )}
       >
         <div className="space-y-2.5">
           <div className="grid grid-cols-4 gap-1" role="tablist" aria-label="Knowledge Base Tabs">
@@ -1589,8 +1638,11 @@ export function DesignStudioView() {
 
           <AlertBanner
             tone="info"
-            title="Kejujuran Model 3D vs F-22 Raptor"
-            message="Model 3D 126-part ini adalah cutaway GE F110-GE-129 (F-16/F-15EX). Pesawat F-22 Raptor nyata menggunakan 2x P&W F119-PW-100 (supercruise Mach 1.6+, BPR 0.30, 156 kN/mesin). Pilih preset di atas untuk membandingkan siklus keduanya."
+            title={t('3D Model Transparency vs F-22 Raptor', 'Kejujuran Model 3D vs F-22 Raptor')}
+            message={t(
+              'This 126-part 3D model is a GE F110-GE-129 cutaway (F-16/F-15EX). The real F-22 Raptor uses 2x P&W F119-PW-100 (Mach 1.6+ supercruise, BPR 0.30, 156 kN/engine). Select the preset above to compare both cycles.',
+              'Model 3D 126-part ini adalah cutaway GE F110-GE-129 (F-16/F-15EX). Pesawat F-22 Raptor nyata menggunakan 2x P&W F119-PW-100 (supercruise Mach 1.6+, BPR 0.30, 156 kN/mesin). Pilih preset di atas untuk membandingkan siklus keduanya.'
+            )}
           />
 
           <div className="grid grid-cols-3 gap-1.5 font-mono-num">
@@ -1888,14 +1940,14 @@ export function DesignStudioView() {
           <div className="pt-1.5 border-t border-[#292929]/70 space-y-1.5">
             <div className="flex items-center justify-between gap-2">
               <span className="text-caption font-semibold text-[#00D9FF]">
-                Saran Penyesuaian Parameter Terkait (Jurnal Ilmiah)
+                {t('Coupled Parameter Recommendations (Journal)', 'Saran Penyesuaian Parameter Terkait (Jurnal Ilmiah)')}
               </span>
               <button
                 type="button"
                 onClick={() => applyAllAircraftSuggestions(designHealth.coupledRecommendations)}
                 className="px-2 py-0.5 text-2xs font-semibold rounded-[2px] border border-[#00D9FF]/60 bg-[#00D9FF]/15 text-[#00D9FF] hover:bg-[#00D9FF]/25 shrink-0"
               >
-                Terapkan Semua Saran
+                {t('Apply All Suggestions', 'Terapkan Semua Saran')}
               </button>
             </div>
             <ul className="space-y-1">
@@ -1911,11 +1963,11 @@ export function DesignStudioView() {
                       onClick={() => applyAircraftSuggestion(rec)}
                       className="shrink-0 px-1.5 py-0.5 text-2xs font-semibold rounded-[2px] border border-[#00D9FF]/60 bg-[#00D9FF]/15 text-[#00D9FF] hover:bg-[#00D9FF]/25"
                     >
-                      Terapkan
+                      {t('Apply', 'Terapkan')}
                     </button>
                   </div>
                   <div className="text-2xs text-[#D4D4D4]">{rec.rationale}</div>
-                  <div className="text-2xs text-[#A1A1AA]">Jurnal: {rec.journalReference}</div>
+                  <div className="text-2xs text-[#A1A1AA]">{t('Journal', 'Jurnal')}: {rec.journalReference}</div>
                 </li>
               ))}
             </ul>
@@ -2491,7 +2543,21 @@ export function DesignStudioView() {
           {/* Center: 3D Viewport + Bottom Measurements Dock */}
           <div className="flex-1 flex flex-col min-w-0 min-h-[420px] lg:min-h-0 lg:h-full lg:overflow-y-auto lg:overscroll-contain">
             <div className="w-full shrink-0">
-              <DesignViewport aircraft={aircraft} cgMm={wb.cgMm} />
+              <Suspense
+                fallback={
+                  <div className="h-[340px] sm:h-[420px] bg-[#0D0D0D] border-b border-[#292929] flex items-center justify-center text-xs text-[#A1A1AA]">
+                    Loading 3D Design Studio CAD...
+                  </div>
+                }
+              >
+                <DesignViewport
+                  aircraft={aircraft}
+                  cgMm={wb.cgMm}
+                  mobileSettingsOpen={mobileSheetExpanded}
+                  onToggleMobileSettings={() => setMobileSheetExpanded((v) => !v)}
+                  actionBarRef={actionBarRef}
+                />
+              </Suspense>
             </div>
 
             {/* Bottom Engineering Telemetry & Calculation Results Dock */}
@@ -2739,28 +2805,17 @@ export function DesignStudioView() {
             >
               {inspectorContent}
             </StudioInspectorSidebar>
-          ) : (
-            /* Mobile & Tablet Expandable Bottom Sheet for Properties */
-            <div className="border-t border-[#292929] bg-[#111111]">
-              <button
-                type="button"
-                onClick={() => setMobileSheetExpanded(!mobileSheetExpanded)}
-                aria-expanded={mobileSheetExpanded}
-                className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between text-xs font-semibold text-[#F5F5F5] bg-[#141414] transition-colors"
-              >
-                <span className="inline-flex items-center gap-2">
-                  <Sliders className="w-4 h-4 text-[#00D9FF]" aria-hidden="true" />
-                  <span>Parametric Geometry &amp; Symmetry Inspector</span>
-                </span>
-                <ChevronUp
-                  className={`w-4 h-4 text-[#00D9FF] transition-transform duration-200 ease-out ${
-                    mobileSheetExpanded ? 'rotate-180' : ''
-                  }`}
-                  aria-hidden="true"
-                />
-              </button>
-              {mobileSheetExpanded && <div className="p-3 animate-craftlab-expand">{inspectorContent}</div>}
-            </div>
+          ) : null}
+          {!isDesktop && (
+            <MobileStudioSettingsDrawer
+              id="design-mobile-settings-panel"
+              open={mobileSheetExpanded}
+              title="Parametric Geometry & Symmetry Inspector"
+              anchorRef={actionBarRef}
+              onClose={() => setMobileSheetExpanded(false)}
+            >
+              {inspectorContent}
+            </MobileStudioSettingsDrawer>
           )}
         </div>
       ) : (

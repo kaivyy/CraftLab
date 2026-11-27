@@ -4,6 +4,7 @@ import {
   type ParameterHealthCheck,
   type SystemDesignHealth,
 } from '@/core/engineering/validation/designHealth';
+import { pickLang, type AppLanguage } from '@/core/i18n/lang';
 import { CAM_FUEL_CHEMISTRY, CAM_MATERIALS } from './camMath';
 import type {
   CamshaftAnalysisResult,
@@ -87,7 +88,8 @@ function camRangeCheck(opts: {
 export function evaluateCamshaftHealth(
   params: CamshaftDesignParams,
   analysis: CamshaftAnalysisResult,
-  _assembly: CamshaftAssemblySpec
+  _assembly: CamshaftAssemblySpec,
+  lang: AppLanguage = 'en'
 ): SystemDesignHealth {
   const d = analysis.dynamics;
   const tc = analysis.timingCard;
@@ -330,6 +332,20 @@ export function evaluateCamshaftHealth(
       overMsg: `Shaft torsional deflection ${d.shaftTwistDeg.toFixed(3)} deg (wall ${d.shaftWallThicknessMm.toFixed(2)} mm) shifts rear-cylinder phase.`,
       reference: 'Shigley Eq. 3-37 Torsional Stiffness J = pi/32*(D^4-d^4)',
     }),
+    {
+      key: 'cam_ptv_clearance',
+      label: 'Piston-to-Valve Overlap Clearance',
+      status:
+        d.minIntakePtvMm >= 1.5 && d.minExhaustPtvMm >= 2.0 ? 'optimal' : 'low',
+      badgeText:
+        d.minIntakePtvMm >= 1.5 && d.minExhaustPtvMm >= 2.0 ? 'CLEAR' : 'CLAY CHECK',
+      reason:
+        d.minIntakePtvMm >= 1.5 && d.minExhaustPtvMm >= 2.0
+          ? `Minimum TDC overlap PTV clearance In ${d.minIntakePtvMm.toFixed(2)} mm / Ex ${d.minExhaustPtvMm.toFixed(2)} mm meets street margin (>= 1.50 / 2.00 mm).`
+          : `Minimum PTV clearance In ${d.minIntakePtvMm.toFixed(2)} mm / Ex ${d.minExhaustPtvMm.toFixed(2)} mm requires clay-check & piston valve reliefs (recommended pocket: In ${d.requiredIntakePocketMm.toFixed(1)} mm / Ex ${d.requiredExhaustPocketMm.toFixed(1)} mm).`,
+      recommendedRange: '>= 1.50 mm In / >= 2.00 mm Ex (with pocket reliefs)',
+      reference: 'Heywood & OEM Clay-Check PTV Overlap Clearance Guideline',
+    },
   ];
 
   const rawSuggestions: CoupledParameterSuggestion[] = [];
@@ -345,9 +361,16 @@ export function evaluateCamshaftHealth(
       currentValue: params.baseCircleDiameterMm,
       suggestedValue: recBase,
       unit: 'mm',
-      actionText: `Naikkan Base Circle Diameter dari ${params.baseCircleDiameterMm} ke ${recBase} mm`,
-      rationale:
-        'Memperbesar lingkaran dasar meningkatkan radius kelengkungan minimum dan menurunkan pressure angle sisi flank untuk menghilangkan risiko undercut.',
+      actionText: pickLang(
+        lang,
+        `Increase Base Circle Diameter from ${params.baseCircleDiameterMm} to ${recBase} mm`,
+        `Naikkan Base Circle Diameter dari ${params.baseCircleDiameterMm} ke ${recBase} mm`
+      ),
+      rationale: pickLang(
+        lang,
+        'A larger base circle increases minimum flank radius of curvature and lowers pressure angle to eliminate undercut.',
+        'Memperbesar lingkaran dasar meningkatkan radius kelengkungan minimum dan menurunkan pressure angle sisi flank untuk menghilangkan risiko undercut.'
+      ),
       journalReference: 'Norton Cam Design Handbook Ch. 8 Undercut & Pressure Angle',
     });
   }
@@ -356,15 +379,23 @@ export function evaluateCamshaftHealth(
     const recSeatForce = Math.ceil(params.springSeatForceN * 1.25 / 20) * 20;
     rawSuggestions.push({
       id: 'cam_fix_float_spring',
-      sourceKey: 'zddpPpm',
+      sourceKey: 'designRpm',
       sourceLabel: 'Valve Float Margin',
       targetKey: 'springSeatForceN',
       targetLabel: 'Spring Seat Force',
       currentValue: params.springSeatForceN,
       suggestedValue: recSeatForce,
       unit: 'N',
-      actionText: `Tingkatkan Spring Seat Force dari ${params.springSeatForceN} N ke ${recSeatForce} N`,
-      rationale: `Margin float (${d.predictedValveFloatRpm} RPM) terlalu dekat terhadap target ${params.designRpm} RPM.`,
+      actionText: pickLang(
+        lang,
+        `Increase Spring Seat Force from ${params.springSeatForceN} N to ${recSeatForce} N`,
+        `Tingkatkan Spring Seat Force dari ${params.springSeatForceN} N ke ${recSeatForce} N`
+      ),
+      rationale: pickLang(
+        lang,
+        `Predicted valve float speed (${d.predictedValveFloatRpm} RPM) is too close to the ${params.designRpm} RPM target.`,
+        `Margin float (${d.predictedValveFloatRpm} RPM) terlalu dekat terhadap target ${params.designRpm} RPM.`
+      ),
       journalReference: 'Blair Four-Stroke Engine Simulation Ch. 8 Spring Control',
     });
   }
@@ -380,8 +411,16 @@ export function evaluateCamshaftHealth(
       currentValue: params.tappetFaceDiameterMm,
       suggestedValue: recDia,
       unit: 'mm',
-      actionText: `Perlebar Tappet Face Diameter dari ${params.tappetFaceDiameterMm} mm ke ${recDia} mm`,
-      rationale: 'Mencegah sisi tepi lobe menggerus tepi luar tappet datar (edge-riding).',
+      actionText: pickLang(
+        lang,
+        `Widen Tappet Face Diameter from ${params.tappetFaceDiameterMm} mm to ${recDia} mm`,
+        `Perlebar Tappet Face Diameter dari ${params.tappetFaceDiameterMm} mm ke ${recDia} mm`
+      ),
+      rationale: pickLang(
+        lang,
+        'Prevents lobe flank edge contact from gouging the outer edge of flat tappets (edge-riding).',
+        'Mencegah sisi tepi lobe menggerus tepi luar tappet datar (edge-riding).'
+      ),
       journalReference: 'Norton Eq. 8.34 Flat-Faced Follower Contact Width',
     });
   }
@@ -396,8 +435,16 @@ export function evaluateCamshaftHealth(
       currentValue: params.zddpPpm,
       suggestedValue: d.zddpRequiredPpm,
       unit: 'ppm',
-      actionText: `Tingkatkan Oli ZDDP ke ${d.zddpRequiredPpm} ppm`,
-      rationale: 'Membentuk lapisan tribokimia anti-aus ZDP selama fase break-in dan kontak beban tinggi.',
+      actionText: pickLang(
+        lang,
+        `Increase Oil ZDDP to ${d.zddpRequiredPpm} ppm`,
+        `Tingkatkan Oli ZDDP ke ${d.zddpRequiredPpm} ppm`
+      ),
+      rationale: pickLang(
+        lang,
+        'Forms a ZDP anti-wear boundary tribofilm during break-in and high-stress cam contact.',
+        'Membentuk lapisan tribokimia anti-aus ZDP selama fase break-in dan kontak beban tinggi.'
+      ),
       journalReference: 'SAE Tribology Flat/Roller Boundary Film Study',
     });
   }

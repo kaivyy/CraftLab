@@ -128,7 +128,8 @@ def build_assembly():
     assy.add(build_ring(X_FRONT_BRG - BRG_WIDTH / 2.0, BRG_WIDTH, R_SH, R_BRG), name="front_bearing_carrier", color=cq.Color("steelblue"))
     assy.add(build_ring(X_REAR_BRG - BRG_WIDTH / 2.0, BRG_WIDTH, R_SH, R_BRG), name="rear_bearing_carrier", color=cq.Color("steelblue"))
     strut_len = max(4.0, R_I - R_TUNNEL + 1.0)
-    for label, bx in (("front_support_struts", X_FRONT_BRG), ("rear_support_struts", X_REAR_BRG)):
+    rear_strut_x = min(X_REAR_BRG, max(X_FRONT_BRG + 12.0, X_COMB_START - 6.0))
+    for label, bx in (("front_support_struts", X_FRONT_BRG), ("rear_support_struts", rear_strut_x)):
         strut = (
             cq.Workplane("XY")
             .rect(8.0, 4.0)
@@ -144,11 +145,22 @@ def build_assembly():
     assy.add(build_ring(X_COMB_START, L_COMB, R_INNER_LINER, R_OUTER_LINER), name="combustor_envelope", color=cq.Color("orange"))
     for idx, xt in enumerate(X_TURB_STAGES):
         assy.add(build_rotor_stage(xt, R_T_HUB, R_T_TIP, N_TURB_BLADES, CHORD * 0.85, THICK, -PITCH_DEG), name=f"turb_stage_{idx+1}")
-    assy.add(
-        cq.Workplane("YZ").circle(R_O).workplane(offset=L_NOZZLE).circle(D_NOZZLE / 2.0).loft(combine=True).translate((X_NOZZLE_START, 0, 0)),
-        name="exhaust_nozzle_solid",
-        color=cq.Color("darkgray"),
+    nozzle_outer = (
+        cq.Workplane("YZ")
+        .circle(R_O)
+        .workplane(offset=L_NOZZLE)
+        .circle(D_NOZZLE / 2.0)
+        .loft(combine=True)
     )
+    nozzle_inner = (
+        cq.Workplane("YZ")
+        .circle(max(2.0, R_O - T_WALL))
+        .workplane(offset=L_NOZZLE)
+        .circle(max(1.5, (D_NOZZLE / 2.0) - T_WALL))
+        .loft(combine=True)
+    )
+    exhaust_nozzle_shell = nozzle_outer.cut(nozzle_inner).translate((X_NOZZLE_START, 0, 0))
+    assy.add(exhaust_nozzle_shell, name="exhaust_nozzle_shell", color=cq.Color("darkgray"))
     return assy
 
 if __name__ == "__main__":
@@ -165,6 +177,8 @@ export function generateCalculixRotorDeck(
   const omega = (2 * Math.PI * params.designRpm) / 60;
   const omegaSq = omega * omega;
   return `** CRAFTLAB CalculiX (ccx) Centrifugal & Modal Rotor Deck
+** Consistent Unit System: mm-tonne-s-MPa (matching 1:1 millimeter CadQuery STEP/Gmsh mesh)
+**   Length = mm | Force = N | Mass = tonne (1e3 kg) | Stress = MPa | Density = tonne/mm^3
 ** Workflow:
 **   1. Export STEP via CadQuery script and mesh in Gmsh (C3D10 tetrahedral) -> rotor_mesh.inp
 **   2. Place *INCLUDE, INPUT=rotor_mesh.inp below and create NALL / ECOMP / ETURB / ESHAFT / BRG_F / BRG_R sets
@@ -176,30 +190,32 @@ export function generateCalculixRotorDeck(
 **   Target Balance : ISO 21940-11 G2.5 <= ${cycle.isoBalanceMaxUnbalanceGmm.toFixed(4)} g-mm (m = ${cycle.rotorMassG.toFixed(1)} g)
 **
 *HEADING
-CRAFTLAB Micro-Jet Rotor Centrifugal Stress & Critical Speed Deck
+CRAFTLAB Micro-Jet Rotor Centrifugal Stress & Critical Speed Deck (mm-tonne-s-MPa)
 *INCLUDE, INPUT=rotor_mesh.inp
+*ELSET, ELSET=EALL
+ECOMP, ETURB, ESHAFT
 **
 *MATERIAL, NAME=AL_7075_T6
 *ELASTIC
-71.7E9, 0.33
+71700.0, 0.33
 *DENSITY
-2810.0
+2.810E-9
 *EXPANSION
 23.6E-6
 **
 *MATERIAL, NAME=INCONEL_713C
 *ELASTIC
-175.0E9, 0.29
+175000.0, 0.29
 *DENSITY
-7913.0
+7.913E-9
 *EXPANSION
 13.5E-6
 **
 *MATERIAL, NAME=STEEL_4140
 *ELASTIC
-205.0E9, 0.29
+205000.0, 0.29
 *DENSITY
-7850.0
+7.850E-9
 *EXPANSION
 12.2E-6
 **
@@ -207,7 +223,8 @@ CRAFTLAB Micro-Jet Rotor Centrifugal Stress & Critical Speed Deck
 *SOLID SECTION, ELSET=ETURB, MATERIAL=INCONEL_713C
 *SOLID SECTION, ELSET=ESHAFT, MATERIAL=STEEL_4140
 **
-** Bearing radial stiffness boundary conditions (approx 5e7 N/m equivalent per bearing)
+** Pinned rigid journal bearing supports (DOF 1-3 front locating thrust+radial; DOF 2-3 rear floating radial)
+** Optional compliant bearing springs (~5e4 N/mm) can replace BRG_F/BRG_R with *SPRING, ELSET=... cards
 *BOUNDARY
 BRG_F, 1, 3, 0.0
 BRG_R, 2, 3, 0.0

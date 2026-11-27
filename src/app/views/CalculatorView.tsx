@@ -12,6 +12,7 @@ import {
 } from '@/core/engineering/formula-engine';
 import { convertUnit, formatEngineeringNumber, getUnitsForDimension, toSI } from '@/core/engineering/unit-system';
 import { evaluateFormulaInputHealth } from '@/core/engineering/validation/designHealth';
+import { useLanguage } from '@/core/i18n';
 import { useAppStore } from '@/stores/useAppStore';
 import {
   AlertBanner,
@@ -25,6 +26,7 @@ import { formatUnitLabel, MathFormula, MathSymbol, RichMathText } from '@/compon
 
 export function CalculatorView() {
   const { calcHistory, recordCalculation, preferences, activeProjectId } = useAppStore();
+  const { t } = useLanguage();
   const [query, setQuery] = useState('');
   const [domain, setDomain] = useState<ScientificDomain | 'all'>('all');
   const [selectedId, setSelectedId] = useState<string>(FORMULA_CATALOG[0].id);
@@ -82,9 +84,13 @@ export function CalculatorView() {
   }, [formula, preferences.lengthDisplayUnit, preferences.massDisplayUnit]);
 
   const evalOutput = useMemo(() => {
-    if (Object.keys(inputs).length !== formula.inputs.length) return null;
+    if (formula.inputs.some((v) => inputs[v.key] === undefined)) return null;
+    const validOutUnits = getUnitsForDimension(formula.output.dimension);
+    const effectiveOutUnit = validOutUnits.some((u) => u.id === outputUnit)
+      ? outputUnit
+      : formula.output.defaultUnit;
     try {
-      const res = evaluateFormula(formula.id, inputs, outputUnit || formula.output.defaultUnit, {
+      const res = evaluateFormula(formula.id, inputs, effectiveOutUnit, {
         rule: preferences.roundingRule,
         precision: preferences.precisionDigits,
       });
@@ -92,10 +98,10 @@ export function CalculatorView() {
     } catch (err) {
       return {
         ok: false as const,
-        error: err instanceof Error ? err.message : 'Invalid calculation inputs.',
+        error: err instanceof Error ? err.message : t('Invalid calculation inputs.', 'Input perhitungan tidak valid.'),
       };
     }
-  }, [formula, inputs, outputUnit, preferences]);
+  }, [formula, inputs, outputUnit, preferences, t]);
 
   const customEval = useMemo(() => {
     try {
@@ -105,15 +111,15 @@ export function CalculatorView() {
     } catch (err) {
       return {
         ok: false as const,
-        error: err instanceof Error ? err.message : 'Invalid expression.',
+        error: err instanceof Error ? err.message : t('Invalid expression.', 'Ekspresi tidak valid.'),
       };
     }
-  }, [customExpr, customVars]);
+  }, [customExpr, customVars, t]);
 
   const handleSave = async () => {
     if (!evalOutput?.ok) return;
     await recordCalculation({
-      id: `calc_${Date.now()}`,
+      id: `calc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       timestamp: new Date().toISOString(),
       formulaId: formula.id,
       formulaName: formula.name,
@@ -123,7 +129,7 @@ export function CalculatorView() {
       provenance: evalOutput.res.provenance,
       projectId: activeProjectId ?? undefined,
     });
-    setSavedNotice('Calculation recorded to local history.');
+    setSavedNotice(t('Calculation recorded to local history.', 'Kalkulasi tersimpan di riwayat lokal.'));
   };
 
   const handleExportReport = () => {
@@ -152,8 +158,10 @@ export function CalculatorView() {
     const a = document.createElement('a');
     a.href = url;
     a.download = `craftlab-${formula.id}.md`;
+    document.body.appendChild(a);
     a.click();
-    URL.revokeObjectURL(url);
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const resetFormulaInputs = () => {
@@ -164,7 +172,7 @@ export function CalculatorView() {
     if (formula.output.dimension === 'length') outUnit = preferences.lengthDisplayUnit;
     else if (formula.output.dimension === 'mass') outUnit = preferences.massDisplayUnit;
     setOutputUnit(outUnit);
-    setSavedNotice('Inputs reset to scientific baseline values.');
+    setSavedNotice(t('Inputs reset to scientific baseline values.', 'Input direset ke nilai standar ilmiah.'));
   };
 
   const resetCustomSheet = () => {
@@ -183,34 +191,40 @@ export function CalculatorView() {
     <div className="p-3 sm:p-4 lg:p-5 space-y-4 max-w-[1600px] w-full mx-auto">
       <div className="border-b border-[#292929] pb-3">
         <h1 className="text-lg sm:text-xl font-semibold text-[#F5F5F5]">
-          Global Engineering Calculator
+          {t('Global Engineering Calculator', 'Kalkulator Teknik Global')}
         </h1>
         <p className="text-xs text-[#A1A1AA] mt-0.5">
-          Unit-aware scientific formula engine with SI dimensional analysis, explicit equations, assumptions, and restricted safe expression sheet.
+          {t(
+            'Unit-aware scientific formula engine with SI dimensional analysis, explicit equations, assumptions, and restricted safe expression sheet.',
+            'Mesin rumus ilmiah sadar-satuan dengan analisis dimensi SI, persamaan eksplisit, asumsi, dan lembar ekspresi matematika aman.'
+          )}
         </p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         {/* Left: Formula Selector */}
         <div className="lg:col-span-4 space-y-3">
-          <Panel title="Formula Catalog" subtitle={`${filtered.length} matching formulas`}>
+          <Panel
+            title={t('Formula Catalog', 'Katalog Rumus')}
+            subtitle={t(`${filtered.length} matching formulas`, `${filtered.length} rumus cocok`)}
+          >
             <div className="space-y-2 mb-3">
               <div className="relative">
                 <Search className="w-3.5 h-3.5 text-[#A1A1AA] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
                 <label htmlFor="calc-search" className="sr-only">
-                  Search engineering formulas
+                  {t('Search engineering formulas', 'Cari rumus teknik')}
                 </label>
                 <input
                   id="calc-search"
                   type="search"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Search formula, symbol, or domain..."
+                  placeholder={t('Search formula, symbol, or domain...', 'Cari rumus, simbol, atau domain...')}
                   className="w-full min-h-[36px] bg-[#080808] border border-[#292929] rounded-[2px] pl-8 pr-2.5 py-1.5 text-xs text-[#F5F5F5]"
                 />
               </div>
               <label htmlFor="calc-domain" className="sr-only">
-                Filter by scientific domain
+                {t('Filter by scientific domain', 'Filter berdasarkan domain ilmiah')}
               </label>
               <select
                 id="calc-domain"
@@ -218,7 +232,7 @@ export function CalculatorView() {
                 onChange={(e) => setDomain(e.target.value as ScientificDomain | 'all')}
                 className="w-full min-h-[36px] bg-[#080808] border border-[#292929] rounded-[2px] px-2.5 text-xs text-[#F5F5F5]"
               >
-                <option value="all">All Scientific Domains ({FORMULA_CATALOG.length})</option>
+                <option value="all">{t('All Scientific Domains', 'Semua Domain Ilmiah')} ({FORMULA_CATALOG.length})</option>
                 {(Object.keys(SCIENTIFIC_DOMAIN_LABELS) as ScientificDomain[]).map((d) => (
                   <option key={d} value={d}>
                     {SCIENTIFIC_DOMAIN_LABELS[d]}
@@ -250,7 +264,9 @@ export function CalculatorView() {
                 );
               })}
               {filtered.length === 0 && (
-                <li className="text-xs text-[#A1A1AA] py-4 text-center">No formulas match your filter.</li>
+                <li className="text-xs text-[#A1A1AA] py-4 text-center">
+                  {t('No formulas match your filter.', 'Tidak ada rumus yang cocok dengan filter.')}
+                </li>
               )}
             </ul>
           </Panel>
@@ -260,13 +276,13 @@ export function CalculatorView() {
         <div className="lg:col-span-8 space-y-4">
           <Panel
             title={formula.name}
-            subtitle={`${SCIENTIFIC_DOMAIN_LABELS[formula.domain]} | Reference: ${formula.reference}`}
+            subtitle={`${SCIENTIFIC_DOMAIN_LABELS[formula.domain]} | ${t('Reference:', 'Referensi:')} ${formula.reference}`}
             action={
               <div className="flex items-center gap-1.5">
                 <ProvenanceTag provenance={formula.provenance} />
                 <ResetButton
                   label="Reset"
-                  title="Reset formula inputs to default values"
+                  title={t('Reset formula inputs to default values', 'Reset input rumus ke nilai default')}
                   onClick={resetFormulaInputs}
                 />
               </div>
@@ -274,7 +290,9 @@ export function CalculatorView() {
           >
             {/* Equation Banner */}
             <div className="bg-[#080808] border border-[#292929] rounded-[2px] px-3 py-2.5 mb-3">
-              <div className="text-caption text-[#A1A1AA] mb-1">Governing Equation</div>
+              <div className="text-caption text-[#A1A1AA] mb-1">
+                {t('Governing Equation', 'Persamaan Utama')}
+              </div>
               <div className="font-mono-num text-base sm:text-lg text-[#00D9FF] font-semibold overflow-x-auto py-1">
                 <MathFormula expr={formula.expression} variant="display" />
               </div>
@@ -288,7 +306,7 @@ export function CalculatorView() {
               {formula.inputs.map((v) => {
                 const availUnits = getUnitsForDimension(v.dimension);
                 const cur = inputs[v.key] ?? { value: v.defaultValue ?? 0, unit: v.defaultUnit };
-                let siVal = NaN;
+                let siVal: number;
                 try {
                   siVal = toSI(cur.value, cur.unit, v.dimension);
                 } catch {
@@ -326,24 +344,37 @@ export function CalculatorView() {
                         value={cur.value}
                         onChange={(e) => {
                           const parsed = parseFloat(e.target.value);
-                          setInputs((prev) => ({
-                            ...prev,
-                            [v.key]: { ...cur, value: Number.isFinite(parsed) ? parsed : 0 },
-                          }));
+                          setInputs((prev) => {
+                            const existing = prev[v.key] ?? {
+                              value: v.defaultValue ?? 0,
+                              unit: v.defaultUnit,
+                            };
+                            return {
+                              ...prev,
+                              [v.key]: { ...existing, value: Number.isFinite(parsed) ? parsed : 0 },
+                            };
+                          });
                         }}
                         className="w-full min-h-[34px] bg-[#080808] border border-[#292929] rounded-[2px] px-2.5 py-1 font-mono-num text-xs text-right text-[#F5F5F5]"
                       />
                     </div>
                     <div className="sm:col-span-3">
                       <select
-                        aria-label={`Unit for ${v.name}`}
+                        aria-label={`${t('Unit for', 'Satuan untuk')} ${v.name}`}
                         value={cur.unit}
-                        onChange={(e) =>
-                          setInputs((prev) => ({
-                            ...prev,
-                            [v.key]: { ...cur, unit: e.target.value },
-                          }))
-                        }
+                        onChange={(e) => {
+                          const nextUnit = e.target.value;
+                          setInputs((prev) => {
+                            const existing = prev[v.key] ?? {
+                              value: v.defaultValue ?? 0,
+                              unit: v.defaultUnit,
+                            };
+                            return {
+                              ...prev,
+                              [v.key]: { ...existing, unit: nextUnit },
+                            };
+                          });
+                        }}
                         className="w-full min-h-[34px] bg-[#080808] border border-[#292929] rounded-[2px] px-2 py-1 font-mono-num text-xs text-[#F5F5F5]"
                       >
                         {availUnits.map((u) => (
@@ -371,7 +402,7 @@ export function CalculatorView() {
                         {evalOutput.res.formatted}
                       </span>
                       <select
-                        aria-label="Output display unit"
+                        aria-label={t('Output display unit', 'Satuan tampilan output')}
                         value={outputUnit}
                         onChange={(e) => setOutputUnit(e.target.value)}
                         className="bg-[#171717] border border-[#292929] rounded-[2px] px-2 py-1 font-mono-num text-xs text-[#F5F5F5]"
@@ -384,7 +415,7 @@ export function CalculatorView() {
                       </select>
                     </div>
                     <div className="font-mono-num text-caption text-[#A1A1AA] mt-1">
-                      Internal SI value:{' '}
+                      {t('Internal SI value:', 'Nilai SI internal:')}{' '}
                       {formatEngineeringNumber(evalOutput.res.valueSI, {
                         rule: preferences.roundingRule,
                         precision: preferences.precisionDigits,
@@ -400,7 +431,7 @@ export function CalculatorView() {
                       className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#00D9FF] text-[#080808] font-semibold text-xs rounded-[2px]"
                     >
                       <Save className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Save Result</span>
+                      <span>{t('Save Result', 'Simpan Hasil')}</span>
                     </button>
                     <button
                       type="button"
@@ -408,15 +439,15 @@ export function CalculatorView() {
                       className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#171717] border border-[#292929] text-xs text-[#F5F5F5] rounded-[2px] hover:border-[#00D9FF]"
                     >
                       <Download className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Export Report</span>
+                      <span>{t('Export Report', 'Ekspor Laporan')}</span>
                     </button>
                   </div>
                 </div>
               ) : (
                 <AlertBanner
                   tone="error"
-                  title="Calculation Error"
-                  message={evalOutput?.error ?? 'Check input values.'}
+                  title={t('Calculation Error', 'Kesalahan Perhitungan')}
+                  message={evalOutput?.error ?? t('Check input values.', 'Periksa nilai input.')}
                 />
               )}
 
@@ -438,7 +469,9 @@ export function CalculatorView() {
             {/* Validity & Assumptions */}
             <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
               <div className="bg-[#171717] border border-[#292929] rounded-[2px] p-2.5">
-                <div className="font-semibold text-[#F5F5F5] mb-1">Validity Conditions</div>
+                <div className="font-semibold text-[#F5F5F5] mb-1">
+                  {t('Validity Conditions', 'Syarat Validitas')}
+                </div>
                 <ul className="list-disc list-inside space-y-0.5 text-[#D4D4D4]">
                   {formula.validityConditions.map((c, i) => (
                     <li key={i}><RichMathText text={c} /></li>
@@ -446,7 +479,9 @@ export function CalculatorView() {
                 </ul>
               </div>
               <div className="bg-[#171717] border border-[#292929] rounded-[2px] p-2.5">
-                <div className="font-semibold text-[#F5F5F5] mb-1">Model Assumptions</div>
+                <div className="font-semibold text-[#F5F5F5] mb-1">
+                  {t('Model Assumptions', 'Asumsi Model')}
+                </div>
                 <ul className="list-disc list-inside space-y-0.5 text-[#D4D4D4]">
                   {formula.assumptions.map((a, i) => (
                     <li key={i}><RichMathText text={a} /></li>
@@ -458,12 +493,18 @@ export function CalculatorView() {
 
           {/* Safe Custom Calculation Sheet */}
           <Panel
-            title="Custom Calculation Sheet (Restricted Math Parser)"
-            subtitle="Evaluates pure scalar math expressions via sandboxed math.js without JavaScript code execution"
+            title={t(
+              'Custom Calculation Sheet (Restricted Math Parser)',
+              'Lembar Kalkulasi Kustom (Parser Matematika Aman)'
+            )}
+            subtitle={t(
+              'Evaluates pure scalar math expressions via sandboxed math.js without JavaScript code execution',
+              'Mengevaluasi ekspresi matematika skalar murni via math.js terisolasi tanpa eksekusi kode JavaScript'
+            )}
             action={
               <ResetButton
-                label="Reset Sheet"
-                title="Reset custom calculation sheet to default example"
+                label={t('Reset Sheet', 'Reset Lembar')}
+                title={t('Reset custom calculation sheet to default example', 'Reset lembar kalkulasi ke contoh bawaan')}
                 onClick={resetCustomSheet}
               />
             }
@@ -471,7 +512,7 @@ export function CalculatorView() {
             <div className="space-y-3">
               <div>
                 <label htmlFor="custom-expr" className="block text-xs text-[#D4D4D4] mb-1">
-                  Mathematical Expression
+                  {t('Mathematical Expression', 'Ekspresi Matematika')}
                 </label>
                 <input
                   id="custom-expr"
@@ -483,7 +524,7 @@ export function CalculatorView() {
                 />
                 <div
                   data-testid="custom-expr-preview"
-                  aria-label="Formatted expression preview"
+                  aria-label={t('Formatted expression preview', 'Pratinjau rumus terformat')}
                   className="mt-1.5 bg-[#080808] border border-[#292929] rounded-[2px] px-3 py-2 font-mono-num text-base text-[#00D9FF] overflow-x-auto min-h-[40px]"
                 >
                   <MathFormula expr={customExpr} variant="display" />
@@ -516,7 +557,7 @@ export function CalculatorView() {
               <div className="flex items-center justify-between bg-[#080808] border border-[#292929] rounded-[2px] px-3 py-2 text-xs">
                 <span className="inline-flex items-center gap-1.5 text-[#A1A1AA]">
                   <Play className="w-3.5 h-3.5 text-[#00D9FF]" aria-hidden="true" />
-                  Evaluated Scalar Output:
+                  {t('Evaluated Scalar Output:', 'Output Skalar Terhitung:')}
                 </span>
                 {customEval.ok ? (
                   <span className="font-mono-num text-sm font-semibold text-[#28C78A]">
@@ -533,21 +574,27 @@ export function CalculatorView() {
           </Panel>
 
           {/* Calculation History */}
-          <Panel title="Saved Calculation History" subtitle={`${calcHistory.length} recorded entries`}>
+          <Panel
+            title={t('Saved Calculation History', 'Riwayat Kalkulasi Tersimpan')}
+            subtitle={t(`${calcHistory.length} recorded entries`, `${calcHistory.length} entri tercatat`)}
+          >
             {calcHistory.length === 0 ? (
               <EmptyState
-                title="No saved calculations yet"
-                description="Click 'Save Result' above to store unit-verified calculations in IndexedDB."
+                title={t('No saved calculations yet', 'Belum ada kalkulasi tersimpan')}
+                description={t(
+                  "Click 'Save Result' above to store unit-verified calculations in IndexedDB.",
+                  "Klik 'Simpan Hasil' di atas untuk menyimpan kalkulasi terverifikasi satuan ke IndexedDB."
+                )}
               />
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs border-collapse">
                   <thead>
                     <tr className="border-b border-[#292929] text-[#A1A1AA]">
-                      <th className="py-1.5 pr-2">Formula</th>
-                      <th className="py-1.5 px-2">Result</th>
-                      <th className="py-1.5 px-2">Provenance</th>
-                      <th className="py-1.5 pl-2">Time</th>
+                      <th className="py-1.5 pr-2">{t('Formula', 'Rumus')}</th>
+                      <th className="py-1.5 px-2">{t('Result', 'Hasil')}</th>
+                      <th className="py-1.5 px-2">{t('Provenance', 'Asal Data')}</th>
+                      <th className="py-1.5 pl-2">{t('Time', 'Waktu')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#292929]">

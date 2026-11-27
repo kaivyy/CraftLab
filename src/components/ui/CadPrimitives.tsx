@@ -16,6 +16,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { PROVENANCE_LABELS, type ResultProvenance } from '@/types/engineering';
+import { getCreateProjectTooltipContent, useLanguage } from '@/core/i18n';
 import type {
   CoupledParameterSuggestion,
   FitStatus,
@@ -67,6 +68,9 @@ export function CadDropdown<T extends string | number>({
   ariaLabel,
   prefix,
   buttonText,
+  leadingIcon,
+  hidePrefixBelowSm = false,
+  hideTextBelowSm = false,
   ariaPressed,
   activeHighlight = false,
   className = '',
@@ -82,6 +86,9 @@ export function CadDropdown<T extends string | number>({
   ariaLabel: string;
   prefix?: string;
   buttonText?: string;
+  leadingIcon?: React.ReactNode;
+  hidePrefixBelowSm?: boolean;
+  hideTextBelowSm?: boolean;
   ariaPressed?: boolean;
   activeHighlight?: boolean;
   className?: string;
@@ -90,6 +97,7 @@ export function CadDropdown<T extends string | number>({
   searchPlaceholder?: string;
   categories?: Array<{ id: string; label: string }>;
 }) {
+  const { t } = useLanguage();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState('all');
@@ -226,7 +234,18 @@ export function CadDropdown<T extends string | number>({
   }, [options, searchable, categories, activeCategory, query]);
 
   const current = options.find((o) => o.value === value) ?? options[0];
-  const labelText = buttonText ?? `${prefix ? `${prefix}: ` : ''}${current?.shortLabel ?? current?.label ?? ''}`;
+  const valueText = current?.shortLabel ?? current?.label ?? '';
+  const labelText = buttonText ?? `${prefix ? `${prefix}: ` : ''}${valueText}`;
+  const triggerTextNode = hideTextBelowSm ? (
+    <span className="hidden sm:inline truncate">{labelText}</span>
+  ) : hidePrefixBelowSm && prefix && !buttonText ? (
+    <span className="truncate">
+      <span className="hidden sm:inline text-[#A1A1AA]">{prefix}: </span>
+      {valueText}
+    </span>
+  ) : (
+    <span className="truncate">{labelText}</span>
+  );
 
   const menuContent =
     open && menuStyle ? (
@@ -258,8 +277,8 @@ export function CadDropdown<T extends string | number>({
                 <input
                   ref={searchInputRef}
                   type="text"
-                  aria-label={`Cari ${ariaLabel}`}
-                  placeholder={searchPlaceholder ?? 'Cari...'}
+                  aria-label={t(`Search ${ariaLabel}`, `Cari ${ariaLabel}`)}
+                  placeholder={searchPlaceholder ?? t('Search...', 'Cari...')}
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   className="w-full bg-[#141414] border border-[#292929] pl-7 pr-6 py-1 text-caption text-[#F5F5F5] rounded-[2px] placeholder:text-[#6B7280] focus:border-[#00D9FF] outline-none"
@@ -268,7 +287,7 @@ export function CadDropdown<T extends string | number>({
                   <button
                     type="button"
                     onClick={() => setQuery('')}
-                    aria-label={`Hapus pencarian ${ariaLabel}`}
+                    aria-label={t(`Clear search ${ariaLabel}`, `Hapus pencarian ${ariaLabel}`)}
                     className="absolute right-1.5 text-[#A1A1AA] hover:text-[#F5F5F5]"
                   >
                     <X className="w-3 h-3" aria-hidden="true" />
@@ -278,7 +297,7 @@ export function CadDropdown<T extends string | number>({
             )}
 
             {categories && categories.length > 0 && (
-              <div className="flex flex-wrap gap-1" role="group" aria-label={`Kategori ${ariaLabel}`}>
+              <div className="flex flex-wrap gap-1" role="group" aria-label={t(`Category ${ariaLabel}`, `Kategori ${ariaLabel}`)}>
                 {categories.map((cat) => (
                   <button
                     key={cat.id}
@@ -304,7 +323,7 @@ export function CadDropdown<T extends string | number>({
         >
           {filteredOptions.length === 0 ? (
             <div className="px-2.5 py-2 text-caption text-[#A1A1AA]">
-              Tidak ada opsi yang cocok.
+              {t('No matching options.', 'Tidak ada opsi yang cocok.')}
             </div>
           ) : (
             filteredOptions.map((opt) => {
@@ -351,6 +370,7 @@ export function CadDropdown<T extends string | number>({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-pressed={ariaPressed}
+        aria-label={hideTextBelowSm ? ariaLabel : undefined}
         title={ariaLabel}
         onClick={() => setOpen((o) => !o)}
         className={`w-full min-h-[36px] md:min-h-[30px] inline-flex items-center justify-between gap-1.5 px-2.5 py-1 text-caption font-medium rounded-[2px] border transition-[color,background-color,border-color,transform] duration-150 ease-out active:scale-[0.99] ${
@@ -359,7 +379,14 @@ export function CadDropdown<T extends string | number>({
             : 'border-[#292929] bg-[#141414] text-[#F5F5F5] hover:border-[#00D9FF]/60'
         }`}
       >
-        <span className="truncate">{labelText}</span>
+        {leadingIcon ? (
+          <span className="inline-flex items-center gap-1 min-w-0">
+            {leadingIcon}
+            {triggerTextNode}
+          </span>
+        ) : (
+          triggerTextNode
+        )}
         <ChevronDown
           className={`w-3.5 h-3.5 shrink-0 transition-transform duration-200 ease-out ${open ? 'rotate-180 text-[#00D9FF]' : 'text-[#A1A1AA]'}`}
           aria-hidden="true"
@@ -625,17 +652,17 @@ export function Modal({
 
   if (!open) return null;
 
-  return (
+  const modalContent = (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 animate-craftlab-fade-in"
+      className="fixed inset-0 z-[75] flex items-center justify-center bg-black/75 p-2.5 sm:p-4 animate-craftlab-fade-in"
       role="dialog"
       aria-modal="true"
       aria-label={title}
     >
       <div
-        className={`w-full ${maxWidth} bg-[#111111] border border-[#292929] rounded-[3px] max-h-[90dvh] flex flex-col animate-craftlab-modal-in shadow-2xl`}
+        className={`w-full ${maxWidth} bg-[#111111] border border-[#292929] rounded-[3px] max-h-[calc(100dvh-20px)] sm:max-h-[90dvh] flex flex-col animate-craftlab-modal-in shadow-2xl`}
       >
-        <div className="flex items-center justify-between px-4 py-3 border-b border-[#292929] bg-[#141414]">
+        <div className="flex items-center justify-between px-4 py-3 border-b border-[#292929] bg-[#141414] shrink-0">
           <h2 className="text-sm font-semibold text-[#F5F5F5]">{title}</h2>
           <button
             type="button"
@@ -646,10 +673,12 @@ export function Modal({
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
-        <div className="p-4 overflow-y-auto">{children}</div>
+        <div className="p-4 overflow-y-auto overscroll-contain">{children}</div>
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
 }
 
 /**
@@ -825,6 +854,7 @@ export function NumberInputRow({
   defaultValue?: number;
   onApplySuggestion?: (suggestion: CoupledParameterSuggestion) => void;
 }) {
+  const { t } = useLanguage();
   const [draft, setDraft] = useState<string | null>(null);
   const [inputError, setInputError] = useState<string | null>(null);
 
@@ -871,8 +901,11 @@ export function NumberInputRow({
                 setInputError(null);
                 onChange(defaultValue);
               }}
-              title={`Reset ${label} to default (${defaultValue} ${unit})`}
-              aria-label={`Reset ${label} to default`}
+              title={t(
+                `Reset ${label} to default (${defaultValue} ${unit})`,
+                `Reset ${label} ke bawaan (${defaultValue} ${unit})`
+              )}
+              aria-label={t(`Reset ${label} to default`, `Reset ${label} ke bawaan`)}
               className="min-h-[36px] min-w-[36px] sm:min-h-[26px] sm:min-w-[26px] inline-flex items-center justify-center rounded-[2px] text-[#A1A1AA] hover:text-[#00D9FF] hover:bg-[#1E1E1E]"
             >
               <RotateCcw className="w-3.5 h-3.5 sm:w-3 sm:h-3" aria-hidden="true" />
@@ -891,23 +924,33 @@ export function NumberInputRow({
               const raw = e.target.value;
               setDraft(raw);
               if (raw.trim() === '') {
-                setInputError(`${label} requires a finite number.`);
+                setInputError(
+                  t(`${label} requires a finite number.`, `${label} memerlukan angka yang valid.`)
+                );
                 return;
               }
               const parsed = Number(raw);
               if (!Number.isFinite(parsed)) {
-                setInputError(`${label} must be a finite number.`);
+                setInputError(
+                  t(`${label} must be a finite number.`, `${label} harus berupa angka yang valid.`)
+                );
                 return;
               }
               if (min !== undefined && parsed < min) {
                 setInputError(
-                  `${label} must be >= ${min}${max !== undefined ? ` and <= ${max}` : ''} ${unit}.`.trim()
+                  t(
+                    `${label} must be >= ${min}${max !== undefined ? ` and <= ${max}` : ''} ${unit}.`.trim(),
+                    `${label} harus >= ${min}${max !== undefined ? ` dan <= ${max}` : ''} ${unit}.`.trim()
+                  )
                 );
                 return;
               }
               if (max !== undefined && parsed > max) {
                 setInputError(
-                  `${label} must be ${min !== undefined ? `>= ${min} and ` : ''}<= ${max} ${unit}.`.trim()
+                  t(
+                    `${label} must be ${min !== undefined ? `>= ${min} and ` : ''}<= ${max} ${unit}.`.trim(),
+                    `${label} harus ${min !== undefined ? `>= ${min} dan ` : ''}<= ${max} ${unit}.`.trim()
+                  )
                 );
                 return;
               }
@@ -923,6 +966,7 @@ export function NumberInputRow({
                 (min !== undefined && parsed < min) ||
                 (max !== undefined && parsed > max);
               if (outOfRange) {
+                setInputError(null);
                 setDraft(null);
               }
             }}
@@ -984,12 +1028,14 @@ export function NumberInputRow({
                     onClick={() => onApplySuggestion(sug)}
                     className="min-h-[36px] sm:min-h-[24px] shrink-0 px-1.5 py-0.5 text-2xs font-semibold rounded-[2px] border border-[#00D9FF]/60 bg-[#00D9FF]/15 text-[#00D9FF] hover:bg-[#00D9FF]/25"
                   >
-                    Terapkan
+                    {t('Apply', 'Terapkan')}
                   </button>
                 )}
               </div>
               <div className="text-2xs text-[#D4D4D4] text-left leading-relaxed">{sug.rationale}</div>
-              <div className="text-2xs text-[#A1A1AA]">Jurnal: {sug.journalReference}</div>
+              <div className="text-2xs text-[#A1A1AA]">
+                {t('Journal:', 'Jurnal:')} {sug.journalReference}
+              </div>
             </div>
           ))}
         </div>
@@ -1020,9 +1066,11 @@ export function StudioInspectorSidebar({
   widthMode?: 'standard' | 'wide';
   onToggleCollapsed: () => void;
   topContent?: React.ReactNode;
-  scrollRef?: React.RefObject<HTMLDivElement>;
+  scrollRef?: React.RefObject<HTMLDivElement | null>;
   children: React.ReactNode;
 }) {
+  const { t } = useLanguage();
+
   if (collapsed) {
     return (
       <aside
@@ -1032,8 +1080,8 @@ export function StudioInspectorSidebar({
         <button
           type="button"
           onClick={onToggleCollapsed}
-          aria-label="Show parameter inspector"
-          title="Show Parameter Inspector"
+          aria-label={t('Show parameter inspector', 'Tampilkan inspektor parameter')}
+          title={t('Show Parameter Inspector', 'Tampilkan Inspektor Parameter')}
           className="min-h-[34px] min-w-[34px] inline-flex items-center justify-center rounded-[2px] border border-[#292929] bg-[#141414] text-[#D4D4D4] hover:text-[#00D9FF] hover:border-[#00D9FF]/60 transition-[color,background-color,border-color,transform] duration-150 ease-out active:scale-95"
         >
           <PanelRightOpen className="w-4 h-4" aria-hidden="true" />
@@ -1059,12 +1107,12 @@ export function StudioInspectorSidebar({
         <button
           type="button"
           onClick={onToggleCollapsed}
-          aria-label="Hide parameter inspector"
-          title="Hide Parameter Inspector"
+          aria-label={t('Hide parameter inspector', 'Sembunyikan inspektor parameter')}
+          title={t('Hide Parameter Inspector', 'Sembunyikan Inspektor Parameter')}
           className="min-h-[28px] min-w-[28px] inline-flex items-center justify-center gap-1 px-1.5 rounded-[2px] border border-[#292929] bg-[#141414] text-caption text-[#A1A1AA] hover:text-[#00D9FF] hover:border-[#00D9FF]/60 shrink-0 transition-[color,background-color,border-color,transform] duration-150 ease-out active:scale-95"
         >
           <PanelRightClose className="w-3.5 h-3.5" aria-hidden="true" />
-          <span className="hidden xl:inline">Hide</span>
+          <span className="hidden xl:inline">{t('Hide', 'Sembunyikan')}</span>
         </button>
       </div>
       {topContent && (
@@ -1081,15 +1129,7 @@ export function StudioInspectorSidebar({
 
 let infoTipCounter = 0;
 
-export const CREATE_PROJECT_TOOLTIP_CONTENT = {
-  title: 'Tentang Create Project',
-  items: [
-    'Menyimpan proyek terpisah di IndexedDB browser: parameter Aircraft, Piston ICE, Camshaft, Electric Motor, Micro-Jet, dan Turbofan tidak saling menimpa.',
-    'Kategori proyek menentukan studio 3D yang terbuka otomatis (Motorcycle ke Camshaft, Automotive ke Piston ICE, Electrical ke Motor, Aircraft/Jet ke Design Studio).',
-    'Setiap edit parameter tersimpan otomatis ke proyek aktif dan bisa dicatat sebagai Snapshot versi di halaman Projects.',
-  ],
-  footer: 'Tips: gunakan Export JSON di Settings untuk backup lokal antar perangkat.',
-};
+export const CREATE_PROJECT_TOOLTIP_CONTENT = getCreateProjectTooltipContent('en');
 
 /** Accessible interactive tooltip with hover preview, click/tap pin, Escape close, and viewport clamping. */
 export function InfoTooltipButton({
@@ -1103,6 +1143,7 @@ export function InfoTooltipButton({
   items: string[];
   footer?: string;
 }) {
+  const { t } = useLanguage();
   const [tooltipId] = useState(() => `craftlab-info-tip-${++infoTipCounter}`);
   const [hoverOpen, setHoverOpen] = useState(false);
   const [pinnedOpen, setPinnedOpen] = useState(false);

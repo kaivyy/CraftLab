@@ -14,7 +14,8 @@ export function simpsonIntegrate(
   b: number,
   intervals = 100
 ): number {
-  const n = intervals % 2 === 0 ? Math.max(2, intervals) : intervals + 1;
+  const m = Math.max(2, Math.floor(intervals));
+  const n = m % 2 === 0 ? m : m + 1;
   const h = (b - a) / n;
   let sum = fn(a) + fn(b);
   for (let i = 1; i < n; i++) {
@@ -35,7 +36,13 @@ export function bisectionRoot(
   let hi = b;
   let flo = fn(lo);
   const fhi = fn(hi);
-  if (flo * fhi > 0) {
+  if (Math.abs(flo) <= tolerance) {
+    return { root: lo, iterations: 0, converged: true };
+  }
+  if (Math.abs(fhi) <= tolerance) {
+    return { root: hi, iterations: 0, converged: true };
+  }
+  if (Math.sign(flo) === Math.sign(fhi)) {
     throw new Error('Bisection requires f(a) and f(b) to have opposite signs.');
   }
   let mid = (lo + hi) / 2;
@@ -45,7 +52,7 @@ export function bisectionRoot(
     if (Math.abs(fmid) < tolerance || Math.abs(hi - lo) / 2 < tolerance) {
       return { root: mid, iterations: i, converged: true };
     }
-    if (flo * fmid < 0) {
+    if (Math.sign(flo) !== Math.sign(fmid)) {
       hi = mid;
     } else {
       lo = mid;

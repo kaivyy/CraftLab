@@ -24,6 +24,7 @@ import {
 import { SafeRangeSlider } from '@/components/ui/CadPrimitives';
 import { MetrologyTooltipButton } from '@/components/camshaft/CamshaftMeasurementTools';
 import { ValveTimingPanel } from '@/components/camshaft/ValveTimingPanel';
+import { useLanguage } from '@/core/i18n';
 import { DEFAULT_CUSTOM_SPLINE_POINTS } from '@/modules/camshaft/presets';
 import type {
   CamMotionLawId,
@@ -657,6 +658,7 @@ export function CamshaftChartsPanel({
   onChangePhaseTrimDegCam,
   onExportTimingReport,
 }: CamshaftChartsPanelProps) {
+  const { language, t } = useLanguage();
   const uiTheme = useAppStore((s) => s.preferences.uiTheme ?? 'soft_dark');
   const uiTextScale = useAppStore((s) => s.preferences.uiTextScale ?? 'compact');
   const axisFont = uiTextScale === 'large' ? 12 : uiTextScale === 'comfortable' ? 11 : 10;
@@ -953,17 +955,40 @@ export function CamshaftChartsPanel({
             Synchronized 4-Stroke Traces ({unitSystem.toUpperCase()})
           </span>
           <MetrologyTooltipButton
-            title="Grafik Kinematika, Timing Wheel & Blueprint Papas Cam"
-            summary="Menampilkan kurva bukaan klep (720 CA), sudut tekan follower (Pressure Angle), turunan gerak (Velocity/Accel/Jerk), diagram polar buka-tutup, serta Blueprint Papas vs Tambah Daging Las."
+            title={t(
+              'Kinematics Curves, Timing Wheel & Cam Grind Blueprint',
+              'Grafik Kinematika, Timing Wheel & Blueprint Papas Cam'
+            )}
+            summary={t(
+              'Displays valve lift curves (720 CA), follower pressure angle, motion derivatives (Velocity/Accel/Jerk), polar open-close timing diagram, and Regrind vs Weld-Up Blueprint.',
+              'Menampilkan kurva bukaan klep (720 CA), sudut tekan follower (Pressure Angle), turunan gerak (Velocity/Accel/Jerk), diagram polar buka-tutup, serta Blueprint Papas vs Tambah Daging Las.'
+            )}
             diagramId="regrind_vs_weldup"
-            recommendedTool="Dial Gauge 0.01 mm + file DXF (mal 1:1) atau CSV (tabel per derajat)."
-            howToUse="Gunakan tab Per-Shaft & Mechanic Blueprint untuk melihat apakah cam bisa dipapas (Base Circle Drop) atau butuh las (Weld-Up), lalu baca tabel Dial Indicator per 10 derajat."
-            implementationSteps={[
-              'Cek tab Per-Shaft & Mechanic Blueprint: hijau = bisa papas langsung (turunkan D_base sesuai Base Circle Drop).',
-              'Cek grafik Velocity / Accel / Jerk: pastikan tidak ada lonjakan tajam agar per klep tidak floating.',
-              'Ekspor file DXF untuk membuat mal copy-cam 1:1 atau CSV untuk input tabel ke bengkel bubut/CNC.',
-            ]}
-            fallbackSingleTool="Jika bengkel rumahan manual: cetak tabel Dial Blueprint dari layar atau CSV lalu cek lift di puncak dan 4 titik sisi flank saat menggerinda."
+            recommendedTool={t(
+              '0.01 mm Dial Gauge + DXF file (1:1 template) or CSV (per-degree table).',
+              'Dial Gauge 0.01 mm + file DXF (mal 1:1) atau CSV (tabel per derajat).'
+            )}
+            howToUse={t(
+              'Use the Per-Shaft & Mechanic Blueprint tab to check whether the cam can be reground (Base Circle Drop) or needs weld-up, then follow the per-10-degree Dial Indicator table.',
+              'Gunakan tab Per-Shaft & Mechanic Blueprint untuk melihat apakah cam bisa dipapas (Base Circle Drop) atau butuh las (Weld-Up), lalu baca tabel Dial Indicator per 10 derajat.'
+            )}
+            implementationSteps={
+              language === 'id'
+                ? [
+                    'Cek tab Per-Shaft & Mechanic Blueprint: hijau = bisa papas langsung (turunkan D_base sesuai Base Circle Drop).',
+                    'Cek grafik Velocity / Accel / Jerk: pastikan tidak ada lonjakan tajam agar per klep tidak floating.',
+                    'Ekspor file DXF untuk membuat mal copy-cam 1:1 atau CSV untuk input tabel ke bengkel bubut/CNC.',
+                  ]
+                : [
+                    'Check Per-Shaft & Mechanic Blueprint tab: green = ready for direct regrind (reduce D_base by Base Circle Drop).',
+                    'Inspect Velocity / Accel / Jerk plots: avoid sharp spikes so valve springs do not float.',
+                    'Export DXF for a 1:1 copy-cam template or CSV for lathe/CNC shop table input.',
+                  ]
+            }
+            fallbackSingleTool={t(
+              'For manual home workshops: print the Dial Blueprint table from screen or CSV, then verify peak lift and 4 flank check points while grinding.',
+              'Jika bengkel rumahan manual: cetak tabel Dial Blueprint dari layar atau CSV lalu cek lift di puncak dan 4 titik sisi flank saat menggerinda.'
+            )}
             sourceCitation="Norton Cam Design Ch. 8 & SAE J604 Timing Convention"
           />
         </div>
@@ -1310,9 +1335,9 @@ export function CamshaftChartsPanel({
                     contentStyle={{ backgroundColor: cp.tooltipBg, borderColor: cp.tooltipBorder, fontSize: `${axisFont + 1}px`, color: cp.tooltipColor }}
                     labelFormatter={(val) => `${val} degCam`}
                   />
-                  <Line yAxisId="left" type="monotone" dataKey="inCam" name={`Intake Cam Lift (${lenUnit})`} stroke={cp.cyan} strokeWidth={2} dot={false} />
-                  <Line yAxisId="left" type="monotone" dataKey="exCam" name={`Exhaust Cam Lift (${lenUnit})`} stroke={cp.orange} strokeWidth={2} dot={false} />
-                  <Line yAxisId="right" type="monotone" dataKey="phi" name="Pressure Angle (deg)" stroke={cp.amber} strokeWidth={1.6} dot={false} />
+                  <Line yAxisId="left" type="monotone" dataKey="inCam" name={`Intake Cam Lift (${lenUnit})`} stroke={cp.cyan} strokeWidth={2} dot={false} isAnimationActive={false} />
+                  <Line yAxisId="left" type="monotone" dataKey="exCam" name={`Exhaust Cam Lift (${lenUnit})`} stroke={cp.orange} strokeWidth={2} dot={false} isAnimationActive={false} />
+                  <Line yAxisId="right" type="monotone" dataKey="phi" name="Pressure Angle (deg)" stroke={cp.amber} strokeWidth={1.6} dot={false} isAnimationActive={false} />
                 </LineChart>
               </ResponsiveContainer>
             </div>
@@ -1351,17 +1376,40 @@ export function CamshaftChartsPanel({
                 Lobe Derivatives (Full-Resolution -130..+130 degCam)
               </span>
               <MetrologyTooltipButton
-                title="Grafik Turunan Penuh (Velocity / Accel / Jerk) & Toggle Lobe"
-                summary="Menampilkan kurva kecepatan (mm/deg atau m/s), akselerasi/deselerasi hidung (g), dan jerk pada resolusi penuh 1 degCam untuk mengaudit potensi valve float atau lonjakan inersia sebelum bubut."
+                title={t(
+                  'Full Derivative Plots (Velocity / Accel / Jerk) & Lobe Toggle',
+                  'Grafik Turunan Penuh (Velocity / Accel / Jerk) & Toggle Lobe'
+                )}
+                summary={t(
+                  'Shows velocity (mm/deg or m/s), nose acceleration/deceleration (g), and jerk at 1 degCam resolution to audit valve float or inertia spikes before machining.',
+                  'Menampilkan kurva kecepatan (mm/deg atau m/s), akselerasi/deselerasi hidung (g), dan jerk pada resolusi penuh 1 degCam untuk mengaudit potensi valve float atau lonjakan inersia sebelum bubut.'
+                )}
                 diagramId="quasistatic_float_kinematics"
-                recommendedTool="Sensor akselerometer / Spintron (uji nyata) atau tabel per derajat CSV dari CraftLab."
-                howToUse="Ganti tombol Intake Lobe dan Exhaust Lobe untuk memeriksa apakah salah satu lobe memiliki lonjakan akselerasi negatif puncak (-g) terlalu dalam dibanding kekuatan per klep."
-                implementationSteps={[
-                  'Beralih ke Intake Lobe lalu periksa lembah akselerasi negatif di 0 degCam (semakin dalam, semakin tinggi gaya duduk & kekakuan per yang dibutuhkan).',
-                  'Periksa Exhaust Lobe karena sering kali memakai durasi dan profil berbeda dari sisi hisap.',
-                  'Pastikan kurva Jerk tidak berosilasi tajam; bila bergerigi, pertimbangkan beralih ke Automotive Rise-Return (2-4-5-6-7) atau 4-5-6-7 Poly.',
-                ]}
-                fallbackSingleTool="Jika bengkel memakai profil custom/spline: hindari kenaikan lift mendadak antar titik ukur agar angka deselerasi di hidung tetap mulus."
+                recommendedTool={t(
+                  'Accelerometer / Spintron (physical test) or per-degree CSV table from CraftLab.',
+                  'Sensor akselerometer / Spintron (uji nyata) atau tabel per derajat CSV dari CraftLab.'
+                )}
+                howToUse={t(
+                  'Switch between Intake Lobe and Exhaust Lobe to verify neither lobe shows excessive negative peak nose deceleration (-g) relative to spring seat load.',
+                  'Ganti tombol Intake Lobe dan Exhaust Lobe untuk memeriksa apakah salah satu lobe memiliki lonjakan akselerasi negatif puncak (-g) terlalu dalam dibanding kekuatan per klep.'
+                )}
+                implementationSteps={
+                  language === 'id'
+                    ? [
+                        'Beralih ke Intake Lobe lalu periksa lembah akselerasi negatif di 0 degCam (semakin dalam, semakin tinggi gaya duduk & kekakuan per yang dibutuhkan).',
+                        'Periksa Exhaust Lobe karena sering kali memakai durasi dan profil berbeda dari sisi hisap.',
+                        'Pastikan kurva Jerk tidak berosilasi tajam; bila bergerigi, pertimbangkan beralih ke Automotive Rise-Return (2-4-5-6-7) atau 4-5-6-7 Poly.',
+                      ]
+                    : [
+                        'Switch to Intake Lobe and inspect the negative deceleration trough at 0 degCam (deeper troughs demand higher seat force and spring rate).',
+                        'Inspect Exhaust Lobe separately since exhaust duration and ramp laws often differ from intake.',
+                        'Ensure Jerk oscillates smoothly without ringing; switch to Automotive Rise-Return (2-4-5-6-7) or 4-5-6-7 Poly if jagged.',
+                      ]
+                }
+                fallbackSingleTool={t(
+                  'If using a custom/spline workshop profile: avoid abrupt lift steps between measured points so nose deceleration stays smooth.',
+                  'Jika bengkel memakai profil custom/spline: hindari kenaikan lift mendadak antar titik ukur agar angka deselerasi di hidung tetap mulus.'
+                )}
                 sourceCitation="Blair SAE R-186 Ch. 8 & Fritsch-Carlson Monotone Cubic Hermite (1980)"
               />
             </div>
@@ -1405,7 +1453,7 @@ export function CamshaftChartsPanel({
                   <YAxis tick={{ fill: cp.tick, fontSize: axisFont }} stroke={cp.stroke} width={40} />
                   <Tooltip contentStyle={{ backgroundColor: cp.tooltipBg, borderColor: cp.tooltipBorder, color: cp.tooltipColor, fontSize: `${axisFont + 1}px` }} />
                   <ReferenceLine y={0} stroke={cp.zeroLine} />
-                  <Line type="monotone" dataKey="velMs" name={`Valve Vel (${velUnit})`} stroke={cp.cyan} strokeWidth={2} dot={false} />
+                  <Line type="monotone" dataKey="velMs" name={`Valve Vel (${velUnit})`} stroke={cp.cyan} strokeWidth={2} dot={false} isAnimationActive={false} />
                 </LineChart>
               </ResponsiveContainer>
             </div>
@@ -1423,7 +1471,7 @@ export function CamshaftChartsPanel({
                   <YAxis tick={{ fill: cp.tick, fontSize: axisFont }} stroke={cp.stroke} width={42} />
                   <Tooltip contentStyle={{ backgroundColor: cp.tooltipBg, borderColor: cp.tooltipBorder, color: cp.tooltipColor, fontSize: `${axisFont + 1}px` }} />
                   <ReferenceLine y={0} stroke={cp.zeroLine} />
-                  <Line type="monotone" dataKey="accelG" name="Valve Accel (g)" stroke={cp.green} strokeWidth={2} dot={false} />
+                  <Line type="monotone" dataKey="accelG" name="Valve Accel (g)" stroke={cp.green} strokeWidth={2} dot={false} isAnimationActive={false} />
                 </LineChart>
               </ResponsiveContainer>
             </div>
@@ -1441,7 +1489,7 @@ export function CamshaftChartsPanel({
                   <YAxis tick={{ fill: cp.tick, fontSize: axisFont }} stroke={cp.stroke} width={46} />
                   <Tooltip contentStyle={{ backgroundColor: cp.tooltipBg, borderColor: cp.tooltipBorder, color: cp.tooltipColor, fontSize: `${axisFont + 1}px` }} />
                   <ReferenceLine y={0} stroke={cp.zeroLine} />
-                  <Line type="monotone" dataKey="jerkMs3" name={`Valve Jerk (${jerkUnit})`} stroke={cp.orange} strokeWidth={2} dot={false} />
+                  <Line type="monotone" dataKey="jerkMs3" name={`Valve Jerk (${jerkUnit})`} stroke={cp.orange} strokeWidth={2} dot={false} isAnimationActive={false} />
                 </LineChart>
               </ResponsiveContainer>
             </div>

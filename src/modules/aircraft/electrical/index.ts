@@ -35,6 +35,7 @@ export function analyzeElectricalSystem(
   let totalPeakPowerW = 0;
   let totalBatteryEnergyWh = 0;
   let totalBatteryCapacityMah = 0;
+  let totalBatteryPeakRatingA = 0;
   let totalElectricalMassGrams = 0;
 
   for (const c of components) {
@@ -44,7 +45,8 @@ export function analyzeElectricalSystem(
       const mah = c.capacityMah ?? 0;
       totalBatteryCapacityMah += mah;
       totalBatteryEnergyWh += (c.nominalVoltageV * mah) / 1000;
-    } else {
+      totalBatteryPeakRatingA += Math.max(0, c.peakCurrentA);
+    } else if (c.kind !== 'power_distribution' && c.kind !== 'voltage_regulator') {
       totalContinuousCurrentA += c.continuousCurrentA;
       totalPeakCurrentA += c.peakCurrentA;
       totalContinuousPowerW += c.nominalVoltageV * c.continuousCurrentA;
@@ -68,6 +70,7 @@ export function analyzeElectricalSystem(
     }
   }
 
+  const checkedSources = new Set<string>();
   for (const conn of connections) {
     const src = compMap.get(conn.fromId);
     const dst = compMap.get(conn.toId);
@@ -82,7 +85,11 @@ export function analyzeElectricalSystem(
       });
     }
 
-    if (src.kind === 'voltage_regulator' || src.kind === 'power_distribution') {
+    if (
+      (src.kind === 'voltage_regulator' || src.kind === 'power_distribution') &&
+      !checkedSources.has(src.id)
+    ) {
+      checkedSources.add(src.id);
       const downstreamPeak = connections
         .filter((c) => c.fromId === src.id)
         .reduce((sum, c) => sum + (compMap.get(c.toId)?.peakCurrentA ?? 0), 0);
@@ -94,6 +101,13 @@ export function analyzeElectricalSystem(
         });
       }
     }
+  }
+
+  if (totalBatteryPeakRatingA > 0 && totalPeakCurrentA > totalBatteryPeakRatingA) {
+    warnings.push({
+      severity: 'warning',
+      message: `Combined peak load (${totalPeakCurrentA.toFixed(1)} A) exceeds total battery max peak discharge rating (${totalBatteryPeakRatingA.toFixed(1)} A).`,
+    });
   }
 
   const usableWh = totalBatteryEnergyWh * 0.8;

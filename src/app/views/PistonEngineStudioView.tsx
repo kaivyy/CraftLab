@@ -1,5 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { ChevronUp, Sliders } from 'lucide-react';
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { useAppStore } from '@/stores/useAppStore';
 import {
   computePistonEngineOperatingPoint,
@@ -14,7 +13,12 @@ import {
 } from '@/modules/piston-engine/pistonEngine';
 import { CAMSHAFT_PRESETS } from '@/modules/camshaft/presets';
 import { animationRuntime } from '@/three/animationRuntime';
-import { PistonEngineViewport } from '@/three/viewport/PistonEngineViewport';
+
+const PistonEngineViewport = lazy(() =>
+  import('@/three/viewport/PistonEngineViewport').then((m) => ({
+    default: m.PistonEngineViewport,
+  }))
+);
 import {
   CadDropdown,
   FitStatusBadge,
@@ -25,8 +29,11 @@ import {
   ResetButton,
   StudioInspectorSidebar,
 } from '@/components/ui/CadPrimitives';
+import { MobileStudioSettingsDrawer } from '@/components/ui/MobileStudioSettingsDrawer';
+import { useLanguage } from '@/core/i18n';
 
 export function PistonEngineStudioView() {
+  const { language, t } = useLanguage();
   const {
     viewport,
     preferences,
@@ -40,6 +47,7 @@ export function PistonEngineStudioView() {
   } = useAppStore();
 
   const [mobileSheetExpanded, setMobileSheetExpanded] = useState(false);
+  const actionBarRef = useRef<HTMLDivElement>(null);
   const [liveSpool, setLiveSpool] = useState(0);
   const [isDesktop, setIsDesktop] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
@@ -100,8 +108,8 @@ export function PistonEngineStudioView() {
     [pistonEngineParams]
   );
   const health = useMemo(
-    () => evaluatePistonEngineHealth(pistonEngineParams),
-    [pistonEngineParams]
+    () => evaluatePistonEngineHealth(pistonEngineParams, language),
+    [pistonEngineParams, language]
   );
 
   const isLiveOperating = viewport.engineRunning || liveSpool > 0.004;
@@ -126,14 +134,16 @@ export function PistonEngineStudioView() {
     <div className="space-y-3">
       {realCadAsset && (
         <div className="rounded-[2px] border border-[#28C78A]/40 bg-[#28C78A]/10 p-2.5 text-caption space-y-1">
-          <div className="font-semibold text-[#28C78A]">Real Internet 3D CAD Model Loaded</div>
+          <div className="font-semibold text-[#28C78A]">
+            {t('Real Internet 3D CAD Model Loaded', 'Model CAD 3D Nyata Dimuat')}
+          </div>
           <div className="text-[#F5F5F5]">{realCadAsset.label}</div>
           <div className="text-[#B8B8B8]">
-            Source: {realCadAsset.source} ({realCadAsset.license}) | {realCadAsset.partCountLabel}
+            {t('Source:', 'Sumber:')} {realCadAsset.source} ({realCadAsset.license}) | {realCadAsset.partCountLabel}
           </div>
           {viewport.selectedPartId && (
             <div className="pt-1 border-t border-[#28C78A]/30 font-mono-num text-[#00D9FF]">
-              Selected CAD Part: {viewport.selectedPartId}
+              {t('Selected CAD Part:', 'Bagian CAD Dipilih:')} {viewport.selectedPartId}
             </div>
           )}
         </div>
@@ -151,13 +161,16 @@ export function PistonEngineStudioView() {
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
             <div className="text-caption font-semibold uppercase tracking-wider text-[#F5F5F5]">
-              Reciprocating ICE Journal Health
+              {t('Reciprocating ICE Journal Health', 'Kesehatan Jurnal Mesin Piston ICE')}
             </div>
             <div className="text-xs text-[#D4D4D4] mt-0.5">{health.headline}</div>
           </div>
           <ResetButton
-            label="Reset All"
-            title="Reset piston engine parameters to default baseline"
+            label={t('Reset All', 'Reset Semua')}
+            title={t(
+              'Reset piston engine parameters to default baseline',
+              'Reset parameter mesin piston ke bawaan standar'
+            )}
             onClick={resetPistonEngineParams}
           />
         </div>
@@ -166,10 +179,10 @@ export function PistonEngineStudioView() {
             {health.optimalCount} Optimal
           </div>
           <div className="bg-[#0D0D0D] border border-[#F2B84B]/40 px-2 py-1 rounded-[2px] text-[#F2B84B]">
-            {health.warningCount} Over/Under
+            {health.warningCount} {t('Over/Under', 'Peringatan')}
           </div>
           <div className="bg-[#0D0D0D] border border-[#EF5350]/40 px-2 py-1 rounded-[2px] text-[#EF5350]">
-            {health.criticalCount} Critical
+            {health.criticalCount} {t('Critical', 'Kritis')}
           </div>
         </div>
         {(health.criticalCount > 0 || health.warningCount > 0) && (
@@ -190,7 +203,10 @@ export function PistonEngineStudioView() {
           <div className="pt-1.5 border-t border-[#292929]/70 space-y-1.5">
             <div className="flex items-center justify-between gap-2">
               <span className="text-caption font-semibold text-[#00D9FF]">
-                Saran Penyesuaian Parameter Terkait (Jurnal Ilmiah)
+                {t(
+                  'Coupled Parameter Recommendations (Journal)',
+                  'Saran Penyesuaian Parameter Terkait (Jurnal Ilmiah)'
+                )}
               </span>
               <button
                 type="button"
@@ -204,7 +220,7 @@ export function PistonEngineStudioView() {
                 }}
                 className="px-2 py-0.5 text-2xs font-semibold rounded-[2px] border border-[#00D9FF]/60 bg-[#00D9FF]/15 text-[#00D9FF] hover:bg-[#00D9FF]/25 shrink-0"
               >
-                Terapkan Semua
+                {t('Apply All', 'Terapkan Semua')}
               </button>
             </div>
             <ul className="space-y-1">
@@ -225,11 +241,13 @@ export function PistonEngineStudioView() {
                       }
                       className="shrink-0 px-1.5 py-0.5 text-2xs font-semibold rounded-[2px] border border-[#00D9FF]/60 bg-[#00D9FF]/15 text-[#00D9FF] hover:bg-[#00D9FF]/25"
                     >
-                      Terapkan
+                      {t('Apply', 'Terapkan')}
                     </button>
                   </div>
                   <div className="text-2xs text-[#D4D4D4]">{rec.rationale}</div>
-                  <div className="text-2xs text-[#A1A1AA]">Jurnal: {rec.journalReference}</div>
+                  <div className="text-2xs text-[#A1A1AA]">
+                    {t('Journal:', 'Jurnal:')} {rec.journalReference}
+                  </div>
                 </li>
               ))}
             </ul>
@@ -239,20 +257,23 @@ export function PistonEngineStudioView() {
 
       <Panel
         collapsible
-        title="Piston ICE Engine Specification"
+        title={t('Piston ICE Engine Specification', 'Spesifikasi Mesin Piston ICE')}
         subtitle={linkedCamPreset ? linkedCamPreset.reference : activePreset.reference}
         action={<ProvenanceTag provenance="theoretical" compact />}
       >
         <div className="space-y-2.5 text-xs">
           <div>
             <span className="block text-2xs uppercase tracking-wider text-[#A1A1AA] mb-1">
-              Engine Architecture Preset (1-Cyl to V12 / 2JZ-GTE / Boxer / Radial)
+              {t(
+                'Engine Architecture Preset (1-Cyl to V12 / 2JZ-GTE / Boxer / Radial)',
+                'Preset Arsitektur Mesin (1-Silinder s/d V12 / 2JZ-GTE / Boxer / Radial)'
+              )}
             </span>
             <CadDropdown
-              ariaLabel="Piston Engine Preset"
+              ariaLabel={t('Piston Engine Preset', 'Preset Mesin Piston')}
               prefix="Preset"
               searchable
-              searchPlaceholder="Cari preset mesin..."
+              searchPlaceholder={t('Search engine presets...', 'Cari preset mesin...')}
               value={pistonEngineParams.presetId}
               options={PISTON_ENGINE_PRESETS.map((p) => ({
                 value: p.id,
@@ -705,6 +726,23 @@ export function PistonEngineStudioView() {
             <span className="block text-2xs text-[#B8B8B8]">
               Lobe {activeCycle.partDimensions.camLobeLiftMm.toFixed(1)} | Base {activeCycle.partDimensions.camBaseCircleDiaMm.toFixed(1)} | Rlr {activeCycle.partDimensions.rollerFollowerDiaMm.toFixed(0)}
             </span>
+            {linkedCamToPiston && pistonEngineParams.camCoupling?.predictedValveFloatRpm !== undefined && (
+              <span
+                className={`block text-2xs mt-0.5 ${
+                  pistonEngineParams.camCoupling.hasCoilBindDanger ||
+                  pistonEngineParams.redlineRpm > pistonEngineParams.camCoupling.predictedValveFloatRpm
+                    ? 'text-[#FCA5A5]'
+                    : 'text-[#28C78A]'
+                }`}
+              >
+                {t('Float', 'Melayang')} @ {pistonEngineParams.camCoupling.predictedValveFloatRpm} RPM |{' '}
+                {pistonEngineParams.camCoupling.hasCoilBindDanger
+                  ? t('Coil Bind RISK', 'RISIKO Coil Bind')
+                  : pistonEngineParams.redlineRpm > pistonEngineParams.camCoupling.predictedValveFloatRpm
+                    ? t('Float RISK', 'RISIKO Float')
+                    : t('Spring Safe', 'Per Aman')}
+              </span>
+            )}
           </div>
           <div className="bg-[#141414] border border-[#292929] p-1.5 rounded-[2px]">
             <span className="block text-2xs text-[#A1A1AA] font-sans">ISO Fits & Clearances</span>
@@ -739,7 +777,19 @@ export function PistonEngineStudioView() {
       <div className="flex-1 flex flex-col lg:flex-row min-h-0 lg:overflow-hidden">
         <div className="flex-1 flex flex-col min-w-0 min-h-0 lg:overflow-y-auto lg:overscroll-contain">
           <div className="w-full shrink-0">
-            <PistonEngineViewport />
+            <Suspense
+              fallback={
+                <div className="h-[340px] sm:h-[420px] bg-[#0D0D0D] border-b border-[#292929] flex items-center justify-center text-xs text-[#A1A1AA]">
+                  Loading 3D Piston Engine CAD...
+                </div>
+              }
+            >
+              <PistonEngineViewport
+                mobileSettingsOpen={mobileSheetExpanded}
+                onToggleMobileSettings={() => setMobileSheetExpanded((v) => !v)}
+                actionBarRef={actionBarRef}
+              />
+            </Suspense>
           </div>
 
           <div className="shrink-0 bg-[#0D0D0D] border-t border-[#292929] px-3.5 py-2.5 space-y-2.5">
@@ -832,29 +882,19 @@ export function PistonEngineStudioView() {
           >
             {inspectorContent}
           </StudioInspectorSidebar>
-        ) : (
-          <div className="border-t border-[#292929] bg-[#111111]">
-            <button
-              type="button"
-              onClick={() => setMobileSheetExpanded(!mobileSheetExpanded)}
-              aria-expanded={mobileSheetExpanded}
-              className="w-full min-h-[48px] px-4 py-2.5 flex items-center justify-between text-xs font-semibold text-[#F5F5F5] bg-[#141414] transition-colors"
-            >
-              <span className="inline-flex items-center gap-2">
-                <Sliders className="w-4 h-4 text-[#00D9FF]" aria-hidden="true" />
-                <span>Piston Engine Parameters &amp; Spec</span>
-              </span>
-              <ChevronUp
-                className={`w-4 h-4 text-[#00D9FF] transition-transform duration-200 ease-out ${
-                  mobileSheetExpanded ? 'rotate-180' : ''
-                }`}
-                aria-hidden="true"
-              />
-            </button>
-            {mobileSheetExpanded && <div className="p-3 animate-craftlab-expand">{inspectorContent}</div>}
-          </div>
-        )}
+        ) : null}
       </div>
+      {!isDesktop && (
+        <MobileStudioSettingsDrawer
+          id="piston-mobile-settings-panel"
+          open={mobileSheetExpanded}
+          title={t('Piston Engine Parameters & Spec', 'Parameter & Spesifikasi Mesin Piston')}
+          anchorRef={actionBarRef}
+          onClose={() => setMobileSheetExpanded(false)}
+        >
+          {inspectorContent}
+        </MobileStudioSettingsDrawer>
+      )}
     </div>
   );
 }

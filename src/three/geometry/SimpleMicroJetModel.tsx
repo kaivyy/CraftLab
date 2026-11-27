@@ -5,6 +5,7 @@ import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js';
 import { Edges, Html, Line } from '@react-three/drei';
 import type { EngineSystemFocus, RepoCadOverlay, VisualizationMode } from '@/stores/useAppStore';
 import { useAppStore } from '@/stores/useAppStore';
+import { pickLang, useLanguage, type AppLanguage } from '@/core/i18n';
 import {
   computeEngineAxialLayoutMm,
   computeJetEngineCycleAndGeometry,
@@ -15,11 +16,16 @@ import {
   type JetEngineDesignParams,
 } from '@/modules/jet-engine/parametricEngine';
 import { animationRuntime } from '../animationRuntime';
+import {
+  createFlamePlumeGeometry,
+  createTaperedStreakGeometry,
+  createVolumetricFlameMaterial,
+} from '../effects/volumetricFxShaders';
 
 /**
  * Parametric Single-Spool / Modular Jet Turbine Educational & Conceptual Visualizer.
- * Supports true "Tanpa Cover (Bare Engine)", 180-deg half cutaway, section-by-section focus
- * (Bagian A..G), and real-time 3D geometry updates for length, diameter, hub/tip ratio,
+ * Supports true Open Core (Bare Engine), 180-deg half cutaway, section-by-section focus
+ * (Section A..G), and real-time 3D geometry updates for length, diameter, hub/tip ratio,
  * compressor stages & blade counts, diffuser vanes, NGVs, turbine stages & blades, and nozzle.
  */
 
@@ -32,97 +38,178 @@ export interface SimpleEnginePartMeta {
   description: string;
 }
 
-export const SIMPLE_ENGINE_PARTS: Record<string, SimpleEnginePartMeta> = {
-  mj_intake_bell: {
-    id: 'mj_intake_bell',
-    label: 'Bagian A: Intake Bellmouth Shroud',
-    system: 'casings',
-    section: 'sec_a_inlet_fan',
-    explodeOffset: [-0.55, 0, 0],
-    description: 'Smooth aerodynamic inlet lip guiding ambient air into Stage 1.',
-  },
-  mj_impeller: {
-    id: 'mj_impeller',
-    label: 'Bagian B: Parametric Compressor Rotor(s)',
-    system: 'rotating',
-    section: 'sec_b_compressor',
-    explodeOffset: [-0.26, 0, 0],
-    description: 'Parametric rotating compressor stages with live blade count and hub-to-tip ratio.',
-  },
-  mj_diffuser: {
-    id: 'mj_diffuser',
-    label: 'Bagian B: Diffuser Stator Vanes',
-    system: 'core',
-    section: 'sec_b_compressor',
-    explodeOffset: [-0.1, 0.16, 0],
-    description: 'Vaned radial/axial diffuser ring converting kinetic energy into static pressure.',
-  },
-  mj_outer_casing: {
-    id: 'mj_outer_casing',
-    label: 'Outer Cover / Casing Shell',
-    system: 'casings',
-    section: 'sec_c_combustor',
-    explodeOffset: [0, 0.52, 0],
-    description: 'Outer structural cover enclosing the core. Hidden completely in Tanpa Cover mode.',
-  },
-  mj_thermal_zone: {
-    id: 'mj_thermal_zone',
-    label: 'Bagian C: Conceptual Thermal Core Envelope',
-    system: 'core',
-    section: 'sec_c_combustor',
-    explodeOffset: [0.08, 0, 0],
-    description: 'Conceptual Brayton heat-addition envelope placeholder (no DIY combustor blueprints).',
-  },
-  mj_ngv_ring: {
-    id: 'mj_ngv_ring',
-    label: 'Bagian D: Turbine Nozzle Guide Vanes (NGV)',
-    system: 'core',
-    section: 'sec_d_turbine',
-    explodeOffset: [0.24, 0.15, 0],
-    description: 'Stationary stator ring accelerating and swirling gas onto the turbine rotor.',
-  },
-  mj_turbine_wheel: {
-    id: 'mj_turbine_wheel',
-    label: 'Bagian D: Parametric Turbine Rotor Stage(s)',
-    system: 'rotating',
-    section: 'sec_d_turbine',
-    explodeOffset: [0.38, 0, 0],
-    description: 'Axial turbine wheel(s) with live blade count governed by Zweifel loading limits.',
-  },
-  mj_shaft_bearings: {
-    id: 'mj_shaft_bearings',
-    label: 'Bagian E: Main Rotor Shaft & Bearings',
-    system: 'rotating',
-    section: 'sec_e_shaft_bearings',
-    explodeOffset: [0, -0.22, 0],
-    description:
-      'Stepped rotor shaft, hybrid Si3N4 ceramic angular-contact bearings, central shaft tunnel, and radial body-support struts.',
-  },
-  mj_exhaust_cone: {
-    id: 'mj_exhaust_cone',
-    label: 'Bagian F: Convergent Exhaust Nozzle & Tailcone',
-    system: 'casings',
-    section: 'sec_f_nozzle',
-    explodeOffset: [0.64, 0, 0],
-    description: 'Convergent exhaust nozzle and tailcone sized by nozzle exit diameter.',
-  },
-  mj_elec_ecu: {
-    id: 'mj_elec_ecu',
-    label: 'Bagian G: Electrical System (ECU, 3S Pack, RPM/EGT)',
-    system: 'electrical',
-    section: 'sec_g_accessories',
-    explodeOffset: [0, -0.44, 0.42],
-    description: 'Electronic Control Unit, battery feed, optical/Hall RPM pickup, and EGT probe.',
-  },
-  mj_fuel_system: {
-    id: 'mj_fuel_system',
-    label: 'Bagian G: Annular Fuel Manifold & Supply Line',
-    system: 'fuel',
-    section: 'sec_g_accessories',
-    explodeOffset: [0, -0.34, -0.26],
-    description: 'Engine-mounted annular fuel manifold ring, customizable radial injector ports, metering valve, and 3D fuel feed tube.',
-  },
-};
+export function getSimpleEngineParts(
+  lang: AppLanguage = 'en'
+): Record<string, SimpleEnginePartMeta> {
+  return {
+    mj_intake_bell: {
+      id: 'mj_intake_bell',
+      label: pickLang(lang, 'Section A: Intake Bellmouth Shroud', 'Bagian A: Intake Bellmouth Shroud'),
+      system: 'casings',
+      section: 'sec_a_inlet_fan',
+      explodeOffset: [-0.55, 0, 0],
+      description: pickLang(
+        lang,
+        'Smooth aerodynamic inlet lip guiding ambient air into Stage 1.',
+        'Bibir intake aerodinamis halus yang mengarahkan udara sekitar ke Tingkat 1.'
+      ),
+    },
+    mj_impeller: {
+      id: 'mj_impeller',
+      label: pickLang(
+        lang,
+        'Section B: Parametric Compressor Rotor(s)',
+        'Bagian B: Rotor Kompresor Parametrik'
+      ),
+      system: 'rotating',
+      section: 'sec_b_compressor',
+      explodeOffset: [-0.26, 0, 0],
+      description: pickLang(
+        lang,
+        'Parametric rotating compressor stages with live blade count and hub-to-tip ratio.',
+        'Tingkat rotor kompresor berputar parametrik dengan jumlah sudu dan rasio hub-to-tip langsung.'
+      ),
+    },
+    mj_diffuser: {
+      id: 'mj_diffuser',
+      label: pickLang(lang, 'Section B: Diffuser Stator Vanes', 'Bagian B: Sudu Stator Diffuser'),
+      system: 'core',
+      section: 'sec_b_compressor',
+      explodeOffset: [-0.1, 0.16, 0],
+      description: pickLang(
+        lang,
+        'Vaned radial/axial diffuser ring converting kinetic energy into static pressure.',
+        'Cincin diffuser bersudu radial/aksial yang mengubah energi kinetik menjadi tekanan statis.'
+      ),
+    },
+    mj_outer_casing: {
+      id: 'mj_outer_casing',
+      label: pickLang(lang, 'Outer Cover / Casing Shell', 'Penutup Luar / Casing Shell'),
+      system: 'casings',
+      section: 'sec_c_combustor',
+      explodeOffset: [0, 0.52, 0],
+      description: pickLang(
+        lang,
+        'Outer structural cover enclosing the core. Hidden completely in Open Core mode.',
+        'Penutup struktural luar yang membungkus inti. Disembunyikan penuh pada mode Terbuka.'
+      ),
+    },
+    mj_thermal_zone: {
+      id: 'mj_thermal_zone',
+      label: pickLang(
+        lang,
+        'Section C: Conceptual Thermal Core Envelope',
+        'Bagian C: Selubung Inti Termal Konseptual'
+      ),
+      system: 'core',
+      section: 'sec_c_combustor',
+      explodeOffset: [0.08, 0, 0],
+      description: pickLang(
+        lang,
+        'Conceptual Brayton heat-addition envelope placeholder (no DIY combustor blueprints).',
+        'Selubung konseptual zona penambahan panas Brayton (tanpa cetak biru pembakar DIY).'
+      ),
+    },
+    mj_ngv_ring: {
+      id: 'mj_ngv_ring',
+      label: pickLang(
+        lang,
+        'Section D: Turbine Nozzle Guide Vanes (NGV)',
+        'Bagian D: Sudu Pengarah Nosel Turbin (NGV)'
+      ),
+      system: 'core',
+      section: 'sec_d_turbine',
+      explodeOffset: [0.24, 0.15, 0],
+      description: pickLang(
+        lang,
+        'Stationary stator ring accelerating and swirling gas onto the turbine rotor.',
+        'Cincin stator stasioner yang mempercepat dan memutar gas menuju rotor turbin.'
+      ),
+    },
+    mj_turbine_wheel: {
+      id: 'mj_turbine_wheel',
+      label: pickLang(
+        lang,
+        'Section D: Parametric Turbine Rotor Stage(s)',
+        'Bagian D: Tingkat Rotor Turbin Parametrik'
+      ),
+      system: 'rotating',
+      section: 'sec_d_turbine',
+      explodeOffset: [0.38, 0, 0],
+      description: pickLang(
+        lang,
+        'Axial turbine wheel(s) with live blade count governed by Zweifel loading limits.',
+        'Roda turbin aksial dengan jumlah sudu langsung yang dibatasi beban Zweifel.'
+      ),
+    },
+    mj_shaft_bearings: {
+      id: 'mj_shaft_bearings',
+      label: pickLang(
+        lang,
+        'Section E: Main Rotor Shaft & Bearings',
+        'Bagian E: Poros Rotor Utama & Bantalan'
+      ),
+      system: 'rotating',
+      section: 'sec_e_shaft_bearings',
+      explodeOffset: [0, -0.22, 0],
+      description: pickLang(
+        lang,
+        'Stepped rotor shaft, hybrid Si3N4 ceramic angular-contact bearings, central shaft tunnel, and radial body-support struts.',
+        'Poros rotor bertingkat, bantalan keramik hibrida Si3N4 kontak sudut, terowongan poros pusat, dan penyangga bodi radial.'
+      ),
+    },
+    mj_exhaust_cone: {
+      id: 'mj_exhaust_cone',
+      label: pickLang(
+        lang,
+        'Section F: Convergent Exhaust Nozzle & Tailcone',
+        'Bagian F: Nosel Buang Konvergen & Tailcone'
+      ),
+      system: 'casings',
+      section: 'sec_f_nozzle',
+      explodeOffset: [0.64, 0, 0],
+      description: pickLang(
+        lang,
+        'Convergent exhaust nozzle and tailcone sized by nozzle exit diameter.',
+        'Nosel buang konvergen dan tailcone yang berukuran sesuai diameter keluar nosel.'
+      ),
+    },
+    mj_elec_ecu: {
+      id: 'mj_elec_ecu',
+      label: pickLang(
+        lang,
+        'Section G: Electrical System (ECU, 3S Pack, RPM/EGT)',
+        'Bagian G: Sistem Kelistrikan (ECU, Paket 3S, RPM/EGT)'
+      ),
+      system: 'electrical',
+      section: 'sec_g_accessories',
+      explodeOffset: [0, -0.44, 0.42],
+      description: pickLang(
+        lang,
+        'Electronic Control Unit, battery feed, optical/Hall RPM pickup, and EGT probe.',
+        'Unit Kontrol Elektronik (ECU), suplai baterai, sensor RPM optik/Hall, dan probe EGT.'
+      ),
+    },
+    mj_fuel_system: {
+      id: 'mj_fuel_system',
+      label: pickLang(
+        lang,
+        'Section G: Annular Fuel Manifold & Supply Line',
+        'Bagian G: Manifold Bahan Bakar Anular & Saluran Suplai'
+      ),
+      system: 'fuel',
+      section: 'sec_g_accessories',
+      explodeOffset: [0, -0.34, -0.26],
+      description: pickLang(
+        lang,
+        'Engine-mounted annular fuel manifold ring, customizable radial injector ports, metering valve, and 3D fuel feed tube.',
+        'Cincin manifold bahan bakar anular pada mesin, port injektor radial kustom, katup pengukur, dan pipa suplai bahan bakar 3D.'
+      ),
+    },
+  };
+}
+
+export const SIMPLE_ENGINE_PARTS: Record<string, SimpleEnginePartMeta> = getSimpleEngineParts('en');
 
 export interface CurvedAirfoilBladeOptions {
   rHub: number;
@@ -388,6 +475,8 @@ export function SimpleMicroJetModel({
   engineFocusIsolation,
   repoCadOverlay = 'none',
 }: SimpleMicroJetModelProps) {
+  const { language } = useLanguage();
+  const localizedParts = useMemo(() => getSimpleEngineParts(language), [language]);
   const partRefs = useRef<Record<string, THREE.Group | null>>({});
   const rotorSpinRefs = useRef<Array<THREE.Group | null>>([]);
   const thermalMatRef = useRef<THREE.MeshStandardMaterial>(null);
@@ -400,8 +489,44 @@ export function SimpleMicroJetModel({
   const plumeOuterRef = useRef<THREE.Mesh>(null);
   const plumeInnerRef = useRef<THREE.Mesh>(null);
   const uiSyncRef = useRef(0);
+  const flowPhaseRef = useRef(0);
+  const smoothFlowSpeedRef = useRef(0.5);
+  const plumeTimeRef = useRef(0);
   const dummy = useMemo(() => new THREE.Object3D(), []);
   const colorObj = useMemo(() => new THREE.Color(), []);
+  const colIn = useMemo(() => new THREE.Color('#0284C7'), []);
+  const colDiff = useMemo(() => new THREE.Color('#0EA5E9'), []);
+  const colExh = useMemo(() => new THREE.Color('#EA580C'), []);
+  const colColdExh = useMemo(() => new THREE.Color('#0369A1'), []);
+
+  const { flowStreakGeom, plumeOuterGeom, plumeInnerGeom, plumeOuterMat, plumeInnerMat } = useMemo(
+    () => ({
+      flowStreakGeom: createTaperedStreakGeometry(1, 0.45, 8),
+      plumeOuterGeom: createFlamePlumeGeometry(0.14, 1.0, 24, 20),
+      plumeInnerGeom: createFlamePlumeGeometry(0.085, 1.0, 20, 16),
+      plumeOuterMat: createVolumetricFlameMaterial({
+        innerCore: false,
+        shockDiamonds: true,
+        dispScale: 0.014,
+      }),
+      plumeInnerMat: createVolumetricFlameMaterial({
+        innerCore: true,
+        shockDiamonds: true,
+        dispScale: 0.009,
+      }),
+    }),
+    []
+  );
+
+  useEffect(() => {
+    return () => {
+      flowStreakGeom.dispose();
+      plumeOuterGeom.dispose();
+      plumeInnerGeom.dispose();
+      plumeOuterMat.dispose();
+      plumeInnerMat.dispose();
+    };
+  }, [flowStreakGeom, plumeOuterGeom, plumeInnerGeom, plumeOuterMat, plumeInnerMat]);
 
   // Exact 1:1 millimeter-to-scene scale (1 mm = 0.005 scene units) from single-source-of-truth axial layout
   const MM_TO_SCENE = 0.005;
@@ -542,24 +667,35 @@ export function SimpleMicroJetModel({
     if (flowInstRef.current) {
       flowInstRef.current.visible = showFlow;
       if (showFlow) {
-        const spd = 0.4 + spool * 1.2 + (windEnabled ? 0.35 : 0);
+        const targetSpd = 0.4 + spool * 1.2 + (windEnabled ? 0.35 : 0);
+        smoothFlowSpeedRef.current +=
+          (targetSpd - smoothFlowSpeedRef.current) * (1 - Math.exp(-6.0 * dt));
+        flowPhaseRef.current += dt * smoothFlowSpeedRef.current;
+
         const flowX0 = xScene(0) - 0.12;
         const flowX1 = xScene(layout.xNozzleEndMm) + 0.2;
         const compU = layout.xDiffuserMm / layout.engineLengthMm;
         const nozU = layout.xNozzleStartMm / layout.engineLengthMm;
         for (let i = 0; i < FLOW_COUNT; i++) {
           const s = flowSeeds[i];
-          const u = (s.phase + t * spd) % 1;
+          const u = (s.phase + flowPhaseRef.current) % 1;
           const x = THREE.MathUtils.lerp(flowX0, flowX1, u);
           const r = (u < compU ? rComp * 0.85 : u < nozU ? rOuterLiner * 0.92 : rNozzle * 0.9) * s.rFrac;
           const ang = s.angle + u * 3.8;
+          const fade = Math.sin(u * Math.PI);
           dummy.position.set(x, Math.sin(ang) * r, Math.cos(ang) * r);
-          dummy.scale.set(0.08 + spool * 0.06, 0.009, 0.009);
+          dummy.scale.set((0.08 + spool * 0.07) * (0.45 + 0.55 * fade), 0.014 * fade, 0.014 * fade);
           dummy.updateMatrix();
           flowInstRef.current.setMatrixAt(i, dummy.matrix);
-          if (u < compU) colorObj.set('#0284C7');
-          else if (u < nozU) colorObj.set('#0EA5E9');
-          else colorObj.set(spool > 0.05 ? '#F97316' : '#0369A1');
+          if (spool <= 0.05) {
+            colorObj.lerpColors(colIn, colColdExh, u);
+          } else if (u < compU) {
+            colorObj.lerpColors(colIn, colDiff, u / Math.max(0.05, compU));
+          } else if (u < nozU) {
+            colorObj.lerpColors(colDiff, colExh, (u - compU) / Math.max(0.05, nozU - compU));
+          } else {
+            colorObj.copy(colExh);
+          }
           flowInstRef.current.setColorAt(i, colorObj);
         }
         flowInstRef.current.instanceMatrix.needsUpdate = true;
@@ -572,14 +708,24 @@ export function SimpleMicroJetModel({
       plumeGroupRef.current.visible = showPlume;
       plumeGroupRef.current.position.set(xScene(layout.xNozzleEndMm) + 0.64 * lScale * k, 0, 0);
       if (showPlume && plumeOuterRef.current && plumeInnerRef.current) {
-        const fl = 0.94 + 0.06 * Math.sin(t * 55);
-        const l1 = (0.28 + 0.8 * spool) * fl;
-        const l2 = (0.16 + 0.52 * spool) * fl;
+        plumeTimeRef.current += dt * (0.85 + spool * 1.45);
+        const tPlume = plumeTimeRef.current;
+        const fl = 0.94 + 0.06 * Math.sin(tPlume * 28);
+        const l1 = (0.3 + 0.85 * spool) * fl;
+        const l2 = (0.18 + 0.58 * spool) * fl;
         const nozRadScale = rNozzle / 0.14;
-        plumeOuterRef.current.scale.set((0.8 + spool * 0.25) * nozRadScale, l1, (0.8 + spool * 0.25) * nozRadScale);
-        plumeOuterRef.current.position.x = l1 * 0.5;
-        plumeInnerRef.current.scale.set((0.5 + spool * 0.2) * nozRadScale, l2, (0.5 + spool * 0.2) * nozRadScale);
-        plumeInnerRef.current.position.x = l2 * 0.48;
+        plumeOuterRef.current.scale.set((0.82 + spool * 0.25) * nozRadScale, l1, (0.82 + spool * 0.25) * nozRadScale);
+        plumeInnerRef.current.scale.set((0.68 + spool * 0.2) * nozRadScale, l2, (0.68 + spool * 0.2) * nozRadScale);
+
+        plumeOuterMat.uniforms.uTime.value = tPlume;
+        plumeOuterMat.uniforms.uIntensity.value = Math.min(1.22, 0.42 + spool * 0.8);
+        plumeOuterMat.uniforms.uAfterburner.value = THREE.MathUtils.smoothstep(spool, 0.5, 0.95);
+        plumeOuterMat.uniforms.uShockStrength.value = THREE.MathUtils.smoothstep(spool, 0.48, 0.92);
+
+        plumeInnerMat.uniforms.uTime.value = tPlume * 1.15;
+        plumeInnerMat.uniforms.uIntensity.value = Math.min(1.28, 0.5 + spool * 0.82);
+        plumeInnerMat.uniforms.uAfterburner.value = THREE.MathUtils.smoothstep(spool, 0.48, 0.92);
+        plumeInnerMat.uniforms.uShockStrength.value = THREE.MathUtils.smoothstep(spool, 0.45, 0.88);
       }
     }
 
@@ -752,10 +898,11 @@ export function SimpleMicroJetModel({
   const renderLabel = (id: string, pos: [number, number, number]) => {
     const p = evalPart(id);
     if (!p.visible || !showLabels || p.opacity < 0.2) return null;
+    const partLabel = localizedParts[id]?.label ?? p.meta.label;
     return (
       <Html position={pos} center distanceFactor={2.6} zIndexRange={[10, 0]}>
         <div className="pointer-events-none select-none whitespace-nowrap bg-[#111111]/95 border border-[#00D9FF] px-1.5 py-0.5 text-micro sm:text-2xs font-mono-num text-[#F5F5F5] rounded-[2px]">
-          {p.meta.label}
+          {partLabel}
         </div>
       </Html>
     );
@@ -905,6 +1052,13 @@ export function SimpleMicroJetModel({
       }),
     [rTurbHub, rTurb, tipClearScene, turbBladeChord, bladeThickVal, bladePitchRad]
   );
+
+  useEffect(() => () => fuelTubeGeometry.dispose(), [fuelTubeGeometry]);
+  useEffect(() => () => compBladeGeo.dispose(), [compBladeGeo]);
+  useEffect(() => () => interStatorVaneGeo.dispose(), [interStatorVaneGeo]);
+  useEffect(() => () => diffuserVaneGeo.dispose(), [diffuserVaneGeo]);
+  useEffect(() => () => ngvVaneGeo.dispose(), [ngvVaneGeo]);
+  useEffect(() => () => turbBladeGeo.dispose(), [turbBladeGeo]);
 
   return (
     <group>
@@ -1718,27 +1872,32 @@ export function SimpleMicroJetModel({
         </instancedMesh>
       </group>
 
-      {/* Animated Airflow Particles */}
+      {/* Animated Tapered Airflow Streaks */}
       <instancedMesh
         ref={flowInstRef}
-        args={[undefined, undefined, FLOW_COUNT]}
+        args={[flowStreakGeom, undefined, FLOW_COUNT]}
         visible={false}
         raycast={() => null}
       >
-        <boxGeometry args={[1, 1, 1]} />
-        <meshBasicMaterial color="#FFFFFF" transparent opacity={0.85} />
+        <meshBasicMaterial color="#FFFFFF" transparent opacity={0.88} depthWrite={false} />
       </instancedMesh>
 
-      {/* Exhaust Plume */}
+      {/* Volumetric GLSL Exhaust Plume */}
       <group ref={plumeGroupRef} visible={false}>
-        <mesh ref={plumeOuterRef} rotation={[0, 0, -Math.PI / 2]} raycast={() => null}>
-          <coneGeometry args={[0.14, 1, 18, 1, true]} />
-          <meshBasicMaterial color="#FF6B00" transparent opacity={0.7} side={THREE.DoubleSide} depthWrite={false} />
-        </mesh>
-        <mesh ref={plumeInnerRef} rotation={[0, 0, -Math.PI / 2]} raycast={() => null}>
-          <coneGeometry args={[0.085, 1, 14, 1, true]} />
-          <meshBasicMaterial color="#38BDF8" transparent opacity={0.85} side={THREE.DoubleSide} depthWrite={false} />
-        </mesh>
+        <mesh
+          ref={plumeOuterRef}
+          geometry={plumeOuterGeom}
+          material={plumeOuterMat}
+          rotation={[0, 0, -Math.PI / 2]}
+          raycast={() => null}
+        />
+        <mesh
+          ref={plumeInnerRef}
+          geometry={plumeInnerGeom}
+          material={plumeInnerMat}
+          rotation={[0, 0, -Math.PI / 2]}
+          raycast={() => null}
+        />
       </group>
       {/* Optional Cloned GitHub Repository CAD Reference Overlay */}
       {repoCadOverlay !== 'none' && (

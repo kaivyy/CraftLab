@@ -73,10 +73,10 @@ export function sampleCamProfileAtDegCam(
     Math.abs(profile[1].camAngleDeg - (-180 + expectedStepDeg)) < 1e-4 &&
     Math.abs(profile[n - 1].camAngleDeg - (180 - expectedStepDeg)) < 1e-4;
 
-  let i0 = 0;
-  let i1 = 1;
-  let iPrev = n - 1;
-  let iNext = 2 % n;
+  let i0: number;
+  let i1: number;
+  let iPrev: number;
+  let iNext: number;
   let t = 0;
   let dThetaDeg = expectedStepDeg;
   let dThetaPrevDeg = expectedStepDeg;

@@ -15,7 +15,7 @@ test.describe('CRAFTLAB Desktop, Tablet & Mobile Verification', () => {
 
     // Verify no em dash in visible text
     const bodyText = await page.locator('body').innerText();
-    expect(bodyText.includes('—')).toBe(false);
+    expect(bodyText.includes('\u2014')).toBe(false);
 
     // Test Create Project Modal + Escape close
     await page.getByRole('button', { name: 'New Engineering Project' }).click();
@@ -109,13 +109,13 @@ test.describe('CRAFTLAB Desktop, Tablet & Mobile Verification', () => {
     await page.getByRole('button', { name: 'Design Studio', exact: true }).click();
     await expect(page.getByText('Live Parametric Measurements & Conceptual Aerodynamics')).toBeVisible();
 
-    // Switch to F110 Jet Engine 3D (defaults to Tanpa Cover Bare Engine) & section focus
+    // Switch to F110 Jet Engine 3D (defaults to Open Core Bare Engine) & section focus
     await page.getByRole('button', { name: 'F110 Jet', exact: true }).click();
     await expect(page.getByText('F110-GE-129 Turbofan (MIT 3D)')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Tanpa Cover (Bare)' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('button', { name: 'Open Core (No Cover)' })).toHaveAttribute('aria-pressed', 'true');
     await page.getByRole('button', { name: 'B: Compressor' }).click();
     await page.getByRole('button', { name: 'D: Turbine' }).click();
-    await page.getByRole('button', { name: 'Semua' }).click();
+    await page.getByRole('button', { name: 'All', exact: true }).click();
 
     const realErrors = consoleErrors.filter(
       (e) => !e.toLowerCase().includes('webgl') && !e.toLowerCase().includes('font')
@@ -137,56 +137,56 @@ test.describe('CRAFTLAB Desktop, Tablet & Mobile Verification', () => {
     await page.getByRole('button', { name: 'Micro-Jet', exact: true }).click();
     await expect(page.getByText('Parametric Micro-Jet Core')).toBeVisible();
     await expect(page.getByText('All turbomachinery parameters aligned with journal limits')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Fuel Saja (Default DIY)' })).toHaveAttribute('aria-pressed', 'true');
-    const stagesInput = page.getByLabel('Compressor Rotor Stages (Bagian Baling)', { exact: true });
+    await expect(page.getByRole('button', { name: 'Fuel Only (DIY Default)' })).toHaveAttribute('aria-pressed', 'true');
+    const stagesInput = page.getByLabel('Compressor Rotor Stages (Rotor Group)', { exact: true });
     await expect(stagesInput).toHaveValue('3');
     await stagesInput.fill('4');
     const injInput = page.getByLabel('Fuel Ring Injector Ports', { exact: true });
     await injInput.fill('10');
     const bladeInput = page.getByLabel('Compressor Rotor Blade Count', { exact: true });
     await bladeInput.fill('10');
-    await expect(page.getByText('Saran Penyesuaian Parameter Terkait (Jurnal Ilmiah)')).toBeVisible();
-    await expect(page.getByText(/Naikkan Inlet Hub-to-Tip Ratio/).first()).toBeVisible();
+    await expect(page.getByText('Coupled Parameter Recommendations (Journal)')).toBeVisible();
+    await expect(page.getByText(/Increase Inlet Hub-to-Tip Ratio/).first()).toBeVisible();
     await bladeInput.fill('6');
     await expect(page.getByText('CRITICAL LOW').first()).toBeVisible();
     await page.getByRole('button', { name: 'Reset All' }).click();
     await expect(page.getByText('All turbomachinery parameters aligned with journal limits')).toBeVisible();
 
     // Verify Cover Mode UI dropdown works cleanly (no native select / toast)
-    const coverBtn = page.getByRole('button', { name: 'Tanpa Cover (Bare)' });
+    const coverBtn = page.getByRole('button', { name: 'Open Core (No Cover)' });
     await expect(coverBtn).toHaveAttribute('aria-pressed', 'true');
     await coverBtn.click();
     await page.getByRole('listbox', { name: 'Engine Cover Mode' }).getByRole('option', { name: 'Half Cutaway (180 deg)' }).click();
     await expect(page.getByRole('button', { name: 'Half Cutaway (180 deg)' })).toBeVisible();
     await page.getByRole('button', { name: 'Half Cutaway (180 deg)' }).click();
-    await page.getByRole('listbox', { name: 'Engine Cover Mode' }).getByRole('option', { name: 'Tanpa Cover (Bare)' }).click();
-    await expect(page.getByRole('button', { name: 'Tanpa Cover (Bare)' })).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('listbox', { name: 'Engine Cover Mode' }).getByRole('option', { name: 'Open Core (No Cover)' }).click();
+    await expect(page.getByRole('button', { name: 'Open Core (No Cover)' })).toHaveAttribute('aria-pressed', 'true');
 
     // Verify 3D Component Quick-Select UI dropdown updates the inspector selected-part card (compressor, shaft/bearings, etc.)
-    const partPicker = page.getByRole('button', { name: /Komponen:/ });
+    const partPicker = page.getByRole('button', { name: /Parts:/ });
     await partPicker.click();
     await page
-      .getByRole('listbox', { name: 'Pilih Komponen 3D' })
-      .getByRole('option', { name: 'Bagian B: Parametric Compressor Rotor(s)' })
+      .getByRole('listbox', { name: 'Select 3D Component' })
+      .getByRole('option', { name: 'Section B: Parametric Compressor Rotor(s)' })
       .click();
-    await expect(page.getByText('Bagian B: Parametric Compressor Rotor(s)').first()).toBeVisible();
+    await expect(page.getByText('Section B: Parametric Compressor Rotor(s)').first()).toBeVisible();
 
-    await page.getByRole('button', { name: /Komponen:/ }).click();
+    await page.getByRole('button', { name: /Parts:/ }).click();
     await page
-      .getByRole('listbox', { name: 'Pilih Komponen 3D' })
-      .getByRole('option', { name: 'Bagian E: Main Rotor Shaft & Bearings' })
+      .getByRole('listbox', { name: 'Select 3D Component' })
+      .getByRole('option', { name: 'Section E: Main Rotor Shaft & Bearings' })
       .click();
-    await expect(page.getByText('Bagian E: Main Rotor Shaft & Bearings').first()).toBeVisible();
+    await expect(page.getByText('Section E: Main Rotor Shaft & Bearings').first()).toBeVisible();
 
     // Verify Ref CAD overlay dropdown (Aditya200247 KJ-66 STL)
-    await page.getByRole('button', { name: /^Ref CAD:/ }).click();
+    await page.getByRole('button', { name: /^CAD Ref:/ }).click();
     await page
-      .getByRole('listbox', { name: 'Referensi CAD Repo' })
+      .getByRole('listbox', { name: 'Repo CAD Reference' })
       .getByRole('option', { name: 'KJ-66 Cutaway (Aditya200247)' })
       .click();
-    await expect(page.getByRole('button', { name: 'Ref CAD: KJ-66 Cutaway' })).toBeVisible();
-    await page.getByRole('button', { name: 'Ref CAD: KJ-66 Cutaway' }).click();
-    await page.getByRole('listbox', { name: 'Referensi CAD Repo' }).getByRole('option', { name: 'Off' }).click();
+    await expect(page.getByRole('button', { name: 'CAD Ref: KJ-66 Cutaway' })).toBeVisible();
+    await page.getByRole('button', { name: 'CAD Ref: KJ-66 Cutaway' }).click();
+    await page.getByRole('listbox', { name: 'Repo CAD Reference' }).getByRole('option', { name: 'Off' }).click();
 
     // Verify Visualization Mode & Engine Subsystem Focus custom UI dropdowns
     await page.getByRole('button', { name: /^Mode:/ }).click();
@@ -252,8 +252,8 @@ test.describe('CRAFTLAB Desktop, Tablet & Mobile Verification', () => {
 
     const wingspanInput = page.getByLabel('Wingspan', { exact: true });
     await wingspanInput.fill('1500');
-    await expect(page.getByText('Saran Penyesuaian Parameter Terkait (Jurnal Ilmiah)')).toBeVisible();
-    await expect(page.getByText(/Naikkan Wing Sweep Angle/).first()).toBeVisible();
+    await expect(page.getByText('Coupled Parameter Recommendations (Journal)')).toBeVisible();
+    await expect(page.getByText(/Reduce Wing Sweep Angle/).first()).toBeVisible();
     await page.getByRole('button', { name: 'Reset All' }).click();
     await expect(page.getByText('All parameters aligned with scientific baseline')).toBeVisible();
 
@@ -311,10 +311,11 @@ test.describe('CRAFTLAB Desktop, Tablet & Mobile Verification', () => {
     await expect(page.getByRole('button', { name: 'Stop Wind Flow' })).toBeVisible();
     await page.getByRole('button', { name: 'Stop Wind Flow' }).click();
 
-    const sheetBtn = page.getByRole('button', { name: 'Parametric Geometry & Symmetry Inspector' });
+    const sheetBtn = page.getByTestId('design-mobile-settings-trigger');
     await expect(sheetBtn).toBeVisible();
     await sheetBtn.click();
     await expect(page.getByLabel('Wingspan', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: /Close Parametric Geometry/i }).click();
 
     // Verify selecting non-jet engines keeps 'Design' active in Mobile Bottom Nav (NOT 'Tools')
     const studioSwitcher = page.getByRole('navigation', { name: 'Mobile 3D Studio Switcher' });
@@ -452,7 +453,7 @@ test.describe('CRAFTLAB Desktop, Tablet & Mobile Verification', () => {
 
     // Search Indonesian car preset ("Avanza") INSIDE Camshaft Workshop Preset dropdown
     await page.locator('button[title="Camshaft Workshop Preset"]').click();
-    const presetSearch = page.getByLabel('Cari Camshaft Workshop Preset');
+    const presetSearch = page.getByLabel('Search Camshaft Workshop Preset');
     await presetSearch.fill('Avanza');
     await page
       .getByRole('listbox', { name: 'Camshaft Workshop Preset' })
@@ -463,7 +464,7 @@ test.describe('CRAFTLAB Desktop, Tablet & Mobile Verification', () => {
 
     // Select 1-Cyl 125cc Honda Vario 125 by searching INSIDE Target CraftLab Piston Engine dropdown & verify custom Bore-Up cc calculation
     await page.locator('button[title="Target CraftLab Piston Engine"]').click();
-    await page.getByLabel('Cari Target CraftLab Piston Engine').fill('Vario 125');
+    await page.getByLabel('Search Target CraftLab Piston Engine').fill('Vario 125');
     await page
       .getByRole('listbox', { name: 'Target CraftLab Piston Engine' })
       .locator('button', { hasText: '1-Cyl 125cc SOHC 2V - Honda Vario 125 eSP' })
@@ -496,7 +497,7 @@ test.describe('CRAFTLAB Desktop, Tablet & Mobile Verification', () => {
     const cbrBaselineLift = await inLiftInput.inputValue();
     await inLiftInput.fill('9.2');
     await expect(inLiftInput).toHaveValue('9.2');
-    await page.getByRole('button', { name: /Reset semua parameter ke baseline/i }).click();
+    await page.getByRole('button', { name: /Reset all parameters to .* baseline/i }).click();
     await expect(inLiftInput).toHaveValue(cbrBaselineLift);
     await expect(page.getByText(/Layout: 2x Camshaft\(s\) \| 4 Lobes/)).toBeVisible();
 
@@ -540,32 +541,32 @@ test.describe('CRAFTLAB Desktop, Tablet & Mobile Verification', () => {
     await page.getByRole('button', { name: /Lobe Focus/i }).click();
     await page.getByRole('button', { name: /Lobe Focus/i }).click();
 
-    // Open Metrology Guide Modal ("Panduan Alat & Ukur"), check "Langkah Implementasi & Gambar" + "Bengkel Rumahan / 1 Alat"
-    await page.getByRole('button', { name: /Panduan Alat & Ukur/i }).click();
-    await expect(page.getByRole('dialog', { name: /Panduan Metrologi Camshaft/i })).toBeVisible();
-    await page.getByRole('tab', { name: /Langkah Implementasi & Gambar/i }).click();
-    await expect(page.getByText(/Tahap 1: Ukur Camshaft Fisik/)).toBeVisible();
+    // Open Metrology Guide Modal ("Tools & Metrology Guide"), check "Workshop Steps & Diagrams" + "Home Garage / 1 Tool"
+    await page.getByRole('button', { name: /Tools & Metrology Guide/i }).click();
+    await expect(page.getByRole('dialog', { name: /Camshaft Metrology Guide/i })).toBeVisible();
+    await page.getByRole('tab', { name: /Workshop Steps & Diagrams/i }).click();
+    await expect(page.getByText(/Step 1: Measure Physical Camshaft/)).toBeVisible();
     await expect(
-      page.getByRole('img', { name: /Cara Ukur Base Circle \(D_base\)/ })
+      page.getByRole('img', { name: /How to Measure Base Circle \(D_base\)/ })
     ).toBeVisible();
-    await page.getByRole('tab', { name: /Bengkel Rumahan \/ 1 Alat/i }).click();
-    await expect(page.getByText(/Kondisi 1: Hanya Punya 1 Alat/)).toBeVisible();
-    await page.getByRole('button', { name: /Close Panduan Metrologi Camshaft/i }).click();
+    await page.getByRole('tab', { name: /Home Garage \/ 1 Tool/i }).click();
+    await expect(page.getByText(/Scenario 1: Single Tool Only/)).toBeVisible();
+    await page.getByRole('button', { name: /Close Camshaft Metrology Guide/i }).click();
 
     // Open Card-level super-complete tooltip with SVG diagram & implementation steps
-    await page.getByRole('button', { name: 'Info alat & cara ukur: Cam Timing Card (Crank vs Cam Deg)' }).click();
-    const cardTooltip = page.getByRole('dialog', { name: 'Tooltip Ukur: Cam Timing Card (Crank vs Cam Deg)' });
+    await page.getByRole('button', { name: 'Measurement tool & guide: Cam Timing Card (Crank vs Cam Deg)' }).click();
+    const cardTooltip = page.getByRole('dialog', { name: 'Measurement Guide: Cam Timing Card (Crank vs Cam Deg)' });
     await expect(cardTooltip).toBeVisible();
-    await expect(cardTooltip.getByText('Langkah Implementasi Bengkel:')).toBeVisible();
+    await expect(cardTooltip.getByText('Workshop Implementation Steps:')).toBeVisible();
     await expect(cardTooltip.getByRole('img')).toBeVisible();
-    await cardTooltip.getByRole('button', { name: 'Tutup tooltip' }).click();
+    await cardTooltip.getByRole('button', { name: 'Close tooltip' }).click();
 
-    // Switch to Custom Workshop Measurement tab ("Ukur Sendiri (Custom)") and apply physical caliper dimensions
-    await page.getByRole('tab', { name: /Ukur Sendiri \(Custom\)/i }).click();
+    // Switch to Custom Workshop Measurement tab and apply physical caliper dimensions
+    await page.getByRole('tab', { name: /Custom Measure/i }).click();
     await page.locator('#meas-dbase').fill('27');
     await page.locator('#meas-hin').fill('34.5');
-    await page.getByRole('button', { name: /Terapkan Hasil Ukur/i }).click();
-    await expect(page.getByText(/Custom Ukur Bengkel/)).toBeVisible();
+    await page.getByRole('button', { name: /Apply Measured Profile/i }).click();
+    await expect(page.getByText(/Custom Workshop Measured Profile/)).toBeVisible();
 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.waitForTimeout(200);
@@ -576,35 +577,44 @@ test.describe('CRAFTLAB Desktop, Tablet & Mobile Verification', () => {
     );
     expect(overflowMobile).toBe(false);
 
-    // Verify symmetric 1-row button layout on Camshaft mobile header & compact left-right viewport toolbars
-    const guideBox = await page.getByRole('button', { name: /Panduan Alat & Ukur/i }).boundingBox();
-    const eqBox = await page.getByRole('button', { name: /Equations & Ref|Hide Equations/i }).boundingBox();
-    expect(guideBox && eqBox).toBeTruthy();
-    if (guideBox && eqBox) {
-      expect(Math.abs(guideBox.y - eqBox.y)).toBeLessThanOrEqual(2);
+    // Verify single-row compact upper action bar (Preset Summary | Settings | Menu) & bare 3D Google-Maps overlay icons on Camshaft mobile
+    const settingsBtn = page.getByTestId('camshaft-mobile-settings-trigger');
+    const settingsBtnBox = await settingsBtn.boundingBox();
+    const actionsMenuTrigger = page.getByTestId('camshaft-actions-menu-trigger');
+    const actionsTriggerBox = await actionsMenuTrigger.boundingBox();
+    expect(settingsBtnBox && actionsTriggerBox).toBeTruthy();
+    if (settingsBtnBox && actionsTriggerBox) {
+      expect(Math.abs(settingsBtnBox.y - actionsTriggerBox.y)).toBeLessThanOrEqual(2);
+      expect(actionsTriggerBox.x).toBeGreaterThan(settingsBtnBox.x);
     }
+    await expect(page.getByRole('button', { name: /Equations & Ref|Hide Equations/i })).toHaveCount(0);
+    await actionsMenuTrigger.click();
+    const actionsMenu = page.getByRole('menu', { name: 'Camshaft Studio Actions' });
+    await expect(actionsMenu.getByRole('menuitem', { name: /Sync to Piston ICE/i })).toBeVisible();
+    await expect(actionsMenu.getByRole('menuitem', { name: /Print Job Sheet/i })).toBeVisible();
+    await expect(actionsMenu.getByRole('menuitem', { name: /Tools & Metrology Guide/i })).toBeVisible();
+    await expect(actionsMenu.getByRole('menuitem', { name: /Equations & Ref|Hide Equations/i })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(actionsMenu).toBeHidden();
 
-    // Cam / View / Shaft dropdowns fit cleanly in 1 single row on mobile
+    // All 7 3D controls live inside camshaft-canvas-stage as bare backgroundless Google-Maps overlay icons
+    const camStageBox = await page.getByTestId('camshaft-canvas-stage').boundingBox();
     const camAngleBtnBox = await page.locator('button[title="Camshaft Camera Angle"]').boundingBox();
     const viewBtnBox = await page.locator('button[title="Camshaft Visualization Mode"]').boundingBox();
     const shaftBtnBox = await page.locator('button[title="Per-Shaft Isolation Selector"]').boundingBox();
-    expect(camAngleBtnBox && viewBtnBox && shaftBtnBox).toBeTruthy();
-    if (camAngleBtnBox && viewBtnBox && shaftBtnBox) {
-      expect(Math.abs(camAngleBtnBox.y - viewBtnBox.y)).toBeLessThanOrEqual(2);
-      expect(Math.abs(viewBtnBox.y - shaftBtnBox.y)).toBeLessThanOrEqual(2);
-    }
-
-    // Left (Dims + Focus) and Right (Download + Full) fit cleanly left-to-right in 1 single row on mobile
     const dimsBtnBox = await page.getByRole('button', { name: 'Dims' }).boundingBox();
     const focusBtnBox = await page.getByRole('button', { name: /Lobe Focus/i }).boundingBox();
     const downloadBox = await page.locator('button[title="Camshaft CAD & Telemetry Export"]').boundingBox();
     const fullBox = await page.getByRole('button', { name: /Full|Exit/ }).first().boundingBox();
-    expect(dimsBtnBox && focusBtnBox && downloadBox && fullBox).toBeTruthy();
-    if (dimsBtnBox && focusBtnBox && downloadBox && fullBox) {
-      expect(Math.abs(dimsBtnBox.y - focusBtnBox.y)).toBeLessThanOrEqual(2);
-      expect(Math.abs(focusBtnBox.y - downloadBox.y)).toBeLessThanOrEqual(2);
-      expect(Math.abs(downloadBox.y - fullBox.y)).toBeLessThanOrEqual(2);
-      expect(downloadBox.x).toBeGreaterThan(focusBtnBox.x);
+    expect(camStageBox && camAngleBtnBox && viewBtnBox && shaftBtnBox && dimsBtnBox && focusBtnBox && downloadBox && fullBox).toBeTruthy();
+    if (camStageBox && camAngleBtnBox && viewBtnBox && shaftBtnBox && dimsBtnBox && focusBtnBox && downloadBox && fullBox) {
+      for (const b of [camAngleBtnBox, viewBtnBox, shaftBtnBox, dimsBtnBox, focusBtnBox, downloadBox, fullBox]) {
+        expect(b.x).toBeGreaterThanOrEqual(camStageBox.x);
+        expect(b.x + b.width).toBeLessThanOrEqual(camStageBox.x + camStageBox.width + 1);
+        expect(b.y).toBeGreaterThanOrEqual(camStageBox.y);
+        expect(b.y + b.height).toBeLessThanOrEqual(camStageBox.y + camStageBox.height + 1);
+      }
+      expect(await page.locator('button[title="Camshaft Camera Angle"]').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
     }
 
     // Bottom Start 2:1 / Speed / Unit dropdown all sit side-by-side in 1 single row on mobile
@@ -634,15 +644,15 @@ test.describe('CRAFTLAB Desktop, Tablet & Mobile Verification', () => {
     }
     await expect(explodeSlider).toHaveValue('0');
 
-    // Expand mobile inspector and open searchable preset dropdown: search input must NOT steal focus on mobile (prevents unwanted virtual keyboard)
-    const camSheetBtn = page.getByRole('button', { name: /Camshaft Timing, Lobe/i });
-    await camSheetBtn.scrollIntoViewIfNeeded();
+    // Expand mobile Settings drawer (center button in upper action bar) and open searchable preset dropdown: search input must NOT steal focus on mobile
+    const camSheetBtn = page.getByTestId('camshaft-mobile-settings-trigger');
+    await expect(camSheetBtn).toBeVisible();
     await camSheetBtn.click();
     await page.getByRole('tab', { name: /Preset OEM \/ Drag/i }).click();
     const mobilePresetTrigger = page.locator('button[title="Camshaft Workshop Preset"]');
     await mobilePresetTrigger.scrollIntoViewIfNeeded();
     await mobilePresetTrigger.click();
-    const mobilePresetSearch = page.getByLabel('Cari Camshaft Workshop Preset');
+    const mobilePresetSearch = page.getByLabel('Search Camshaft Workshop Preset');
     await expect(mobilePresetSearch).toBeVisible();
     await expect(mobilePresetSearch).not.toBeFocused();
     await mobilePresetTrigger.click();
@@ -699,8 +709,8 @@ test.describe('CRAFTLAB Desktop, Tablet & Mobile Verification', () => {
 
     // Even if mobile OS discards/reloads the tab, active Camshaft route & UI state recover cleanly from localStorage
     await page.reload({ waitUntil: 'networkidle' });
-    await expect(page.getByText(/Custom Ukur Bengkel/)).toBeVisible();
-    await expect(page.getByRole('button', { name: /Camshaft Timing, Lobe/i })).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.getByText(/Custom Workshop Measured Profile/)).toBeVisible();
+    await expect(page.getByTestId('camshaft-mobile-settings-trigger')).toHaveAttribute('aria-expanded', 'true');
 
     const realErrors = consoleErrors.filter(
       (e) => !e.toLowerCase().includes('webgl') && !e.toLowerCase().includes('font')
@@ -723,7 +733,7 @@ test.describe('CRAFTLAB Desktop, Tablet & Mobile Verification', () => {
     await expect(page.getByRole('button', { name: 'Sync to Piston ICE' })).toBeVisible();
 
     await page.locator('button[title="Camshaft Workshop Preset"]').click();
-    await page.getByLabel('Cari Camshaft Workshop Preset').fill('Vespa');
+    await page.getByLabel('Search Camshaft Workshop Preset').fill('Vespa');
     await page
       .getByRole('listbox', { name: 'Camshaft Workshop Preset' })
       .getByRole('option', { name: /Vespa Sprint/i })
@@ -880,14 +890,14 @@ test.describe('CRAFTLAB Desktop, Tablet & Mobile Verification', () => {
 
     // Micro-Jet part selection updates design-hud-dock & clears cleanly
     await page.getByRole('button', { name: 'Micro-Jet', exact: true }).click();
-    await page.getByRole('button', { name: /Komponen:/ }).click();
+    await page.getByRole('button', { name: /Parts:/ }).click();
     await page
-      .getByRole('listbox', { name: 'Pilih Komponen 3D' })
-      .getByRole('option', { name: 'Bagian B: Parametric Compressor Rotor(s)' })
+      .getByRole('listbox', { name: 'Select 3D Component' })
+      .getByRole('option', { name: 'Section B: Parametric Compressor Rotor(s)' })
       .click();
-    await expect(designDock).toContainText('Bagian B: Parametric Compressor Rotor(s)');
+    await expect(designDock).toContainText('Section B: Parametric Compressor Rotor(s)');
     await designDock.getByRole('button', { name: 'Clear' }).click();
-    await expect(designDock).not.toContainText('Bagian B: Parametric Compressor Rotor(s)');
+    await expect(designDock).not.toContainText('Section B: Parametric Compressor Rotor(s)');
 
     // Check Design Studio Mobile 390px
     await page.setViewportSize({ width: 390, height: 844 });
@@ -959,10 +969,19 @@ test.describe('CRAFTLAB Desktop, Tablet & Mobile Verification', () => {
 
     const camStage = page.getByTestId('camshaft-canvas-stage');
     const camDock = page.getByTestId('camshaft-hud-dock');
+    const telemetryToggle = camDock.getByTestId('camshaft-telemetry-toggle');
     await expect(camDock).toContainText('CAM CAD:');
+    await expect(telemetryToggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(camDock.getByTestId('camshaft-live-telemetry-bar')).toHaveCount(0);
+    await expect(camStage).not.toContainText('CAM CAD:');
+
+    // Expand live 4-stroke telemetry bar on demand and verify synced readout
+    await telemetryToggle.click();
+    await expect(telemetryToggle).toHaveAttribute('aria-expanded', 'true');
+    const teleBar = camDock.getByTestId('camshaft-live-telemetry-bar');
+    await expect(teleBar).toBeVisible();
     await expect(camDock).toContainText('IN Lift:');
     await expect(camDock).toContainText('Min PTV:');
-    await expect(camStage).not.toContainText('CAM CAD:');
 
     // Trigger extreme intake lift -> Danger alert must render synced inside camDock (NOT inside camStage and NO animate-pulse)
     await page.locator('#cam-in-lift').fill('14.8');
@@ -978,6 +997,21 @@ test.describe('CRAFTLAB Desktop, Tablet & Mobile Verification', () => {
     expect(peakInText).not.toEqual(beforePhaseText);
     await page.getByRole('button', { name: 'Fire TDC' }).click();
     await expect(camDock).toContainText('360 degCA');
+
+    // Verify Camshaft telemetry dock height stays rock-solid (no bounce) across crank phases on Mobile (390x844), then collapses cleanly
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(teleBar).toBeVisible();
+    const hBase = (await teleBar.boundingBox())!.height;
+    for (const phaseLabel of ['Overlap 0', 'Peak In', 'BDC 180', 'Fire TDC']) {
+      await page.getByRole('button', { name: phaseLabel, exact: true }).click();
+      const hNow = (await teleBar.boundingBox())!.height;
+      expect(Math.abs(hNow - hBase), `Mobile HUD bounce at ${phaseLabel}`).toBeLessThanOrEqual(1);
+    }
+    await telemetryToggle.click();
+    await expect(telemetryToggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(camDock.getByTestId('camshaft-live-telemetry-bar')).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
+    await page.setViewportSize({ width: 1440, height: 900 });
 
     // Verify Valve Lift vs Crank (720 CA) SVG text elements never overlap on Desktop & Mobile
     const chartContainer = page.getByTestId('valve-lift-chart-container');
@@ -1059,6 +1093,86 @@ test.describe('CRAFTLAB Desktop, Tablet & Mobile Verification', () => {
     if (mobileChartBox && mobileLegendBox) {
       expect(mobileLegendBox.y).toBeGreaterThanOrEqual(mobileChartBox.y + mobileChartBox.height - 2);
     }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
+
+    const realErrors = consoleErrors.filter(
+      (e) => !e.toLowerCase().includes('webgl') && !e.toLowerCase().includes('font')
+    );
+    expect(realErrors).toEqual([]);
+  });
+
+  test('Borderless Header Flag Language Switcher & Theme Switcher + Bilingual EN/ID Persistence & Mobile Zero Overflow', async ({ page }) => {
+    const consoleErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+    page.on('pageerror', (err) => consoleErrors.push(err.message));
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/');
+
+    // 1. Legacy 3D Studio shortcut in header must not exist; Flag switcher + borderless theme button must exist
+    await expect(page.locator('header button', { hasText: '3D Studio' })).toHaveCount(0);
+    const langBtn = page.getByTestId('language-switcher');
+    await expect(langBtn).toBeVisible();
+    await expect(langBtn).toContainText('EN');
+    expect(await page.evaluate(() => document.documentElement.lang)).toBe('en');
+    await expect(page.getByRole('heading', { name: 'Engineering Workspace' })).toBeVisible();
+
+    const getThemeBtn = () =>
+      page.locator('header button[aria-label="Switch color theme"], header button[aria-label="Ganti tema warna"]');
+
+    const assertBorderlessHeaderButtons = async (themeLabel: string) => {
+      const borders = await page.evaluate(() => {
+        const lang = document.querySelector('[data-testid="language-switcher"]');
+        const theme = document.querySelector(
+          'header button[aria-label="Switch color theme"], header button[aria-label="Ganti tema warna"]'
+        );
+        const readBorders = (el: Element | null) => {
+          if (!el) return null;
+          const cs = window.getComputedStyle(el);
+          return [cs.borderTopWidth, cs.borderRightWidth, cs.borderBottomWidth, cs.borderLeftWidth];
+        };
+        return { lang: readBorders(lang), theme: readBorders(theme) };
+      });
+      expect(borders.lang, `Language button missing in ${themeLabel}`).toEqual(['0px', '0px', '0px', '0px']);
+      expect(borders.theme, `Theme button missing in ${themeLabel}`).toEqual(['0px', '0px', '0px', '0px']);
+    };
+
+    // 2. Verify zero borders across all 3 themes (soft_dark -> light -> dark -> soft_dark)
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'soft_dark');
+    await assertBorderlessHeaderButtons('soft_dark');
+    await getThemeBtn().click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+    await assertBorderlessHeaderButtons('light');
+    await getThemeBtn().click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await assertBorderlessHeaderButtons('dark');
+    await getThemeBtn().click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'soft_dark');
+
+    // 3. Toggle EN -> ID and verify bilingual translation + IndexedDB persistence + 390px mobile zero overflow
+    await langBtn.click();
+    await expect(langBtn).toContainText('ID');
+    expect(await page.evaluate(() => document.documentElement.lang)).toBe('id');
+    await expect(page.getByRole('heading', { name: 'Ruang Kerja Rekayasa' })).toBeVisible();
+
+    await page.reload({ waitUntil: 'networkidle' });
+    await expect(page.getByTestId('language-switcher')).toContainText('ID');
+    expect(await page.evaluate(() => document.documentElement.lang)).toBe('id');
+    await expect(page.getByRole('heading', { name: 'Ruang Kerja Rekayasa' })).toBeVisible();
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(150);
+    await assertBorderlessHeaderButtons('mobile_id');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
+
+    // 4. Toggle back to EN and verify mobile EN zero overflow
+    await page.getByTestId('language-switcher').click();
+    await expect(page.getByTestId('language-switcher')).toContainText('EN');
+    expect(await page.evaluate(() => document.documentElement.lang)).toBe('en');
+    await expect(page.getByRole('heading', { name: 'Engineering Workspace' })).toBeVisible();
+    await assertBorderlessHeaderButtons('mobile_en');
     expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
 
     const realErrors = consoleErrors.filter(

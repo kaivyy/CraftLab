@@ -189,8 +189,8 @@ export function computeElectricMotorTargetSpool(
 ): number {
   const thr = Math.max(0, Math.min(100, throttlePct));
   if (thr <= 0.01) return 0;
-  // PMSM/BLDC inverter duty + aerodynamic load balance saturating near 94% no-load Kv speed
-  return Math.min(0.96, Math.pow(thr / 100, 0.85) * 0.94);
+  // PMSM/BLDC inverter duty + aerodynamic load balance saturating near 88% no-load Kv speed under load
+  return Math.min(0.92, Math.pow(thr / 100, 0.85) * 0.88);
 }
 
 export function computeElectricMotorOperatingPoint(
@@ -231,29 +231,34 @@ export function computeElectricMotorOperatingPoint(
   const omega = (2 * Math.PI * liveRpm) / 60;
   const electricalFreqHz = (params.poleCount * liveRpm) / 120;
 
-  // Constant-torque up to ~75% base speed, smooth field-weakening above
+  // Constant-torque up to ~75% base speed, smooth field-weakening above, bounded by Kirchhoff's Voltage Law (I <= (V_bus - E_bemf) / R_LL)
   const baseFrac = 0.75;
   const fwScale = effectiveFrac > baseFrac ? baseFrac / effectiveFrac : 1.0;
-  const phaseCurrentA = Math.min(
+  const requestedCurrentA = Math.min(
     params.maxCurrentA,
     params.maxCurrentA * (0.05 + 0.91 * Math.pow(thr / 100, 1.05)) * (0.45 + 0.55 * fwScale)
   );
-  // DC + AC proximity copper loss + inverter conduction (~105 C hot winding)
+  // Effective line-to-line resistance (2 * R_phase for 6-step BLDC DC-equivalent or 2 * R_phase at I_eq = sqrt(3)/2 * I_ph,pk for SVPWM PMSM)
   const rOhm = (params.phaseResistanceMohm / 1000) * (1.2 + 0.0003 * electricalFreqHz);
-  const copperLossW = 1.5 * phaseCurrentA * phaseCurrentA * rOhm;
+  const rLineLineOhm = 2.0 * rOhm;
+  const backEmfV = liveRpm / Math.max(1, params.kvRpmPerVolt);
+  const kvlMaxCurrentA = Math.max(0, (params.busVoltageV - backEmfV) / Math.max(1e-4, rLineLineOhm));
+  const phaseCurrentA = Math.min(requestedCurrentA, kvlMaxCurrentA);
+  const copperLossW = phaseCurrentA * phaseCurrentA * rLineLineOhm;
 
-  // Steinmetz iron hysteresis + eddy-current core loss + bearing/windage loss
+  // Steinmetz iron hysteresis + eddy-current core loss & actual speed-dependent bearing/windage loss
   const massCoreKg = params.dryMassKg * 0.45;
   const coreLossW =
-    massCoreKg * (0.062 * electricalFreqHz + 0.000028 * electricalFreqHz * electricalFreqHz) +
-    0.004 * params.busVoltageV * phaseCurrentA;
+    massCoreKg * (0.062 * electricalFreqHz + 0.000028 * electricalFreqHz * electricalFreqHz);
   const mechLossW =
-    0.006 * noLoadRpm * Math.pow(effectiveFrac, 2.2) * (params.statorOuterDiaMm / 100);
+    0.006 * liveRpm * Math.pow(Math.min(1.5, liveRpm / 10000), 1.2) * (params.statorOuterDiaMm / 100);
 
   const emTorqueNm = ktNmPerA * phaseCurrentA;
   const emPowerW = emTorqueNm * omega;
-  const shaftPowerW = Math.max(0, emPowerW - coreLossW - mechLossW);
-  const inputPowerW = shaftPowerW + copperLossW + coreLossW + mechLossW;
+  // IEEE Std 112 Method B stray-load + PWM inverter harmonic loss (~1.2% of electromagnetic power)
+  const strayLossW = 0.012 * emPowerW;
+  const shaftPowerW = Math.max(0, emPowerW - coreLossW - mechLossW - strayLossW);
+  const inputPowerW = emPowerW + copperLossW;
 
   const shaftPowerKw = shaftPowerW / 1000;
   const shaftPowerHp = shaftPowerW / 745.69987;
@@ -269,9 +274,11 @@ export function computeElectricMotorOperatingPoint(
         ? params.statorOuterDiaMm * 0.96
         : params.statorOuterDiaMm * 0.64;
   const rotorTipSpeedMs = omega * (rotorDiaMm / 2000);
-  const totalLossW = copperLossW + coreLossW + mechLossW;
-  const surfaceScale = Math.max(0.2, (params.statorOuterDiaMm * params.stackLengthMm) / 30000);
-  const windingTempC = Math.min(220, 28 + (totalLossW / (52 * surfaceScale)));
+  const totalLossW = copperLossW + coreLossW + mechLossW + strayLossW;
+  const surfaceAreaRatio = (params.statorOuterDiaMm * params.stackLengthMm) / 30000;
+  const coolingCoeff =
+    params.topology === 'bldc_outrunner' ? 60 * Math.max(0.08, surfaceAreaRatio) : 95 * Math.max(0.12, surfaceAreaRatio);
+  const windingTempC = Math.min(220, 25 + totalLossW / coolingCoeff);
 
   return {
     liveRpm,
@@ -309,6 +316,19 @@ export function evaluateElectricMotorHealth(params: ElectricMotorParams): System
         : 'Permanent magnet rotor must have an even pole count (N/S pairs).',
     recommendedRange: 'Even integer (2 to 56)',
     reference: 'Hanselman Brushless PM Motor Design Ch. 3',
+  };
+
+  fields.statorSlots = {
+    key: 'statorSlots',
+    label: '3-Phase Stator Slots',
+    status: params.statorSlots >= 3 && params.statorSlots % 3 === 0 ? 'optimal' : 'critical',
+    badgeText: params.statorSlots % 3 === 0 ? 'OPTIMAL' : 'INVALID SLOTS',
+    reason:
+      params.statorSlots % 3 === 0
+        ? `Balanced 3-phase winding symmetry (${params.statorSlots / 3} slots per phase).`
+        : 'Balanced 3-phase BLDC/PMSM stator slot count must be a multiple of 3.',
+    recommendedRange: 'Multiple of 3 (6 to 72)',
+    reference: 'Hanselman Ch. 4 3-Phase Winding Symmetry',
   };
 
   const systemChecks: ParameterHealthCheck[] = [

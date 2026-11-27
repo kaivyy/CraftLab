@@ -100,7 +100,8 @@ function createLoftedAirfoilSurface(opts: {
     }
   }
 
-  // Stitch side quads between consecutive span stations
+  // Stitch side quads between consecutive span stations (flip winding when lofting in +Z so outward normals face outward)
+  const flipWinding = !opts.isVertical && opts.tipZ > opts.rootZ;
   for (let s = 0; s < spanStations; s++) {
     const rowA = s * ringPoints;
     const rowB = (s + 1) * ringPoints;
@@ -110,7 +111,11 @@ function createLoftedAirfoilSurface(opts: {
       const b = rowA + pNext;
       const c = rowB + pNext;
       const d = rowB + p;
-      indices.push(a, b, c, a, c, d);
+      if (flipWinding) {
+        indices.push(a, d, c, a, c, b);
+      } else {
+        indices.push(a, b, c, a, c, d);
+      }
     }
   }
 
@@ -119,7 +124,11 @@ function createLoftedAirfoilSurface(opts: {
   positions.push(opts.rootX + opts.rootChord * 0.45, opts.rootY, opts.rootZ);
   for (let p = 0; p < ringPoints; p++) {
     const pNext = (p + 1) % ringPoints;
-    indices.push(rootCenterIdx, pNext, p);
+    if (flipWinding) {
+      indices.push(rootCenterIdx, p, pNext);
+    } else {
+      indices.push(rootCenterIdx, pNext, p);
+    }
   }
 
   const tipStart = spanStations * ringPoints;
@@ -127,7 +136,11 @@ function createLoftedAirfoilSurface(opts: {
   positions.push(opts.tipX + opts.tipChord * 0.45, opts.tipY, opts.tipZ);
   for (let p = 0; p < ringPoints; p++) {
     const pNext = (p + 1) % ringPoints;
-    indices.push(tipCenterIdx, tipStart + p, tipStart + pNext);
+    if (flipWinding) {
+      indices.push(tipCenterIdx, tipStart + pNext, tipStart + p);
+    } else {
+      indices.push(tipCenterIdx, tipStart + p, tipStart + pNext);
+    }
   }
 
   const geometry = new THREE.BufferGeometry();

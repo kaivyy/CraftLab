@@ -83,67 +83,100 @@ export type EngineSectionId =
 
 export type EngineFocusIsolation = 'isolate_only' | 'ghost_context';
 
-export const ENGINE_SECTION_LABELS: Record<
+import { pickLang, type AppLanguage } from '@/core/i18n/lang';
+
+export function getEngineSectionLabels(
+  lang: AppLanguage = 'en'
+): Record<
   EngineSectionId,
   { code: string; label: string; shortLabel: string; station: string; description: string }
-> = {
-  all: {
-    code: 'ALL',
-    label: 'Semua Bagian (Bare Engine)',
-    shortLabel: 'Semua',
-    station: 'Full Core',
-    description: 'Displays the entire jet engine core across all stations.',
-  },
-  sec_a_inlet_fan: {
-    code: 'A',
-    label: 'Bagian A: Fan / Impeller Inlet (St. 1-2)',
-    shortLabel: 'A: Fan/Inlet',
-    station: 'St. 1-2',
-    description: 'Front intake flowpath, inlet guide vanes, and LP fan / front impeller stage.',
-  },
-  sec_b_compressor: {
-    code: 'B',
-    label: 'Bagian B: Compressor & Diffuser (St. 2.5-3)',
-    shortLabel: 'B: Compressor',
-    station: 'St. 2.5-3',
-    description: 'High-pressure compression rotor stages and diffuser / stator vanes.',
-  },
-  sec_c_combustor: {
-    code: 'C',
-    label: 'Bagian C: Core Thermal & Fuel Ring (St. 3-4)',
-    shortLabel: 'C: Combustor',
-    station: 'St. 3-4',
-    description: 'Conceptual heat-addition thermal zone and internal fuel manifold envelope.',
-  },
-  sec_d_turbine: {
-    code: 'D',
-    label: 'Bagian D: Turbine Rotor & NGV (St. 4-5)',
-    shortLabel: 'D: Turbine',
-    station: 'St. 4-5',
-    description: 'Nozzle guide vanes (NGV) and axial turbine rotor stages driving the compressor.',
-  },
-  sec_e_shaft_bearings: {
-    code: 'E',
-    label: 'Bagian E: Main Shaft & Bearings',
-    shortLabel: 'E: Shaft/Brg',
-    station: 'Rotor Axis',
-    description: 'Concentric rotor shaft(s), structural bearing housings, and support frames.',
-  },
-  sec_f_nozzle: {
-    code: 'F',
-    label: 'Bagian F: Exhaust & Vectoring Nozzle (St. 6-8)',
-    shortLabel: 'F: Nozzle',
-    station: 'St. 6-8',
-    description: 'Tailcone, augmentor/mixer section, and convergent exhaust nozzle.',
-  },
-  sec_g_accessories: {
-    code: 'G',
-    label: 'Bagian G: Electrical (ECU) & Fuel System',
-    shortLabel: 'G: Fuel & ECU',
-    station: 'External Bus',
-    description: 'ECU controller, battery pack, RPM/EGT harnesses, and external fuel pump/tank envelopes.',
-  },
-};
+> {
+  const isId = lang === 'id';
+  return {
+    all: {
+      code: 'ALL',
+      label: isId ? 'Semua Bagian (Mesin Polos)' : 'All Sections (Bare Engine)',
+      shortLabel: isId ? 'Semua' : 'All',
+      station: 'Full Core',
+      description: isId
+        ? 'Menampilkan seluruh inti mesin jet lintas semua stasiun.'
+        : 'Displays the entire jet engine core across all stations.',
+    },
+    sec_a_inlet_fan: {
+      code: 'A',
+      label: isId ? 'Bagian A: Fan / Impeller Inlet (St. 1-2)' : 'Section A: Fan / Impeller Inlet (St. 1-2)',
+      shortLabel: 'A: Fan/Inlet',
+      station: 'St. 1-2',
+      description: isId
+        ? 'Alur masuk depan, sudu pengarah masuk, serta kipas LP / impeller depan.'
+        : 'Front intake flowpath, inlet guide vanes, and LP fan / front impeller stage.',
+    },
+    sec_b_compressor: {
+      code: 'B',
+      label: isId
+        ? 'Bagian B: Kompresor & Diffuser (St. 2.5-3)'
+        : 'Section B: Compressor & Diffuser (St. 2.5-3)',
+      shortLabel: isId ? 'B: Kompresor' : 'B: Compressor',
+      station: 'St. 2.5-3',
+      description: isId
+        ? 'Tingkat rotor kompresi bertekanan tinggi dan sudu diffuser / stator.'
+        : 'High-pressure compression rotor stages and diffuser / stator vanes.',
+    },
+    sec_c_combustor: {
+      code: 'C',
+      label: isId
+        ? 'Bagian C: Inti Termal & Cincin Bahan Bakar (St. 3-4)'
+        : 'Section C: Core Thermal & Fuel Ring (St. 3-4)',
+      shortLabel: 'C: Combustor',
+      station: 'St. 3-4',
+      description: isId
+        ? 'Zona termal penambahan panas konseptual dan selubung manifold bahan bakar internal.'
+        : 'Conceptual heat-addition thermal zone and internal fuel manifold envelope.',
+    },
+    sec_d_turbine: {
+      code: 'D',
+      label: isId ? 'Bagian D: Rotor Turbin & NGV (St. 4-5)' : 'Section D: Turbine Rotor & NGV (St. 4-5)',
+      shortLabel: isId ? 'D: Turbin' : 'D: Turbine',
+      station: 'St. 4-5',
+      description: isId
+        ? 'Nozzle guide vanes (NGV) dan tingkat rotor turbin aksial penggerak kompresor.'
+        : 'Nozzle guide vanes (NGV) and axial turbine rotor stages driving the compressor.',
+    },
+    sec_e_shaft_bearings: {
+      code: 'E',
+      label: isId ? 'Bagian E: Poros Utama & Bantalan' : 'Section E: Main Shaft & Bearings',
+      shortLabel: 'E: Shaft/Brg',
+      station: 'Rotor Axis',
+      description: isId
+        ? 'Poros rotor konsentris, rumah bantalan struktural, dan rangka penopang.'
+        : 'Concentric rotor shaft(s), structural bearing housings, and support frames.',
+    },
+    sec_f_nozzle: {
+      code: 'F',
+      label: isId
+        ? 'Bagian F: Knalpot & Nosel Vektor (St. 6-8)'
+        : 'Section F: Exhaust & Vectoring Nozzle (St. 6-8)',
+      shortLabel: 'F: Nozzle',
+      station: 'St. 6-8',
+      description: isId
+        ? 'Tailcone, seksi augmentor/mixer, dan nosel buang konvergen.'
+        : 'Tailcone, augmentor/mixer section, and convergent exhaust nozzle.',
+    },
+    sec_g_accessories: {
+      code: 'G',
+      label: isId
+        ? 'Bagian G: Sistem Kelistrikan (ECU) & Bahan Bakar'
+        : 'Section G: Electrical (ECU) & Fuel System',
+      shortLabel: 'G: Fuel & ECU',
+      station: 'External Bus',
+      description: isId
+        ? 'Kontroler ECU, paket baterai, kabel sensor RPM/EGT, serta pompa dan tangki bahan bakar eksternal.'
+        : 'ECU controller, battery pack, RPM/EGT harnesses, and external fuel pump/tank envelopes.',
+    },
+  };
+}
+
+export const ENGINE_SECTION_LABELS = getEngineSectionLabels('en');
 
 export interface Kj66BenchmarkData {
   thrustN: number;
@@ -313,34 +346,39 @@ function tempFromEnthalpy(hTarget: number, far = 0): number {
   return 0.5 * (lo + hi);
 }
 
-function lookupIso286ShaftFit(diameterMm: number): {
+function lookupIso286ShaftFit(
+  shaftDiameterMm: number,
+  housingBoreMm = shaftDiameterMm
+): {
   isoShaftFitCode: string;
   isoHousingFitCode: string;
 } {
   let h5 = -11;
   let js5 = 5.5;
-  let H6 = 16;
-  if (diameterMm <= 3) {
+  if (shaftDiameterMm <= 3) {
     h5 = -4;
     js5 = 2.0;
-    H6 = 6;
-  } else if (diameterMm <= 6) {
+  } else if (shaftDiameterMm <= 6) {
     h5 = -5;
     js5 = 2.5;
-    H6 = 8;
-  } else if (diameterMm <= 10) {
+  } else if (shaftDiameterMm <= 10) {
     h5 = -6;
     js5 = 3.0;
-    H6 = 9;
-  } else if (diameterMm <= 18) {
+  } else if (shaftDiameterMm <= 18) {
     h5 = -8;
     js5 = 4.0;
-    H6 = 11;
-  } else if (diameterMm <= 30) {
+  } else if (shaftDiameterMm <= 30) {
     h5 = -9;
     js5 = 4.5;
-    H6 = 13;
   }
+
+  let H6 = 16;
+  if (housingBoreMm <= 3) H6 = 6;
+  else if (housingBoreMm <= 6) H6 = 8;
+  else if (housingBoreMm <= 10) H6 = 9;
+  else if (housingBoreMm <= 18) H6 = 11;
+  else if (housingBoreMm <= 30) H6 = 13;
+
   return {
     isoShaftFitCode: `ISO 286-2 h5 (0/${h5} um) / JS5 (+/-${js5.toFixed(1)} um)`,
     isoHousingFitCode: `ISO 286-2 H6 (+${H6}/0 um)`,
@@ -546,7 +584,7 @@ export function computeJetEngineCycleAndGeometry(
   // Multi-stage turbine solidity & Zweifel (1945) blade loading coefficient
   const dMeanTurbM = dtM * 0.83;
   const turbStageFactor = Math.pow(Math.max(1, params.turbineStages), 0.24);
-  const turbChordM = ((0.145 * dcM) / turbStageFactor) * chordScale;
+  const turbChordM = ((0.145 * dtM) / turbStageFactor) * chordScale;
   const turbineSolidity =
     (params.turbineBladeCount * turbChordM * pitchCos) / Math.max(1e-6, Math.PI * dMeanTurbM);
   const zweifelCoefficient = 1.18 / Math.max(0.25, turbineSolidity);
@@ -576,7 +614,7 @@ export function computeJetEngineCycleAndGeometry(
   const t03s = tempFromEnthalpy(hAir(t0) + dhComp * etaComp, 0.0);
   const cpCompMean = cpAir(0.5 * (t0 + compressorExitTempK));
   const gamComp = cpCompMean / (cpCompMean - R_AIR);
-  const overallPressureRatio = Math.pow(Math.max(1.01, t03s / t0), gamComp / (gamComp - 1));
+  const overallPressureRatio = Math.pow(Math.max(1.0001, t03s / t0), gamComp / (gamComp - 1));
   const p03 = p0 * 0.99 * overallPressureRatio;
 
   // Bearing carrier, shaft tunnel & combustor 1D screening (CORE/core/assembly.py + combustor.py)
@@ -635,7 +673,7 @@ export function computeJetEngineCycleAndGeometry(
   // SKF / Palmgren 2-bearing hybrid ceramic friction + turbine disc windage (CORE/core/engine_match.py)
   const dmMm = 0.5 * (params.shaftDiameterMm + bearingOuterDiaMm);
   const m0Bearing = 1.7 * Math.pow(8.0 * params.designRpm, 2 / 3) * Math.pow(dmMm, 3) * 1e-7;
-  const m1Bearing = 0.5 * 0.0015 * 45.0 * params.shaftDiameterMm;
+  const m1Bearing = 0.5 * 0.0015 * 45.0 * dmMm;
   const bearingFrictionPowerW = 2.0 * (m0Bearing + m1Bearing) * 1e-3 * omega;
   const rHubTMPre = 0.5 * dtM * 0.56;
   const rhoCavity = 0.5 * rho3Cold;
@@ -662,26 +700,32 @@ export function computeJetEngineCycleAndGeometry(
   const p05 = p04 * Math.pow(Math.max(0.1, t05s / params.turbineInletTempK), gamGas / (gamGas - 1));
   const egtCelsius = Math.round(t05K - 273.15);
 
-  // Exact choked / unchoked convergent nozzle expansion (Cv = 0.97)
+  // Non-isentropic choked / unchoked convergent nozzle expansion (Cv = 0.97, eta_n = Cv^2)
   const nozzlePressureRatio = p05 / p0;
-  const nprCrit = Math.pow((gamGas + 1) / 2, gamGas / (gamGas - 1));
   const nozzleCv = 0.97;
+  const etaNoz = nozzleCv * nozzleCv;
+  const nprCrit = Math.pow(
+    Math.max(1.01, 1 - (gamGas - 1) / (etaNoz * (gamGas + 1))),
+    -gamGas / (gamGas - 1)
+  );
   const mdotTot = airMassFlowKgS * (1 + fuelAirRatio);
   const a8 = (Math.PI / 4) * dnM * dnM;
-  let exhaustVelocityMs = 0;
-  let rawThrustN = 0;
-  let p8 = p0;
-  let t8 = t05K;
+  let exhaustVelocityMs: number;
+  let rawThrustN: number;
+  let p8: number;
+  let t8: number;
   const nozzleChoked = nozzlePressureRatio >= nprCrit;
   if (nozzleChoked) {
     p8 = p05 / nprCrit;
     t8 = t05K * (2 / (gamGas + 1));
-    exhaustVelocityMs = nozzleCv * Math.sqrt(gamGas * R_AIR * t8);
-    rawThrustN = mdotTot * exhaustVelocityMs + (p8 - p0) * a8;
+    exhaustVelocityMs = Math.sqrt(gamGas * R_AIR * t8);
+    const rho8 = p8 / (R_AIR * t8);
+    const a8Eff = Math.min(a8, mdotTot / Math.max(1e-6, rho8 * exhaustVelocityMs));
+    rawThrustN = nozzleCv * (mdotTot * exhaustVelocityMs) + (p8 - p0) * a8Eff;
   } else {
     p8 = p0;
     const t8s = t05K * Math.pow(Math.min(1, p0 / p05), (gamGas - 1) / gamGas);
-    t8 = t05K - nozzleCv * nozzleCv * (t05K - t8s);
+    t8 = t05K - etaNoz * (t05K - t8s);
     exhaustVelocityMs = Math.sqrt(Math.max(0, 2 * cpGas * (t05K - t8)));
     rawThrustN = mdotTot * exhaustVelocityMs;
   }
@@ -718,7 +762,7 @@ export function computeJetEngineCycleAndGeometry(
   const rotorMassKg = mShaftKg + mCompKg + mTurbKg;
   const rotorMassG = rotorMassKg * 1000;
 
-  // Exact Euler-Bernoulli 1st shaft bending mode + CORE M32 lumped bearing-series mode
+  // Euler-Bernoulli 1st shaft bending mode (eigenvalue 3.65 for semi-rigid duplex angular-contact bearing preloaded ends, between pinned-pinned pi and pinned-clamped 3.927)
   const eSteel = 205e9;
   const rhoSteel = 7850;
   const iShaft = (Math.PI / 64) * Math.pow(dShaftM, 4);
@@ -752,7 +796,7 @@ export function computeJetEngineCycleAndGeometry(
   const drTh = 13.5e-6 * rTurbM * Math.max(0, tTipMetal - 293.15);
   const drCf = ((1 - 0.29) * 7913 * omega * omega * Math.pow(rHubTM, 3)) / (4 * 175e9);
   const drBlade =
-    (7913 * omega * omega * (rTurbM * rTurbM - rHubTM * rHubTM) * 0.5 * (rTurbM - rHubTM)) / (175e9 * 2);
+    (7913 * omega * omega * Math.pow(rTurbM - rHubTM, 2) * (2 * rTurbM + rHubTM)) / (6 * 175e9);
   const drShroud =
     14.0e-6 * (rTurbM + params.tipClearanceMm / 1000) * Math.max(0, tShroud - 293.15);
   const thermalExpansionClearanceMm = Math.max(0.02, (drTh + drCf + drBlade - drShroud) * 1000);
@@ -764,7 +808,10 @@ export function computeJetEngineCycleAndGeometry(
   const isoBalancePerPlaneGmm = Number((isoBalanceMaxUnbalanceGmm * 0.5).toFixed(4));
 
   // Dynamic ISO 286-2 & ISO 2768-1 Fine tolerances
-  const { isoShaftFitCode, isoHousingFitCode } = lookupIso286ShaftFit(params.shaftDiameterMm);
+  const { isoShaftFitCode, isoHousingFitCode } = lookupIso286ShaftFit(
+    params.shaftDiameterMm,
+    bearingOuterDiaMm
+  );
   const isoCasingToleranceMm = lookupIso2768FineMm(params.outerDiameterMm);
   const isoLengthToleranceMm = lookupIso2768FineMm(params.engineLengthMm);
 
@@ -778,7 +825,8 @@ export function computeJetEngineCycleAndGeometry(
   const turbineTipSpeedMs = turbTipSpeedMs;
   const turbAnnulusAreaM2 = (Math.PI / 4) * dtM * dtM * (1 - 0.56 * 0.56);
   const turbineAn2 = turbAnnulusAreaM2 * params.designRpm * params.designRpm;
-  const sigmaAvgPa = (2810 * tipSpeedMs * tipSpeedMs) / 3; // 7075-T6 solid disc Robinson avg tangential stress
+  const sigmaAvgPa =
+    (2810 * omega * omega * (rCompM * rCompM + rCompM * rShaftM + rShaftM * rShaftM)) / 3; // 7075-T6 bored disc Robinson avg tangential stress
   const impellerBurstMargin = Math.sqrt((0.85 * 572e6) / Math.max(1e3, sigmaAvgPa));
   // Self-sustaining idle RPM from shaft power balance (P_turb >= P_comp + P_brg + P_wind) & OPR >= 1.12
   let loIdle = 0.22;
@@ -1004,6 +1052,8 @@ export function computeJetEngineOperatingPoint(
     ...raw,
     idleSpoolFraction: designBase.idleSpoolFraction,
     selfSustainingIdleRpm: designBase.selfSustainingIdleRpm,
+    isoBalanceMaxUnbalanceGmm: designBase.isoBalanceMaxUnbalanceGmm,
+    isoBalancePerPlaneGmm: designBase.isoBalancePerPlaneGmm,
     deHallerRatio,
     zweifelCoefficient,
   };
@@ -1081,7 +1131,8 @@ function checkRange(opts: {
 }
 
 export function evaluateJetEngineHealth(
-  params: JetEngineDesignParams
+  params: JetEngineDesignParams,
+  lang: AppLanguage = 'en'
 ): SystemDesignHealth {
   const calc = computeJetEngineCycleAndGeometry(params);
   const fields: Record<string, ParameterHealthCheck> = {};
@@ -1327,7 +1378,7 @@ export function evaluateJetEngineHealth(
     optMin: Math.round(params.engineLengthMm * 0.34),
     optMax: Math.round(params.engineLengthMm * 0.62),
     critMin: 60,
-    critMax: Math.max(200, params.engineLengthMm - 30),
+    critMax: Math.min(200, Math.max(80, params.engineLengthMm - 30)),
     lowMsg: 'Short bearing span reduces bending lever arm resistance to rotor unbalance.',
     overMsg: 'Long bearing span sharply drops 1st critical whirl frequency (N_crit ~ 1/L^1.5).',
     reference: 'Rao Rotor Dynamics Bearing Span & Overhung Moment Spacing',
@@ -1686,8 +1737,16 @@ export function evaluateJetEngineHealth(
         currentValue: params.hubTipRatio,
         suggestedValue: hubRec,
         unit: '-',
-        actionText: `Naikkan Inlet Hub-to-Tip Ratio dari ${params.hubTipRatio.toFixed(2)} ke ${hubRec.toFixed(2)}`,
-        rationale: `Dengan ${params.compressorBladeCount} bilah, kenaikan hub-to-tip ratio memperkecil tinggi saluran anulus agar soliditas rata-rata sigma >= 1.20 dan de Haller W2/W1 >= 0.72 tetap terjaga.`,
+        actionText: pickLang(
+          lang,
+          `Increase Inlet Hub-to-Tip Ratio from ${params.hubTipRatio.toFixed(2)} to ${hubRec.toFixed(2)}`,
+          `Naikkan Inlet Hub-to-Tip Ratio dari ${params.hubTipRatio.toFixed(2)} ke ${hubRec.toFixed(2)}`
+        ),
+        rationale: pickLang(
+          lang,
+          `With ${params.compressorBladeCount} blades, raising the hub-to-tip ratio narrows annulus height so mean solidity sigma >= 1.20 and de Haller W2/W1 >= 0.72 are preserved.`,
+          `Dengan ${params.compressorBladeCount} bilah, kenaikan hub-to-tip ratio memperkecil tinggi saluran anulus agar soliditas rata-rata sigma >= 1.20 dan de Haller W2/W1 >= 0.72 tetap terjaga.`
+        ),
         journalReference: 'Lieblein (1953) NACA RM E53D01 & de Haller (1953) Diffusion Limit',
       });
     }
@@ -1704,12 +1763,28 @@ export function evaluateJetEngineHealth(
       unit: 'stg',
       actionText:
         stageRec === 1
-          ? `Turunkan Compressor Stage Count dari ${params.compressorStages} ke 1 stg (wide-chord impeller)`
-          : `Naikkan Compressor Stage Count dari ${params.compressorStages} ke 2 stg`,
+          ? pickLang(
+              lang,
+              `Reduce Compressor Stage Count from ${params.compressorStages} to 1 stg (wide-chord impeller)`,
+              `Turunkan Compressor Stage Count dari ${params.compressorStages} ke 1 stg (wide-chord impeller)`
+            )
+          : pickLang(
+              lang,
+              `Increase Compressor Stage Count from ${params.compressorStages} to 2 stg`,
+              `Naikkan Compressor Stage Count dari ${params.compressorStages} ke 2 stg`
+            ),
       rationale:
         stageRec === 1
-          ? `Untuk ${params.compressorBladeCount} bilah, konfigurasi 1 tingkat wide-chord memiliki panjang chord aksial lebih besar sehingga soliditas tetap di atas ambang stall de Haller.`
-          : `Membagi beban entalpi Delta_h0c ke 2 tingkat kompresor agar defleksi per tingkat tidak memicu separasi aliran pada jumlah bilah ${params.compressorBladeCount}.`,
+          ? pickLang(
+              lang,
+              `For ${params.compressorBladeCount} blades, a 1-stage wide-chord impeller provides longer axial chord so solidity remains above the de Haller stall limit.`,
+              `Untuk ${params.compressorBladeCount} bilah, konfigurasi 1 tingkat wide-chord memiliki panjang chord aksial lebih besar sehingga soliditas tetap di atas ambang stall de Haller.`
+            )
+          : pickLang(
+              lang,
+              `Splits enthalpy rise Delta_h0c across 2 compressor stages so deflection per stage does not stall at ${params.compressorBladeCount} blades.`,
+              `Membagi beban entalpi Delta_h0c ke 2 tingkat kompresor agar defleksi per tingkat tidak memicu separasi aliran pada jumlah bilah ${params.compressorBladeCount}.`
+            ),
       journalReference: 'Saravanamuttoo et al. Gas Turbine Theory Ch. 5 Stage Loading',
     });
 
@@ -1725,8 +1800,16 @@ export function evaluateJetEngineHealth(
           currentValue: params.compressorDiameterMm,
           suggestedValue: compDiaRec,
           unit: 'mm',
-          actionText: `Turunkan Compressor Tip Diameter dari ${params.compressorDiameterMm} ke ${compDiaRec} mm`,
-          rationale: `Mempertahankan jarak pitch keliling s = pi * D_m / Z_c agar rasio pitch-to-chord tetap optimal untuk impeler ${params.compressorBladeCount} bilah.`,
+          actionText: pickLang(
+            lang,
+            `Reduce Compressor Tip Diameter from ${params.compressorDiameterMm} to ${compDiaRec} mm`,
+            `Turunkan Compressor Tip Diameter dari ${params.compressorDiameterMm} ke ${compDiaRec} mm`
+          ),
+          rationale: pickLang(
+            lang,
+            `Maintains circumferential pitch spacing s = pi * D_m / Z_c so pitch-to-chord stays optimal for a ${params.compressorBladeCount}-blade impeller.`,
+            `Mempertahankan jarak pitch keliling s = pi * D_m / Z_c agar rasio pitch-to-chord tetap optimal untuk impeler ${params.compressorBladeCount} bilah.`
+          ),
           journalReference: 'KJ-66 Micro-Turbojet Geometry (Proc. IMechE Part G)',
         });
       }
@@ -1742,8 +1825,16 @@ export function evaluateJetEngineHealth(
         currentValue: params.diffuserVaneCount,
         suggestedValue: 13,
         unit: 'vanes',
-        actionText: `Ubah Diffuser Stator Vane Count dari ${params.diffuserVaneCount} ke 13 vanes`,
-        rationale: `Menghindari faktor persekutuan gcd(${params.compressorBladeCount}, ${params.diffuserVaneCount}) > 1 untuk meredam eksitasi harmonik akustik rotor-stator.`,
+        actionText: pickLang(
+          lang,
+          `Change Diffuser Stator Vane Count from ${params.diffuserVaneCount} to 13 vanes`,
+          `Ubah Diffuser Stator Vane Count dari ${params.diffuserVaneCount} ke 13 vanes`
+        ),
+        rationale: pickLang(
+          lang,
+          `Avoids common factor gcd(${params.compressorBladeCount}, ${params.diffuserVaneCount}) > 1 to suppress rotor-stator acoustic harmonic excitation.`,
+          `Menghindari faktor persekutuan gcd(${params.compressorBladeCount}, ${params.diffuserVaneCount}) > 1 untuk meredam eksitasi harmonik akustik rotor-stator.`
+        ),
         journalReference: 'Tyler & Sofrin (1962) SAE Trans. Vol. 70 Rotor-Stator Mode Coupling',
       });
     }
@@ -1758,8 +1849,16 @@ export function evaluateJetEngineHealth(
         currentValue: params.hubTipRatio,
         suggestedValue: 0.38,
         unit: '-',
-        actionText: `Turunkan Inlet Hub-to-Tip Ratio dari ${params.hubTipRatio.toFixed(2)} ke 0.38`,
-        rationale: `Jumlah bilah tinggi (${params.compressorBladeCount}) menambah sumbatan tenggorokan (throat blockage); penurunan hub ratio memperluas area masuk udara.`,
+        actionText: pickLang(
+          lang,
+          `Reduce Inlet Hub-to-Tip Ratio from ${params.hubTipRatio.toFixed(2)} to 0.38`,
+          `Turunkan Inlet Hub-to-Tip Ratio dari ${params.hubTipRatio.toFixed(2)} ke 0.38`
+        ),
+        rationale: pickLang(
+          lang,
+          `High blade count (${params.compressorBladeCount}) adds throat blockage; lowering hub ratio opens inlet flow area.`,
+          `Jumlah bilah tinggi (${params.compressorBladeCount}) menambah sumbatan tenggorokan (throat blockage); penurunan hub ratio memperluas area masuk udara.`
+        ),
         journalReference: 'Saravanamuttoo Gas Turbine Theory Ch. 5 Annulus Blockage',
       });
     }
@@ -1777,8 +1876,16 @@ export function evaluateJetEngineHealth(
         currentValue: params.compressorDiameterMm,
         suggestedValue: compDiaHighRec,
         unit: 'mm',
-        actionText: `Naikkan Compressor Tip Diameter dari ${params.compressorDiameterMm} ke ${compDiaHighRec} mm`,
-        rationale: `Memberikan keliling saluran lebih lebar agar viskositas dan hambatan profil ${params.compressorBladeCount} bilah tidak mencekik aliran massa.`,
+        actionText: pickLang(
+          lang,
+          `Increase Compressor Tip Diameter from ${params.compressorDiameterMm} to ${compDiaHighRec} mm`,
+          `Naikkan Compressor Tip Diameter dari ${params.compressorDiameterMm} ke ${compDiaHighRec} mm`
+        ),
+        rationale: pickLang(
+          lang,
+          `Provides wider annulus perimeter so profile drag of ${params.compressorBladeCount} blades does not choke mass flow.`,
+          `Memberikan keliling saluran lebih lebar agar viskositas dan hambatan profil ${params.compressorBladeCount} bilah tidak mencekik aliran massa.`
+        ),
         journalReference: 'Saravanamuttoo Gas Turbine Theory Ch. 5 Tip Sizing',
       });
     }
@@ -1799,8 +1906,16 @@ export function evaluateJetEngineHealth(
         currentValue: params.compressorBladeCount,
         suggestedValue: recBladesForStage,
         unit: 'blades',
-        actionText: `${recBladesForStage > params.compressorBladeCount ? 'Naikkan' : 'Turunkan'} Compressor Blade Count dari ${params.compressorBladeCount} ke ${recBladesForStage} blades`,
-        rationale: `Pada konfigurasi ${params.compressorStages} tingkat (bagian baling-baling), jumlah ${recBladesForStage} bilah menjaga soliditas per baris pada zona optimal de Haller.`,
+        actionText: pickLang(
+          lang,
+          `${recBladesForStage > params.compressorBladeCount ? 'Increase' : 'Reduce'} Compressor Blade Count from ${params.compressorBladeCount} to ${recBladesForStage} blades`,
+          `${recBladesForStage > params.compressorBladeCount ? 'Naikkan' : 'Turunkan'} Compressor Blade Count dari ${params.compressorBladeCount} ke ${recBladesForStage} blades`
+        ),
+        rationale: pickLang(
+          lang,
+          `At ${params.compressorStages} compressor stage(s), ${recBladesForStage} blades keep per-row solidity inside the optimal de Haller window.`,
+          `Pada konfigurasi ${params.compressorStages} tingkat (bagian baling-baling), jumlah ${recBladesForStage} bilah menjaga soliditas per baris pada zona optimal de Haller.`
+        ),
         journalReference: 'Saravanamuttoo Ch. 5 Multi-Stage Axial Solidity Scaling',
       });
     }
@@ -1817,8 +1932,16 @@ export function evaluateJetEngineHealth(
       currentValue: params.fuelInjectorCount,
       suggestedValue: idealInjectors,
       unit: 'ports',
-      actionText: `Sesuaikan Fuel Ring Injector Ports dari ${params.fuelInjectorCount} ke ${idealInjectors} ports`,
-      rationale: `Menjaga jarak keliling antar nozel sekitar 33 mm agar pencampuran kabut bahan bakar seragam dan EGT di muka turbin tidak berpola panas tajam.`,
+      actionText: pickLang(
+        lang,
+        `Adjust Fuel Ring Injector Ports from ${params.fuelInjectorCount} to ${idealInjectors} ports`,
+        `Sesuaikan Fuel Ring Injector Ports dari ${params.fuelInjectorCount} ke ${idealInjectors} ports`
+      ),
+      rationale: pickLang(
+        lang,
+        'Maintains ~33 mm circumferential spacing between nozzles for uniform fuel atomization and low EGT pattern factor.',
+        'Menjaga jarak keliling antar nozel sekitar 33 mm agar pencampuran kabut bahan bakar seragam dan EGT di muka turbin tidak berpola panas tajam.'
+      ),
       journalReference: 'Lefebvre & Ballal (2010) Gas Turbine Combustion Ch. 10',
     });
 
@@ -1833,8 +1956,16 @@ export function evaluateJetEngineHealth(
         currentValue: params.fuelLineDiameterMm,
         suggestedValue: idealLineDia,
         unit: 'mm',
-        actionText: `Sesuaikan Fuel Supply Line Diameter dari ${params.fuelLineDiameterMm} ke ${idealLineDia} mm`,
-        rationale: `Menyeimbangkan penurunan tekanan jalur manifold dengan kapasitas aliran nozel pada ${params.fuelInjectorCount} titik injeksi.`,
+        actionText: pickLang(
+          lang,
+          `Adjust Fuel Supply Line Diameter from ${params.fuelLineDiameterMm} to ${idealLineDia} mm`,
+          `Sesuaikan Fuel Supply Line Diameter dari ${params.fuelLineDiameterMm} ke ${idealLineDia} mm`
+        ),
+        rationale: pickLang(
+          lang,
+          `Balances manifold feed pressure drop against injector flow capacity across ${params.fuelInjectorCount} ports.`,
+          `Menyeimbangkan penurunan tekanan jalur manifold dengan kapasitas aliran nozel pada ${params.fuelInjectorCount} titik injeksi.`
+        ),
         journalReference: 'Darcy-Weisbach Manifold Feed Continuity / Lefebvre Ch. 10',
       });
     }
@@ -1851,8 +1982,16 @@ export function evaluateJetEngineHealth(
         currentValue: params.turbineStages,
         suggestedValue: 2,
         unit: 'stg',
-        actionText: `Naikkan Turbine Stage Count dari ${params.turbineStages} ke 2 stg`,
-        rationale: `Jumlah bilah turbin ${params.turbineBladeCount} meningkatkan koefisien beban Zweifel (> 1.08); 2 tingkat turbin menurunkan beban aerodinamika per baris bilah.`,
+        actionText: pickLang(
+          lang,
+          `Increase Turbine Stage Count from ${params.turbineStages} to 2 stg`,
+          `Naikkan Turbine Stage Count dari ${params.turbineStages} ke 2 stg`
+        ),
+        rationale: pickLang(
+          lang,
+          `${params.turbineBladeCount} turbine blades raise Zweifel loading (> 1.08); 2 turbine stages reduce aerodynamic loading per row.`,
+          `Jumlah bilah turbin ${params.turbineBladeCount} meningkatkan koefisien beban Zweifel (> 1.08); 2 tingkat turbin menurunkan beban aerodinamika per baris bilah.`
+        ),
         journalReference: 'O. Zweifel (1945) Brown Boveri Review Vol. 32 (psi_Z <= 1.08)',
       });
     }
@@ -1868,8 +2007,16 @@ export function evaluateJetEngineHealth(
           currentValue: params.turbineNgvCount,
           suggestedValue: coprimeNgv,
           unit: 'vanes',
-          actionText: `Ubah Turbine NGV Vane Count dari ${params.turbineNgvCount} ke ${coprimeNgv} vanes`,
-          rationale: `Menghindari resonansi sinkron Campbell (gcd = ${gcd(params.turbineNgvCount, params.turbineBladeCount)}) menuju pasangan relatif prima.`,
+          actionText: pickLang(
+            lang,
+            `Change Turbine NGV Vane Count from ${params.turbineNgvCount} to ${coprimeNgv} vanes`,
+            `Ubah Turbine NGV Vane Count dari ${params.turbineNgvCount} ke ${coprimeNgv} vanes`
+          ),
+          rationale: pickLang(
+            lang,
+            `Eliminates synchronous Campbell resonance (gcd = ${gcd(params.turbineNgvCount, params.turbineBladeCount)}) using a coprime vane/blade pair.`,
+            `Menghindari resonansi sinkron Campbell (gcd = ${gcd(params.turbineNgvCount, params.turbineBladeCount)}) menuju pasangan relatif prima.`
+          ),
           journalReference: 'Campbell (1924) & Tyler & Sofrin (1962) Blade Excitation Criterion',
         });
       }
@@ -1888,8 +2035,16 @@ export function evaluateJetEngineHealth(
         currentValue: params.outerDiameterMm,
         suggestedValue: outerRec,
         unit: 'mm',
-        actionText: `${outerRec > params.outerDiameterMm ? 'Naikkan' : 'Sesuaikan'} Outer Casing Diameter dari ${params.outerDiameterMm} ke ${outerRec} mm`,
-        rationale: `Menjaga rasio selubung luar KJ-66 (D_outer / D_comp = 1.67) supaya diffuser radial memiliki ruang pemulihan tekanan statik yang cukup.`,
+        actionText: pickLang(
+          lang,
+          `${outerRec > params.outerDiameterMm ? 'Increase' : 'Adjust'} Outer Casing Diameter from ${params.outerDiameterMm} to ${outerRec} mm`,
+          `${outerRec > params.outerDiameterMm ? 'Naikkan' : 'Sesuaikan'} Outer Casing Diameter dari ${params.outerDiameterMm} ke ${outerRec} mm`
+        ),
+        rationale: pickLang(
+          lang,
+          'Preserves KJ-66 housing ratio (D_outer / D_comp = 1.67) so the radial diffuser has adequate static pressure recovery volume.',
+          'Menjaga rasio selubung luar KJ-66 (D_outer / D_comp = 1.67) supaya diffuser radial memiliki ruang pemulihan tekanan statik yang cukup.'
+        ),
         journalReference: 'KJ-66 Radial Diffuser Ratio D_outer/D_c = 1.67 (Proc. IMechE Part G)',
       });
     }
@@ -1905,8 +2060,16 @@ export function evaluateJetEngineHealth(
         currentValue: params.nozzleExitDiameterMm,
         suggestedValue: nozzleRec,
         unit: 'mm',
-        actionText: `${nozzleRec > params.nozzleExitDiameterMm ? 'Naikkan' : 'Sesuaikan'} Exhaust Nozzle Exit Dia. dari ${params.nozzleExitDiameterMm} ke ${nozzleRec} mm`,
-        rationale: `Menjaga pencocokan luas tenggorokan nosel konvergen (D_8 / D_2 = 0.85) agar back-pressure turbin tidak terlalu tinggi maupun kehilangan dorongan.`,
+        actionText: pickLang(
+          lang,
+          `${nozzleRec > params.nozzleExitDiameterMm ? 'Increase' : 'Adjust'} Exhaust Nozzle Exit Dia. from ${params.nozzleExitDiameterMm} to ${nozzleRec} mm`,
+          `${nozzleRec > params.nozzleExitDiameterMm ? 'Naikkan' : 'Sesuaikan'} Exhaust Nozzle Exit Dia. dari ${params.nozzleExitDiameterMm} ke ${nozzleRec} mm`
+        ),
+        rationale: pickLang(
+          lang,
+          'Maintains convergent nozzle throat matching (D_8 / D_2 = 0.85) to prevent turbine over-backpressure or thrust loss.',
+          'Menjaga pencocokan luas tenggorokan nosel konvergen (D_8 / D_2 = 0.85) agar back-pressure turbin tidak terlalu tinggi maupun kehilangan dorongan.'
+        ),
         journalReference: 'Mattingly Elements of Gas Turbine Propulsion (Nozzle Area Matching)',
       });
     }
@@ -1925,8 +2088,16 @@ export function evaluateJetEngineHealth(
         currentValue: params.designRpm,
         suggestedValue: rpmRec,
         unit: 'RPM',
-        actionText: `${rpmRec > params.designRpm ? 'Naikkan' : 'Sesuaikan'} Design Max Speed dari ${params.designRpm.toLocaleString()} ke ${rpmRec.toLocaleString()} RPM`,
-        rationale: `Menjaga kecepatan ujung impeler konstan (U_tip ~ 404 m/s, Mach ujung aman <= 1.35) saat diameter kompresor diubah ke ${params.compressorDiameterMm} mm.`,
+        actionText: pickLang(
+          lang,
+          `${rpmRec > params.designRpm ? 'Increase' : 'Adjust'} Design Max Speed from ${params.designRpm.toLocaleString()} to ${rpmRec.toLocaleString()} RPM`,
+          `${rpmRec > params.designRpm ? 'Naikkan' : 'Sesuaikan'} Design Max Speed dari ${params.designRpm.toLocaleString()} ke ${rpmRec.toLocaleString()} RPM`
+        ),
+        rationale: pickLang(
+          lang,
+          `Keeps impeller tip speed constant (U_tip ~ 404 m/s, safe tip Mach <= 1.35) when compressor tip diameter is set to ${params.compressorDiameterMm} mm.`,
+          `Menjaga kecepatan ujung impeler konstan (U_tip ~ 404 m/s, Mach ujung aman <= 1.35) saat diameter kompresor diubah ke ${params.compressorDiameterMm} mm.`
+        ),
         journalReference: 'NASA SP-36 Aerodynamic Design of Axial-Flow Compressors (Tip Mach Scaling)',
       });
     }
@@ -1944,8 +2115,16 @@ export function evaluateJetEngineHealth(
         currentValue: params.engineLengthMm,
         suggestedValue: lenRec,
         unit: 'mm',
-        actionText: `${lenRec > params.engineLengthMm ? 'Panjangkan' : 'Sesuaikan'} Engine Length dari ${params.engineLengthMm} ke ${lenRec} mm`,
-        rationale: `Mempertahankan rasio kelangsingan ruang bakar dan poros L/D = 2.18 untuk waktu tinggal pembakaran penuh serta kekakuan lentur poros.`,
+        actionText: pickLang(
+          lang,
+          `${lenRec > params.engineLengthMm ? 'Extend' : 'Adjust'} Engine Length from ${params.engineLengthMm} to ${lenRec} mm`,
+          `${lenRec > params.engineLengthMm ? 'Panjangkan' : 'Sesuaikan'} Engine Length dari ${params.engineLengthMm} ke ${lenRec} mm`
+        ),
+        rationale: pickLang(
+          lang,
+          'Maintains combustor/shaft slenderness L/D = 2.18 for full combustion residence time and shaft bending stiffness.',
+          'Mempertahankan rasio kelangsingan ruang bakar dan poros L/D = 2.18 untuk waktu tinggal pembakaran penuh serta kekakuan lentur poros.'
+        ),
         journalReference: 'Lefebvre & Ballal Gas Turbine Combustion (Core L/D = 2.18)',
       });
     }
@@ -1968,8 +2147,16 @@ export function evaluateJetEngineHealth(
       currentValue: params.shaftDiameterMm,
       suggestedValue: reqShaftDia,
       unit: 'mm',
-      actionText: `Naikkan Main Shaft Diameter dari ${params.shaftDiameterMm} ke ${reqShaftDia} mm`,
-      rationale: `Margin kecepatan kritis poros N_crit / N saat ini ${calc.shaftCriticalRpmRatio.toFixed(2)}x (< 1.25x); menaikkan diameter ke ${reqShaftDia} mm menghindari getaran whirl pada ${params.designRpm.toLocaleString()} RPM.`,
+      actionText: pickLang(
+        lang,
+        `Increase Main Shaft Diameter from ${params.shaftDiameterMm} to ${reqShaftDia} mm`,
+        `Naikkan Main Shaft Diameter dari ${params.shaftDiameterMm} ke ${reqShaftDia} mm`
+      ),
+      rationale: pickLang(
+        lang,
+        `Current critical speed margin N_crit / N is ${calc.shaftCriticalRpmRatio.toFixed(2)}x (< 1.25x); increasing shaft diameter to ${reqShaftDia} mm avoids bending whirl at ${params.designRpm.toLocaleString()} RPM.`,
+        `Margin kecepatan kritis poros N_crit / N saat ini ${calc.shaftCriticalRpmRatio.toFixed(2)}x (< 1.25x); menaikkan diameter ke ${reqShaftDia} mm menghindari getaran whirl pada ${params.designRpm.toLocaleString()} RPM.`
+      ),
       journalReference: 'Euler-Bernoulli 1st Bending Critical Speed (N_crit ~ d / L^2)',
     });
 
@@ -1987,8 +2174,16 @@ export function evaluateJetEngineHealth(
         currentValue: params.bearingSpanMm,
         suggestedValue: reqBearingSpan,
         unit: 'mm',
-        actionText: `Pendekkan Bearing Support Span dari ${params.bearingSpanMm} ke ${reqBearingSpan} mm`,
-        rationale: `Memperpendek jarak tumpuan bantalan menaikkan kekakuan lentur poros sehingga kecepatan kritis pertama menjauhi RPM kerja.`,
+        actionText: pickLang(
+          lang,
+          `Shorten Bearing Support Span from ${params.bearingSpanMm} to ${reqBearingSpan} mm`,
+          `Pendekkan Bearing Support Span dari ${params.bearingSpanMm} ke ${reqBearingSpan} mm`
+        ),
+        rationale: pickLang(
+          lang,
+          'Shortening the bearing span raises shaft bending stiffness so the first critical speed clears operating RPM.',
+          'Memperpendek jarak tumpuan bantalan menaikkan kekakuan lentur poros sehingga kecepatan kritis pertama menjauhi RPM kerja.'
+        ),
         journalReference: 'Euler-Bernoulli 1st Bending Critical Speed (N_crit ~ d / L^2)',
       });
     }
@@ -2004,8 +2199,16 @@ export function evaluateJetEngineHealth(
       currentValue: params.compressorBladeCount,
       suggestedValue: Math.min(44, Math.round(params.compressorBladeCount * (14 / Math.max(6, params.bladeChordMm)))),
       unit: 'blades',
-      actionText: `Sesuaikan Compressor Blade Count untuk chord ${params.bladeChordMm} mm`,
-      rationale: `Chord bilah sempit (${params.bladeChordMm} mm) menurunkan soliditas; menambah jumlah bilah mengembalikan rasio de Haller W2/W1 >= 0.72.`,
+      actionText: pickLang(
+        lang,
+        `Adjust Compressor Blade Count for ${params.bladeChordMm} mm chord`,
+        `Sesuaikan Compressor Blade Count untuk chord ${params.bladeChordMm} mm`
+      ),
+      rationale: pickLang(
+        lang,
+        `Narrow blade chord (${params.bladeChordMm} mm) reduces solidity; adding blades restores de Haller W2/W1 >= 0.72.`,
+        `Chord bilah sempit (${params.bladeChordMm} mm) menurunkan soliditas; menambah jumlah bilah mengembalikan rasio de Haller W2/W1 >= 0.72.`
+      ),
       journalReference: 'Lieblein (1953) NACA Solidity sigma = Z * c / (pi * D_m)',
     });
   }
@@ -2025,8 +2228,16 @@ export function evaluateJetEngineHealth(
         currentValue: params.bearingSpanMm,
         suggestedValue: recSpan,
         unit: 'mm',
-        actionText: `Pendekkan Bearing Support Span dari ${params.bearingSpanMm} ke ${recSpan} mm`,
-        rationale: `Jarak tumpuan bantalan saat ini menyisakan margin aksial ${calc.axialBearingMarginMm.toFixed(1)} mm terhadap roda kompresor/turbin; pemendekan ke ${recSpan} mm menjaga celah rakitan >= 1.5 mm.`,
+        actionText: pickLang(
+          lang,
+          `Shorten Bearing Support Span from ${params.bearingSpanMm} to ${recSpan} mm`,
+          `Pendekkan Bearing Support Span dari ${params.bearingSpanMm} ke ${recSpan} mm`
+        ),
+        rationale: pickLang(
+          lang,
+          `Current bearing span leaves only ${calc.axialBearingMarginMm.toFixed(1)} mm axial clearance to wheels; ${recSpan} mm maintains >= 1.5 mm assembly gap.`,
+          `Jarak tumpuan bantalan saat ini menyisakan margin aksial ${calc.axialBearingMarginMm.toFixed(1)} mm terhadap roda kompresor/turbin; pemendekan ke ${recSpan} mm menjaga celah rakitan >= 1.5 mm.`
+        ),
         journalReference: 'CORE/core/assembly.py Axial Stack Interference Check',
       });
     }
@@ -2044,11 +2255,23 @@ export function evaluateJetEngineHealth(
       currentValue: params.tipClearanceMm,
       suggestedValue: recTip,
       unit: 'mm',
-      actionText: `Sesuaikan Radial Blade Tip Clearance dari ${params.tipClearanceMm.toFixed(2)} ke ${recTip.toFixed(2)} mm`,
+      actionText: pickLang(
+        lang,
+        `Adjust Radial Blade Tip Clearance from ${params.tipClearanceMm.toFixed(2)} to ${recTip.toFixed(2)} mm`,
+        `Sesuaikan Radial Blade Tip Clearance dari ${params.tipClearanceMm.toFixed(2)} ke ${recTip.toFixed(2)} mm`
+      ),
       rationale:
         params.tipClearanceMm < optTipMin
-          ? `Ekspansi termal radial pada ${params.turbineInletTempK} K mencapai ${calc.thermalExpansionClearanceMm.toFixed(2)} mm; celah ${recTip.toFixed(2)} mm mencegah gesekan ujung bilah.`
-          : `Celah besar menurunkan efisiensi stage (~${calc.tipClearanceLossPct.toFixed(1)}% kerugian celah ujung); 0.35 mm menjaga toleransi CNC ISO 2768-1 f (+/-${calc.isoCasingToleranceMm.toFixed(2)} mm).`,
+          ? pickLang(
+              lang,
+              `Radial thermal expansion at ${params.turbineInletTempK} K reaches ${calc.thermalExpansionClearanceMm.toFixed(2)} mm; ${recTip.toFixed(2)} mm clearance prevents tip rub.`,
+              `Ekspansi termal radial pada ${params.turbineInletTempK} K mencapai ${calc.thermalExpansionClearanceMm.toFixed(2)} mm; celah ${recTip.toFixed(2)} mm mencegah gesekan ujung bilah.`
+            )
+          : pickLang(
+              lang,
+              `Excess tip gap lowers stage efficiency (~${calc.tipClearanceLossPct.toFixed(1)}% tip-leakage loss); 0.35 mm fits CNC ISO 2768-1 f (+/-${calc.isoCasingToleranceMm.toFixed(2)} mm).`,
+              `Celah besar menurunkan efisiensi stage (~${calc.tipClearanceLossPct.toFixed(1)}% kerugian celah ujung); 0.35 mm menjaga toleransi CNC ISO 2768-1 f (+/-${calc.isoCasingToleranceMm.toFixed(2)} mm).`
+            ),
       journalReference: 'AGARD CP-390 & ISO 2768-1 Class f Turbomachinery Tip Clearance',
     });
   }

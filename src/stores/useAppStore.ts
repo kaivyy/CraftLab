@@ -33,6 +33,7 @@ import { CAMSHAFT_PRESETS, DEFAULT_CAMSHAFT_PARAMS } from '@/modules/camshaft/pr
 import {
   hydrateCamshaftParamsFromStorage,
   isValidSingleCamshaftParam,
+  validateCamshaftDesignParams,
 } from '@/modules/camshaft/camInputSchema';
 import type { CamshaftDesignParams } from '@/modules/camshaft/types';
 
@@ -220,6 +221,74 @@ function saveSessionUi(patch: SavedSessionUi): void {
   }
 }
 
+let idCounter = 0;
+function makeUniqueId(prefix: string): string {
+  return `${prefix}_${Date.now()}_${++idCounter}_${Math.random().toString(36).slice(2, 6)}`;
+}
+
+let initializePromise: Promise<void> | null = null;
+let storageEpoch = 0;
+const projectWriteQueue = new Map<string, Promise<void>>();
+
+function enqueueProjectWrite(
+  projectId: string,
+  op: (epoch: number) => Promise<void>
+): Promise<void> {
+  const captureEpoch = storageEpoch;
+  const prev = projectWriteQueue.get(projectId) ?? Promise.resolve();
+  const next = prev
+    .catch(() => undefined)
+    .then(() => {
+      if (captureEpoch !== storageEpoch) return undefined;
+      return op(captureEpoch);
+    });
+  projectWriteQueue.set(projectId, next);
+  void next.finally(() => {
+    if (projectWriteQueue.get(projectId) === next) {
+      projectWriteQueue.delete(projectId);
+    }
+  });
+  return next;
+}
+
+function buildProjectHydrationPatch(
+  proj: ProjectRecord | null | undefined
+): Partial<AppStoreState> {
+  const patch: Partial<AppStoreState> = {};
+  if (!proj) return patch;
+  if (proj.camshaftData) {
+    const { params: restoredCam, recovered, recoveryWarnings } = hydrateCamshaftParamsFromStorage(
+      proj.camshaftData,
+      DEFAULT_CAMSHAFT_PARAMS
+    );
+    saveCamshaftParams(restoredCam);
+    patch.camshaftParams = restoredCam;
+    patch.camshaftRecoveryWarnings = recovered ? recoveryWarnings : [];
+  }
+  if (proj.pistonEngineData) {
+    const restoredPiston = structuredClone(proj.pistonEngineData);
+    savePistonParams(restoredPiston);
+    patch.pistonEngineParams = restoredPiston;
+    patch.linkedCamToPiston = Boolean(proj.linkedCamToPiston);
+  }
+  if (proj.electricMotorData) {
+    const restoredMotor = structuredClone(proj.electricMotorData);
+    saveMotorParams(restoredMotor);
+    patch.electricMotorParams = restoredMotor;
+  }
+  if (proj.jetEngineData) {
+    const restoredJet = structuredClone(proj.jetEngineData);
+    saveJetEngineParams(restoredJet);
+    patch.jetEngineParams = restoredJet;
+  }
+  if (proj.turbofanData) {
+    const restoredTurbofan = structuredClone(proj.turbofanData);
+    saveTurbofanParams(restoredTurbofan);
+    patch.turbofanParams = restoredTurbofan;
+  }
+  return patch;
+}
+
 function isWorkshopBuildProject(proj: ProjectRecord): boolean {
   return (
     proj.camshaftData !== undefined ||
@@ -260,7 +329,10 @@ function persistActiveWorkshopBuildIfApplicable(
     linkedCamToPiston: nextLinked,
     updatedAt: new Date().toISOString(),
   };
-  void craftlabRepository.saveProject(updated);
+  void enqueueProjectWrite(updated.id, async (epoch) => {
+    if (epoch !== storageEpoch) return;
+    await craftlabRepository.saveProject(updated);
+  });
   return state.projects.map((p) => (p.id === updated.id ? updated : p));
 }
 
@@ -310,7 +382,10 @@ function persistActiveDomainDataIfApplicable(
     ...updates,
     updatedAt: new Date().toISOString(),
   };
-  void craftlabRepository.saveProject(updated);
+  void enqueueProjectWrite(updated.id, async (epoch) => {
+    if (epoch !== storageEpoch) return;
+    await craftlabRepository.saveProject(updated);
+  });
   return state.projects.map((p) => (p.id === updated.id ? updated : p));
 }
 
@@ -495,6 +570,7 @@ interface AppStoreState {
     key: K,
     value: CamshaftDesignParams[K]
   ) => void;
+  updateCamshaftParamsBatch: (patch: Partial<CamshaftDesignParams>) => void;
   applyCamshaftPreset: (params: CamshaftDesignParams) => void;
   resetCamshaftParams: (section?: CamshaftResetSection) => void;
   syncCamshaftFromPistonEngine: () => void;
@@ -593,95 +669,98 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   electricMotorParams: loadSavedMotorParams(),
 
   initialize: async () => {
-    set({ loading: true, error: null });
-    try {
-      const prefs = loadPreferences();
-      const [storedProjects, storedActivity, customMats, customComps, calcHistory] =
-        await Promise.all([
-          craftlabRepository.listProjects(),
-          craftlabRepository.listActivity(),
-          craftlabRepository.listCustomMaterials(),
-          craftlabRepository.listCustomComponents(),
-          craftlabRepository.listCalcHistory(),
-        ]);
+    if (get().initialized) return;
+    if (initializePromise) return initializePromise;
+    initializePromise = (async () => {
+      set({ loading: true, error: null });
+      try {
+        const prefs = loadPreferences();
+        const [storedProjects, storedActivity, customMats, customComps, calcHistory] =
+          await Promise.all([
+            craftlabRepository.listProjects(),
+            craftlabRepository.listActivity(),
+            craftlabRepository.listCustomMaterials(),
+            craftlabRepository.listCustomComponents(),
+            craftlabRepository.listCalcHistory(),
+          ]);
 
-      let projects = storedProjects;
-      // Provide a clearly labeled Example Project on first run if database is empty
-      if (projects.length === 0) {
-        const example = createExampleF22Project();
-        await craftlabRepository.saveProject(example);
-        projects = [example];
-      }
+        let projects = storedProjects;
+        // Provide a clearly labeled Example Project on first run if database is empty
+        if (projects.length === 0) {
+          const example = createExampleF22Project();
+          await craftlabRepository.saveProject(example);
+          projects = [example];
+        }
 
-      const savedUi = loadSavedSessionUi();
-      const restoredProject = savedUi.activeProjectId
-        ? projects.find((p) => p.id === savedUi.activeProjectId)
-        : undefined;
-      const activeProject =
-        restoredProject ?? projects.find((p) => !p.archived) ?? projects[0] ?? null;
+        const savedUi = loadSavedSessionUi();
+        const restoredProject = savedUi.activeProjectId
+          ? projects.find((p) => p.id === savedUi.activeProjectId)
+          : undefined;
+        const activeProject =
+          restoredProject ?? projects.find((p) => !p.archived) ?? projects[0] ?? null;
 
-      const domainHydration: Partial<AppStoreState> = {};
-      if (activeProject?.camshaftData) {
-        const restoredCam = structuredClone(activeProject.camshaftData);
-        saveCamshaftParams(restoredCam);
-        domainHydration.camshaftParams = restoredCam;
-      }
-      if (activeProject?.pistonEngineData) {
-        const restoredPiston = structuredClone(activeProject.pistonEngineData);
-        savePistonParams(restoredPiston);
-        domainHydration.pistonEngineParams = restoredPiston;
-        domainHydration.linkedCamToPiston = Boolean(activeProject.linkedCamToPiston);
-      }
-      if (activeProject?.electricMotorData) {
-        const restoredMotor = structuredClone(activeProject.electricMotorData);
-        saveMotorParams(restoredMotor);
-        domainHydration.electricMotorParams = restoredMotor;
-      }
-      if (activeProject?.jetEngineData) {
-        const restoredJet = structuredClone(activeProject.jetEngineData);
-        saveJetEngineParams(restoredJet);
-        domainHydration.jetEngineParams = restoredJet;
-      }
-      if (activeProject?.turbofanData) {
-        const restoredTurbofan = structuredClone(activeProject.turbofanData);
-        saveTurbofanParams(restoredTurbofan);
-        domainHydration.turbofanParams = restoredTurbofan;
-      }
+        const domainHydration = buildProjectHydrationPatch(activeProject);
 
-      set({
-        initialized: true,
-        loading: false,
-        preferences: prefs,
-        projects,
-        activeProjectId: activeProject?.id ?? null,
-        activity: storedActivity,
-        materials: [...DEFAULT_MATERIALS, ...customMats],
-        components: [...DEFAULT_LIBRARY_COMPONENTS, ...customComps],
-        calcHistory,
-        ...domainHydration,
-        viewport: {
-          ...get().viewport,
-          showGrid: prefs.showGridByDefault,
-          showAxes: prefs.showAxesByDefault,
-          showCenterline: prefs.showCenterlineByDefault,
-        },
-      });
-    } catch (err) {
-      set({
-        initialized: true,
-        loading: false,
-        error: err instanceof Error ? err.message : 'Failed to initialize local IndexedDB workspace.',
-      });
-    }
+        set({
+          initialized: true,
+          loading: false,
+          preferences: prefs,
+          projects,
+          activeProjectId: activeProject?.id ?? null,
+          activity: storedActivity,
+          materials: [...DEFAULT_MATERIALS, ...customMats],
+          components: [...DEFAULT_LIBRARY_COMPONENTS, ...customComps],
+          calcHistory,
+          ...domainHydration,
+          viewport: {
+            ...get().viewport,
+            showGrid: prefs.showGridByDefault,
+            showAxes: prefs.showAxesByDefault,
+            showCenterline: prefs.showCenterlineByDefault,
+          },
+        });
+      } catch (err) {
+        set({
+          initialized: true,
+          loading: false,
+          error: err instanceof Error ? err.message : 'Failed to initialize local IndexedDB workspace.',
+        });
+      }
+    })().finally(() => {
+      initializePromise = null;
+    });
+    return initializePromise;
   },
 
   setRoute: (route) => {
+    const routeChanged = route !== get().activeRoute;
     saveSessionUi({ activeRoute: route });
+    if (routeChanged) {
+      animationRuntime.assemblyProgress = 0;
+      animationRuntime.spool = 0;
+      animationRuntime.startSparkTimer = 0;
+      animationRuntime.wasRunning = false;
+    }
     set((s) => ({
       activeRoute: route,
       projectsSubTab: route === 'projects' ? s.projectsSubTab : 'my_projects',
       mobileToolsOpen: false,
       mobileSidebarOpen: false,
+      ...(routeChanged
+        ? {
+            viewport: {
+              ...s.viewport,
+              engineRunning: false,
+              assemblyPlaying: false,
+              assemblyProgress: 0,
+              selectedPartId: null,
+              ...(s.viewport.visualizationMode === 'measure' ||
+              s.viewport.visualizationMode === 'exploded'
+                ? { visualizationMode: 'solid' as const }
+                : {}),
+            },
+          }
+        : {}),
     }));
   },
   setMobileToolsOpen: (open) => set({ mobileToolsOpen: open, mobileSidebarOpen: false }),
@@ -730,34 +809,10 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
 
     const presetId =
       typeof proj?.customParameters?.presetId === 'string' ? proj.customParameters.presetId : '';
-    const nextPatch: Partial<AppStoreState> = { activeProjectId: id };
-
-    if (proj?.camshaftData) {
-      const restoredCam = structuredClone(proj.camshaftData);
-      saveCamshaftParams(restoredCam);
-      nextPatch.camshaftParams = restoredCam;
-    }
-    if (proj?.pistonEngineData) {
-      const restoredPiston = structuredClone(proj.pistonEngineData);
-      savePistonParams(restoredPiston);
-      nextPatch.pistonEngineParams = restoredPiston;
-      nextPatch.linkedCamToPiston = Boolean(proj.linkedCamToPiston);
-    }
-    if (proj?.electricMotorData) {
-      const restoredMotor = structuredClone(proj.electricMotorData);
-      saveMotorParams(restoredMotor);
-      nextPatch.electricMotorParams = restoredMotor;
-    }
-    if (proj?.jetEngineData) {
-      const restoredJet = structuredClone(proj.jetEngineData);
-      saveJetEngineParams(restoredJet);
-      nextPatch.jetEngineParams = restoredJet;
-    }
-    if (proj?.turbofanData) {
-      const restoredTurbofan = structuredClone(proj.turbofanData);
-      saveTurbofanParams(restoredTurbofan);
-      nextPatch.turbofanParams = restoredTurbofan;
-    }
+    const nextPatch: Partial<AppStoreState> = {
+      activeProjectId: id,
+      ...buildProjectHydrationPatch(proj),
+    };
 
     if (targetSource) {
       const isAircraft = targetSource === 'real_f22' || targetSource === 'parametric_cad';
@@ -864,7 +919,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     };
     await craftlabRepository.saveProject(proj);
     const act: ProjectActivityItem = {
-      id: `act_${Date.now()}`,
+      id: makeUniqueId('act'),
       projectId: proj.id,
       projectName: proj.name,
       action: `Created project (${category})`,
@@ -900,7 +955,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     const example = createExampleF22Project();
     await craftlabRepository.saveProject(example);
     const act: ProjectActivityItem = {
-      id: `act_${Date.now()}`,
+      id: makeUniqueId('act'),
       projectId: example.id,
       projectName: example.name,
       action: 'Loaded reference F-22 example project',
@@ -909,7 +964,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     await craftlabRepository.appendActivity(act);
     saveSessionUi({ activeProjectId: example.id, modelSource: 'real_f22' });
     set((s) => ({
-      projects: [example, ...s.projects],
+      projects: s.projects.some((p) => p.id === example.id) ? s.projects : [example, ...s.projects],
       activeProjectId: example.id,
       activity: [act, ...s.activity].slice(0, 30),
       viewport: {
@@ -933,7 +988,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       proj = createExampleProjectFromTemplate(tpl.id);
       await craftlabRepository.saveProject(proj);
       const act: ProjectActivityItem = {
-        id: `act_${Date.now()}`,
+        id: makeUniqueId('act'),
         projectId: proj.id,
         projectName: proj.name,
         action: `Opened scientific 3D example (${tpl.shortLabel})`,
@@ -941,7 +996,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       };
       await craftlabRepository.appendActivity(act);
       set((s) => ({
-        projects: [proj!, ...s.projects],
+        projects: s.projects.some((p) => p.id === proj!.id) ? s.projects : [proj!, ...s.projects],
         activity: [act, ...s.activity].slice(0, 30),
       }));
     }
@@ -967,18 +1022,21 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     if (!trimmed) return;
     const target = get().projects.find((p) => p.id === id);
     if (!target) return;
-    const updated: ProjectRecord = { ...target, name: trimmed, updatedAt: new Date().toISOString() };
-    await craftlabRepository.saveProject(updated);
+    const now = new Date().toISOString();
+    await enqueueProjectWrite(id, async () => {
+      const live = get().projects.find((p) => p.id === id) ?? target;
+      await craftlabRepository.saveProject({ ...live, name: trimmed, updatedAt: now });
+    });
     const act: ProjectActivityItem = {
-      id: `act_${Date.now()}`,
+      id: makeUniqueId('act'),
       projectId: id,
       projectName: trimmed,
       action: `Renamed project from "${target.name}"`,
-      timestamp: updated.updatedAt,
+      timestamp: now,
     };
     await craftlabRepository.appendActivity(act);
     set((s) => ({
-      projects: s.projects.map((p) => (p.id === id ? updated : p)),
+      projects: s.projects.map((p) => (p.id === id ? { ...p, name: trimmed, updatedAt: now } : p)),
       activity: [act, ...s.activity].slice(0, 30),
     }));
   },
@@ -989,25 +1047,29 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     const now = new Date().toISOString();
     const copy: ProjectRecord = {
       ...structuredClone(src),
-      id: `proj_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      id: makeUniqueId('proj'),
       name: `${src.name} (Copy)`,
       isExample: false,
       archived: false,
       createdAt: now,
       updatedAt: now,
     };
-    await craftlabRepository.saveProject(copy);
+    await enqueueProjectWrite(copy.id, async () => {
+      await craftlabRepository.saveProject(copy);
+    });
     const act: ProjectActivityItem = {
-      id: `act_${Date.now()}`,
+      id: makeUniqueId('act'),
       projectId: copy.id,
       projectName: copy.name,
       action: `Duplicated from "${src.name}"`,
       timestamp: now,
     };
     await craftlabRepository.appendActivity(act);
+    saveSessionUi({ activeProjectId: copy.id });
     set((s) => ({
       projects: [copy, ...s.projects],
       activeProjectId: copy.id,
+      ...buildProjectHydrationPatch(copy),
       activity: [act, ...s.activity].slice(0, 30),
     }));
   },
@@ -1015,24 +1077,38 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   toggleArchiveProject: async (id) => {
     const target = get().projects.find((p) => p.id === id);
     if (!target) return;
-    const updated: ProjectRecord = {
-      ...target,
-      archived: !target.archived,
-      updatedAt: new Date().toISOString(),
-    };
-    await craftlabRepository.saveProject(updated);
+    const nextArchived = !target.archived;
+    const now = new Date().toISOString();
+    await enqueueProjectWrite(id, async () => {
+      const live = get().projects.find((p) => p.id === id) ?? target;
+      await craftlabRepository.saveProject({ ...live, archived: nextArchived, updatedAt: now });
+    });
     set((s) => ({
-      projects: s.projects.map((p) => (p.id === id ? updated : p)),
+      projects: s.projects.map((p) =>
+        p.id === id ? { ...p, archived: nextArchived, updatedAt: now } : p
+      ),
     }));
   },
 
   deleteProject: async (id) => {
-    await craftlabRepository.deleteProject(id);
+    await enqueueProjectWrite(id, async () => {
+      await craftlabRepository.deleteProject(id);
+    });
     set((s) => {
       const remaining = s.projects.filter((p) => p.id !== id);
-      const nextActive =
-        s.activeProjectId === id ? remaining.find((p) => !p.archived)?.id ?? remaining[0]?.id ?? null : s.activeProjectId;
-      return { projects: remaining, activeProjectId: nextActive };
+      const switchingActive = s.activeProjectId === id;
+      const nextActive = switchingActive
+        ? remaining.find((p) => !p.archived)?.id ?? remaining[0]?.id ?? null
+        : s.activeProjectId;
+      const nextProj = switchingActive && nextActive ? remaining.find((p) => p.id === nextActive) : undefined;
+      if (switchingActive) {
+        saveSessionUi({ activeProjectId: nextActive });
+      }
+      return {
+        projects: remaining,
+        activeProjectId: nextActive,
+        ...(switchingActive ? buildProjectHydrationPatch(nextProj) : {}),
+      };
     });
   },
 
@@ -1083,7 +1159,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
         : undefined;
     const linkedSnap = captureLiveWorkshop ? state.linkedCamToPiston : target.linkedCamToPiston;
     const snap = {
-      id: `ver_${Date.now()}`,
+      id: makeUniqueId('ver'),
       label: label.trim() || `Snapshot ${target.versions.length + 1}`,
       createdAt: now,
       notes: notes.trim() || 'Manual engineering snapshot.',
@@ -1095,20 +1171,23 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       turbofanData: turbofanSnap ? structuredClone(turbofanSnap) : undefined,
       linkedCamToPiston: linkedSnap,
     };
-    const updated: ProjectRecord = {
-      ...target,
-      camshaftData: camSnap ?? target.camshaftData,
-      pistonEngineData: pistonSnap ?? target.pistonEngineData,
-      electricMotorData: motorSnap ?? target.electricMotorData,
-      jetEngineData: jetSnap ?? target.jetEngineData,
-      turbofanData: turbofanSnap ?? target.turbofanData,
-      linkedCamToPiston: linkedSnap ?? target.linkedCamToPiston,
-      updatedAt: now,
-      versions: [snap, ...target.versions],
-    };
-    await craftlabRepository.saveProject(updated);
+    await enqueueProjectWrite(id, async () => {
+      const live = get().projects.find((p) => p.id === id) ?? target;
+      const merged: ProjectRecord = {
+        ...live,
+        camshaftData: camSnap ?? live.camshaftData,
+        pistonEngineData: pistonSnap ?? live.pistonEngineData,
+        electricMotorData: motorSnap ?? live.electricMotorData,
+        jetEngineData: jetSnap ?? live.jetEngineData,
+        turbofanData: turbofanSnap ?? live.turbofanData,
+        linkedCamToPiston: linkedSnap ?? live.linkedCamToPiston,
+        updatedAt: now,
+        versions: [snap, ...live.versions],
+      };
+      await craftlabRepository.saveProject(merged);
+    });
     const act: ProjectActivityItem = {
-      id: `act_${Date.now()}`,
+      id: makeUniqueId('act'),
       projectId: id,
       projectName: target.name,
       action: `Saved version "${snap.label}"`,
@@ -1116,7 +1195,21 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     };
     await craftlabRepository.appendActivity(act);
     set((s) => ({
-      projects: s.projects.map((p) => (p.id === id ? updated : p)),
+      projects: s.projects.map((p) =>
+        p.id === id
+          ? {
+              ...p,
+              camshaftData: camSnap ?? p.camshaftData,
+              pistonEngineData: pistonSnap ?? p.pistonEngineData,
+              electricMotorData: motorSnap ?? p.electricMotorData,
+              jetEngineData: jetSnap ?? p.jetEngineData,
+              turbofanData: turbofanSnap ?? p.turbofanData,
+              linkedCamToPiston: linkedSnap ?? p.linkedCamToPiston,
+              updatedAt: now,
+              versions: [snap, ...p.versions],
+            }
+          : p
+      ),
       activity: [act, ...s.activity].slice(0, 30),
     }));
   },
@@ -1134,7 +1227,10 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     set((s) => ({
       projects: s.projects.map((p) => (p.id === updated.id ? updated : p)),
     }));
-    void craftlabRepository.saveProject(updated);
+    void enqueueProjectWrite(updated.id, async (epoch) => {
+      if (epoch !== storageEpoch) return;
+      await craftlabRepository.saveProject(updated);
+    });
   },
 
   updateGeometryParam: (key, value) => {
@@ -1355,14 +1451,28 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   updatePistonEngineParam: (key, value) =>
     set((s) => {
       const next = { ...s.pistonEngineParams, [key]: value };
-      savePistonParams(next);
+      let syncedCam = s.camshaftParams;
+      let finalNext = next;
+      if (s.linkedCamToPiston) {
+        syncedCam = syncCamParamsFromLivePistonParams(s.camshaftParams, next);
+        saveCamshaftParams(syncedCam);
+        finalNext = {
+          ...next,
+          camCoupling: buildPistonParamsFromCamParams(syncedCam, next).camCoupling,
+        };
+      }
+      savePistonParams(finalNext);
       const projectsPatch = persistActiveWorkshopBuildIfApplicable(
         s,
-        s.camshaftParams,
-        next,
+        syncedCam,
+        finalNext,
         s.linkedCamToPiston
       );
-      return { pistonEngineParams: next, ...(projectsPatch ? { projects: projectsPatch } : {}) };
+      return {
+        pistonEngineParams: finalNext,
+        ...(s.linkedCamToPiston ? { camshaftParams: syncedCam } : {}),
+        ...(projectsPatch ? { projects: projectsPatch } : {}),
+      };
     }),
 
   applyPistonPreset: (params) =>
@@ -1425,6 +1535,39 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       );
       return {
         camshaftParams: next,
+        ...(s.linkedCamToPiston ? { pistonEngineParams: nextPiston } : {}),
+        ...(projectsPatch ? { projects: projectsPatch } : {}),
+      };
+    }),
+
+  updateCamshaftParamsBatch: (patch) =>
+    set((s) => {
+      const candidate: CamshaftDesignParams = {
+        ...s.camshaftParams,
+        ...patch,
+      };
+      const check = validateCamshaftDesignParams(candidate);
+      if (!check.valid) {
+        return {
+          camshaftRecoveryWarnings: check.issues.map((i) => i.message).slice(0, 4),
+        };
+      }
+      saveCamshaftParams(candidate);
+      const nextPiston = s.linkedCamToPiston
+        ? buildPistonParamsFromCamParams(candidate, s.pistonEngineParams)
+        : s.pistonEngineParams;
+      if (s.linkedCamToPiston) {
+        savePistonParams(nextPiston);
+      }
+      const projectsPatch = persistActiveWorkshopBuildIfApplicable(
+        s,
+        candidate,
+        nextPiston,
+        s.linkedCamToPiston
+      );
+      return {
+        camshaftParams: candidate,
+        camshaftRecoveryWarnings: [],
         ...(s.linkedCamToPiston ? { pistonEngineParams: nextPiston } : {}),
         ...(projectsPatch ? { projects: projectsPatch } : {}),
       };
@@ -1754,7 +1897,14 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     set((s) => ({ simulations: [res, ...s.simulations].slice(0, 20) })),
 
   resetAllLocalData: async () => {
+    storageEpoch += 1;
+    await Promise.allSettled(Array.from(projectWriteQueue.values()));
+    projectWriteQueue.clear();
     await craftlabRepository.clearAllData();
+    animationRuntime.assemblyProgress = 0;
+    animationRuntime.spool = 0;
+    animationRuntime.startSparkTimer = 0;
+    animationRuntime.wasRunning = false;
     try {
       if (typeof window !== 'undefined' && window.localStorage) {
         window.localStorage.removeItem(SESSION_ENGINE_KEY);
@@ -1772,7 +1922,8 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     }
     const example = createExampleF22Project();
     await craftlabRepository.saveProject(example);
-    set({
+    saveSessionUi({ activeProjectId: example.id, activeRoute: 'dashboard', modelSource: 'real_f22' });
+    set((s) => ({
       projects: [example],
       activeProjectId: example.id,
       activity: [],
@@ -1784,8 +1935,17 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       turbofanParams: { ...DEFAULT_TURBOFAN_PARAMS },
       pistonEngineParams: { ...DEFAULT_PISTON_ENGINE_PARAMS },
       camshaftParams: { ...DEFAULT_CAMSHAFT_PARAMS },
+      camshaftRecoveryWarnings: [],
       linkedCamToPiston: false,
       electricMotorParams: { ...DEFAULT_ELECTRIC_MOTOR_PARAMS },
-    });
+      viewport: {
+        ...s.viewport,
+        engineRunning: false,
+        assemblyPlaying: false,
+        assemblyProgress: 0,
+        selectedPartId: null,
+        visualizationMode: 'solid',
+      },
+    }));
   },
 }));

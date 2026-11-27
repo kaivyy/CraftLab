@@ -63,6 +63,7 @@ export const DEFAULT_MATERIALS: EngineeringMaterial[] = [
       densityKgM3: { value: 4430, unit: 'kg/m^3', source: 'ASM Aerospace Specification Metals', verificationStatus: 'verified', provenance: 'verified_engineering' },
       youngsModulusGPa: { value: 113.8, unit: 'GPa', source: 'ASM Aerospace Specification Metals', verificationStatus: 'verified', provenance: 'verified_engineering' },
       tensileStrengthMPa: { value: 950, unit: 'MPa', source: 'ASM (Ultimate; Yield = 880 MPa)', verificationStatus: 'verified', provenance: 'verified_engineering' },
+      yieldStrengthMPa: { value: 880, unit: 'MPa', source: 'ASM Tensile Yield', verificationStatus: 'verified', provenance: 'verified_engineering' },
       compressiveStrengthMPa: { value: 970, unit: 'MPa', source: 'ASM Compressive Yield', verificationStatus: 'verified', provenance: 'verified_engineering' },
       thermalConductivityWmK: { value: 6.7, unit: 'W/(m*K)', source: 'ASM Aerospace Specification Metals', verificationStatus: 'verified', provenance: 'verified_engineering' },
       specificHeatJkgK: { value: 526, unit: 'J/(kg*K)', source: 'ASM Aerospace Specification Metals', verificationStatus: 'verified', provenance: 'verified_engineering' },

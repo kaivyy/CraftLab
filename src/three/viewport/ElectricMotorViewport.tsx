@@ -11,12 +11,16 @@ import {
 } from '@react-three/drei';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import {
+  Camera,
+  Eye,
   Grid3X3,
   Layers,
   Maximize2,
   Minimize,
   Pause,
   Play,
+  RotateCcw,
+  Sliders,
   Tag,
 } from 'lucide-react';
 import {
@@ -37,7 +41,9 @@ import {
 } from '../geometry/RealInternetEngineMesh';
 import { animationRuntime } from '../animationRuntime';
 import { CadDropdown, SafeRangeSlider } from '@/components/ui/CadPrimitives';
+import { ViewportIconMenu, ViewportIconToggle } from '@/components/ui/ViewportOverlayControls';
 import { attachWebGLContextRecovery, usePageVisibility } from '@/hooks/usePageVisibility';
+import { useLanguage } from '@/core/i18n';
 
 const CAMERA_PRESET_POSITIONS: Record<CameraPreset, [number, number, number]> = {
   isometric: [-1.75, 1.05, 1.85],
@@ -60,7 +66,7 @@ function CameraRig({
   projection: 'perspective' | 'orthographic';
 }) {
   const controlsRef = useRef<OrbitControlsImpl | null>(null);
-  const { camera } = useThree();
+  const { camera, invalidate } = useThree();
 
   useEffect(() => {
     const pos = CAMERA_PRESET_POSITIONS[preset] ?? CAMERA_PRESET_POSITIONS.isometric;
@@ -74,7 +80,12 @@ function CameraRig({
       controlsRef.current.target.set(0, 0, 0);
       controlsRef.current.update();
     }
-  }, [preset, nonce, projection, camera]);
+    invalidate();
+  }, [preset, nonce, projection, camera, invalidate]);
+
+  useEffect(() => {
+    invalidate();
+  });
 
   return (
     <OrbitControls
@@ -136,7 +147,16 @@ const CAMERA_VIEWS: Array<{ id: CameraPreset; label: string }> = [
   { id: 'right', label: 'Right' },
 ];
 
-export function ElectricMotorViewport() {
+export function ElectricMotorViewport({
+  mobileSettingsOpen = false,
+  onToggleMobileSettings,
+  actionBarRef,
+}: {
+  mobileSettingsOpen?: boolean;
+  onToggleMobileSettings?: () => void;
+  actionBarRef?: React.RefObject<HTMLDivElement | null>;
+} = {}) {
+  const { t } = useLanguage();
   const {
     viewport,
     electricMotorParams,
@@ -158,10 +178,10 @@ export function ElectricMotorViewport() {
     : null;
 
   const coverModes: Array<{ id: EngineCoverMode; label: string; shortLabel: string }> = [
-    { id: 'no_cover', label: 'Stator / Rotor Bare', shortLabel: 'Bare' },
-    { id: 'half_cutaway', label: 'Half Cutaway', shortLabel: 'Cutaway' },
-    { id: 'ghost_cover', label: 'Ghost Housing', shortLabel: 'Ghost' },
-    { id: 'full_cover', label: 'Full Housing', shortLabel: 'Full' },
+    { id: 'no_cover', label: t('Stator / Rotor Bare', 'Stator / Rotor Polos'), shortLabel: t('Bare', 'Polos') },
+    { id: 'half_cutaway', label: t('Half Cutaway', 'Cutaway Setengah'), shortLabel: 'Cutaway' },
+    { id: 'ghost_cover', label: t('Ghost Housing', 'Casing Transparan'), shortLabel: 'Ghost' },
+    { id: 'full_cover', label: t('Full Housing', 'Casing Penuh'), shortLabel: t('Full', 'Penuh') },
   ];
 
   const isPageVisible = usePageVisibility();
@@ -173,6 +193,14 @@ export function ElectricMotorViewport() {
     },
     []
   );
+  useEffect(() => {
+    if (!cssFullscreen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setCssFullscreen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [cssFullscreen]);
 
   const resetView = () => {
     setAssemblyProgress(0);
@@ -194,13 +222,21 @@ export function ElectricMotorViewport() {
           : 'relative w-full'
       } bg-[#F4F6F9] flex flex-col`}
     >
-      <div className="shrink-0 bg-[#0D0D0D] border-b border-[#292929] px-2 py-1.5 space-y-1.5 z-30">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 w-full">
+      {/* Slim Single-Row Motor Studio Action Bar */}
+      <div
+        ref={actionBarRef}
+        className="shrink-0 bg-[#0D0D0D] border-b border-[#292929] px-2 py-1 flex items-center justify-between gap-1.5 z-30"
+      >
+        <div className="min-w-0 flex-1 sm:flex-initial">
           <CadDropdown
-            ariaLabel="Electric Motor Preset Selector"
+            ariaLabel={t('Electric Motor Preset Selector', 'Pemilih Preset Motor Listrik')}
             prefix="Motor"
+            hidePrefixBelowSm
             searchable
-            searchPlaceholder="Cari motor (PMSM, BLDC, Hub, Axial)..."
+            searchPlaceholder={t(
+              'Search motor (PMSM, BLDC, Hub, Axial)...',
+              'Cari motor (PMSM, BLDC, Hub, Aksial)...'
+            )}
             value={electricMotorParams.presetId}
             options={ELECTRIC_MOTOR_PRESETS.map((p) => ({
               value: p.id,
@@ -220,20 +256,23 @@ export function ElectricMotorViewport() {
                 engineCoverMode: hasRealCad ? 'full_cover' : 'no_cover',
               });
             }}
-            className="w-full sm:w-[240px] xl:w-[270px] [&>button]:min-h-[36px] sm:[&>button]:min-h-[28px] [&>button]:px-2"
+            className="w-full sm:w-[240px] xl:w-[270px] [&>button]:min-h-[30px] md:[&>button]:min-h-[28px] [&>button]:px-2"
           />
+        </div>
 
+        <div className="flex items-center gap-1 shrink-0">
           <div
-            className="grid grid-cols-2 w-full sm:w-auto sm:inline-flex rounded-[2px] border border-[#292929] overflow-hidden shrink-0"
+            className="inline-flex rounded-[2px] border border-[#292929] overflow-hidden shrink-0"
             role="group"
-            aria-label="Electric Motor 3D View Mode"
+            aria-label={t('Electric Motor 3D View Mode', 'Mode Tampilan 3D Motor Listrik')}
           >
             <button
               type="button"
               disabled={!realCadAsset}
+              aria-label={t('Real 3D CAD', 'CAD 3D Nyata')}
               aria-pressed={showingRealCad}
               onClick={() => setViewport({ motorViewMode: 'real_cad', selectedPartId: null })}
-              className={`min-h-[36px] sm:min-h-[28px] px-2.5 text-caption font-medium transition-colors whitespace-nowrap inline-flex items-center justify-center ${
+              className={`min-h-[30px] md:min-h-[28px] px-1.5 sm:px-2.5 text-2xs sm:text-caption font-medium transition-colors whitespace-nowrap inline-flex items-center justify-center ${
                 showingRealCad
                   ? 'bg-[#28C78A] text-[#080808] font-semibold cursor-pointer'
                   : realCadAsset
@@ -241,117 +280,48 @@ export function ElectricMotorViewport() {
                     : 'bg-[#0D0D0D] text-[#555555] cursor-not-allowed'
               }`}
             >
-              Real 3D CAD
+              <span className="sm:hidden">3D CAD</span>
+              <span className="hidden sm:inline">{t('Real 3D CAD', 'CAD 3D Nyata')}</span>
             </button>
             <button
               type="button"
+              aria-label={t('Live EM Flux', 'Fluks EM Langsung')}
               aria-pressed={!showingRealCad}
               onClick={() => setViewport({ motorViewMode: 'electromagnetic', selectedPartId: null })}
-              className={`min-h-[36px] sm:min-h-[28px] px-2.5 text-caption font-medium transition-colors whitespace-nowrap inline-flex items-center justify-center cursor-pointer ${
+              className={`min-h-[30px] md:min-h-[28px] px-1.5 sm:px-2.5 text-2xs sm:text-caption font-medium transition-colors whitespace-nowrap inline-flex items-center justify-center cursor-pointer ${
                 !showingRealCad
                   ? 'bg-[#00D9FF] text-[#080808] font-semibold'
                   : 'bg-[#111111] text-[#D4D4D4] hover:text-[#F5F5F5]'
               }`}
             >
-              Live EM Flux
+              <span className="sm:hidden">{t('EM Flux', 'Fluks EM')}</span>
+              <span className="hidden sm:inline">{t('Live EM Flux', 'Fluks EM Langsung')}</span>
             </button>
           </div>
-        </div>
 
-        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-1.5 w-full">
-          <div className="grid grid-cols-3 sm:flex sm:flex-wrap sm:items-center gap-1 w-full sm:w-auto">
-            {(() => {
-              const compactDropdownCls =
-                'min-w-0 w-full [&>button]:min-h-[36px] sm:[&>button]:min-h-[28px] [&>button]:px-1 sm:[&>button]:px-1.5 [&>button]:gap-0.5 sm:[&>button]:gap-1.5 [&>button]:text-2xs sm:[&>button]:text-caption [&_svg]:w-3 [&_svg]:h-3 sm:[&_svg]:w-3.5 sm:[&_svg]:h-3.5';
-              return (
-                <>
-                  <CadDropdown
-                    ariaLabel="Motor Camera Angle"
-                    prefix="Cam"
-                    value={viewport.cameraPreset === 'reset' ? 'isometric' : viewport.cameraPreset}
-                    options={CAMERA_VIEWS.map((v) => ({ value: v.id, label: v.label, shortLabel: v.label }))}
-                    onChange={(val) => triggerCameraPreset(val)}
-                    className={`${compactDropdownCls} sm:w-[90px]`}
-                  />
-                  <CadDropdown
-                    ariaLabel="Motor Visualization Mode"
-                    prefix="Mode"
-                    value={viewport.visualizationMode}
-                    options={VIZ_MODES.map((m) => ({ value: m.id, label: m.label }))}
-                    onChange={(val) => setViewport({ visualizationMode: val })}
-                    className={`${compactDropdownCls} sm:w-[104px]`}
-                  />
-                  <CadDropdown
-                    ariaLabel="Motor Housing Mode"
-                    prefix="View"
-                    value={viewport.engineCoverMode}
-                    options={coverModes.map((cm) => ({
-                      value: cm.id,
-                      label: cm.label,
-                      shortLabel: cm.shortLabel,
-                    }))}
-                    onChange={(val) => setViewport({ engineCoverMode: val })}
-                    className={`${compactDropdownCls} sm:w-[116px]`}
-                  />
-                </>
-              );
-            })()}
-          </div>
-
-          <div
-            className={`grid ${
-              showingRealCad ? 'grid-cols-3' : 'grid-cols-4'
-            } sm:flex sm:items-center gap-1 w-full sm:w-auto sm:ml-auto shrink-0`}
-          >
+          {onToggleMobileSettings && (
             <button
               type="button"
-              onClick={() => setViewport({ showGrid: !viewport.showGrid })}
-              aria-pressed={viewport.showGrid}
-              className={`w-full sm:w-auto justify-center min-h-[36px] sm:min-h-[28px] inline-flex items-center gap-1 px-1.5 sm:px-2 text-2xs sm:text-caption rounded-[2px] border cursor-pointer whitespace-nowrap transition-[color,background-color,border-color,transform] duration-150 active:scale-95 ${
-                viewport.showGrid
-                  ? 'border-[#00D9FF]/60 bg-[#171717] text-[#00D9FF]'
-                  : 'border-[#292929] bg-[#111111] text-[#A1A1AA]'
+              data-testid="motor-mobile-settings-trigger"
+              onClick={() => {
+                if (!mobileSettingsOpen && typeof window !== 'undefined' && window.scrollY > 0) {
+                  window.scrollTo({ top: 0 });
+                }
+                onToggleMobileSettings();
+              }}
+              aria-expanded={mobileSettingsOpen}
+              aria-controls="motor-mobile-settings-panel"
+              aria-label={t('Motor Settings', 'Setting Motor')}
+              className={`lg:hidden cursor-pointer min-h-[30px] md:min-h-[28px] inline-flex items-center justify-center gap-1 px-2 text-2xs sm:text-caption font-semibold rounded-[2px] border transition-colors whitespace-nowrap ${
+                mobileSettingsOpen
+                  ? 'border-[#00D9FF] bg-[#00D9FF]/15 text-[#00D9FF]'
+                  : 'border-[#292929] bg-[#141414] text-[#E5E7EB] hover:border-[#00D9FF]/60 hover:text-[#00D9FF]'
               }`}
             >
-              <Grid3X3 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span>Grid</span>
+              <Sliders className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" aria-hidden="true" />
+              <span className="hidden sm:inline">{t('Settings', 'Setting')}</span>
             </button>
-            {!showingRealCad && (
-              <button
-                type="button"
-                onClick={() => setViewport({ showLabels: !viewport.showLabels })}
-                aria-pressed={viewport.showLabels}
-                className={`w-full sm:w-auto justify-center min-h-[36px] sm:min-h-[28px] inline-flex items-center gap-1 px-1.5 sm:px-2 text-2xs sm:text-caption rounded-[2px] border cursor-pointer whitespace-nowrap transition-[color,background-color,border-color,transform] duration-150 active:scale-95 ${
-                  viewport.showLabels
-                    ? 'border-[#00D9FF]/60 bg-[#171717] text-[#00D9FF]'
-                    : 'border-[#292929] bg-[#111111] text-[#A1A1AA]'
-                }`}
-              >
-                <Tag className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span>Labels</span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={resetView}
-              title="Reset 3D View & Controls"
-              className="w-full sm:w-auto justify-center min-h-[36px] sm:min-h-[28px] inline-flex items-center px-1.5 sm:px-2 text-2xs sm:text-caption rounded-[2px] border border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF] cursor-pointer whitespace-nowrap transition-[color,background-color,border-color,transform] duration-150 active:scale-95"
-            >
-              Reset
-            </button>
-            <button
-              type="button"
-              onClick={() => setCssFullscreen(!cssFullscreen)}
-              className="w-full sm:w-auto justify-center min-h-[36px] sm:min-h-[28px] inline-flex items-center gap-1 px-1.5 sm:px-2 text-2xs sm:text-caption rounded-[2px] border border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF] cursor-pointer whitespace-nowrap transition-[color,background-color,border-color,transform] duration-150 active:scale-95"
-            >
-              {cssFullscreen ? (
-                <Minimize className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              ) : (
-                <Maximize2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              )}
-              <span>{cssFullscreen ? 'Exit' : 'Full'}</span>
-            </button>
-          </div>
+          )}
         </div>
       </div>
 
@@ -360,18 +330,91 @@ export function ElectricMotorViewport() {
         className={
           cssFullscreen
             ? 'relative flex-1 min-h-0 overflow-hidden'
-            : 'relative w-full h-[290px] sm:h-[360px] lg:h-[clamp(290px,49dvh,520px)] overflow-hidden'
+            : 'relative w-full h-[350px] sm:h-[380px] lg:h-[clamp(320px,52dvh,550px)] overflow-hidden'
         }
       >
+        {/* Top-Right Bare Overlay Controls: Camera, Mode, Housing, Fullscreen */}
+        <div className="absolute top-2 right-2 z-20 flex flex-col items-center gap-0.5">
+          <ViewportIconMenu
+            ariaLabel={t('Motor Camera Angle', 'Sudut Kamera Motor')}
+            headerLabel={t('Camera Angle', 'Sudut Kamera')}
+            icon={<Camera className="w-4 h-4" aria-hidden="true" />}
+            value={viewport.cameraPreset === 'reset' ? 'isometric' : viewport.cameraPreset}
+            options={CAMERA_VIEWS.map((v) => ({ value: v.id, label: v.label }))}
+            onChange={(val) => triggerCameraPreset(val)}
+            popupWidth={168}
+          />
+          <ViewportIconMenu
+            ariaLabel={t('Motor Visualization Mode', 'Mode Visualisasi Motor')}
+            headerLabel={t('Display Mode', 'Mode Tampilan')}
+            icon={<Layers className="w-4 h-4" aria-hidden="true" />}
+            active={viewport.visualizationMode !== 'solid'}
+            value={viewport.visualizationMode}
+            options={VIZ_MODES.map((m) => ({ value: m.id, label: m.label }))}
+            onChange={(val) => setViewport({ visualizationMode: val })}
+            popupWidth={180}
+          />
+          <ViewportIconMenu
+            ariaLabel={t('Motor Housing Mode', 'Mode Casing Motor')}
+            headerLabel={t('Housing View', 'Mode Casing')}
+            icon={<Eye className="w-4 h-4" aria-hidden="true" />}
+            active={viewport.engineCoverMode !== 'no_cover'}
+            value={viewport.engineCoverMode}
+            options={coverModes.map((cm) => ({ value: cm.id, label: cm.label }))}
+            onChange={(val) => setViewport({ engineCoverMode: val })}
+            popupWidth={190}
+          />
+          <ViewportIconToggle
+            ariaLabel={cssFullscreen ? t('Exit', 'Keluar') : t('Full', 'Penuh')}
+            title={cssFullscreen ? t('Exit fullscreen viewport', 'Keluar layar penuh') : t('Enter Fullscreen', 'Layar Penuh')}
+            active={cssFullscreen}
+            onClick={() => setCssFullscreen(!cssFullscreen)}
+            icon={
+              cssFullscreen ? (
+                <Minimize className="w-4 h-4" aria-hidden="true" />
+              ) : (
+                <Maximize2 className="w-4 h-4" aria-hidden="true" />
+              )
+            }
+          />
+        </div>
+
+        {/* Bottom-Right Bare Inspection Toggles: Grid, Labels, Reset */}
+        <div className="absolute bottom-2 right-2 z-20 flex items-center gap-0.5">
+          <ViewportIconToggle
+            ariaLabel={t('Toggle Engineering Grid', 'Tampilkan/Sembunyikan Grid')}
+            active={viewport.showGrid}
+            onClick={() => setViewport({ showGrid: !viewport.showGrid })}
+            icon={<Grid3X3 className="w-4 h-4" aria-hidden="true" />}
+          />
+          {!showingRealCad && (
+            <ViewportIconToggle
+              ariaLabel={t('Labels', 'Label')}
+              active={viewport.showLabels}
+              onClick={() => setViewport({ showLabels: !viewport.showLabels })}
+              icon={<Tag className="w-4 h-4" aria-hidden="true" />}
+            />
+          )}
+          <ViewportIconToggle
+            ariaLabel={t('Reset 3D View & Controls', 'Reset Tampilan & Kontrol 3D')}
+            onClick={resetView}
+            icon={<RotateCcw className="w-4 h-4" aria-hidden="true" />}
+          />
+        </div>
+
         <MotorWebGLErrorBoundary>
           <Canvas
-            frameloop={isPageVisible ? 'always' : 'demand'}
+            frameloop={
+              isPageVisible && (viewport.engineRunning || viewport.assemblyPlaying)
+                ? 'always'
+                : 'demand'
+            }
             shadows
             dpr={[1, 1.5]}
             gl={{ antialias: true, localClippingEnabled: true, powerPreference: 'high-performance' }}
-            onCreated={({ gl }) => {
+            onCreated={({ gl, invalidate }) => {
               webglCleanupRef.current?.();
-              webglCleanupRef.current = attachWebGLContextRecovery(gl);
+              webglCleanupRef.current = attachWebGLContextRecovery(gl, () => invalidate());
             }}
           >
             <color attach="background" args={['#F4F6F9']} />
@@ -482,7 +525,7 @@ export function ElectricMotorViewport() {
               onClick={() => setViewport({ selectedPartId: null })}
               className="text-2xs text-[#9CA3AF] hover:text-[#F5F5F5] underline cursor-pointer shrink-0"
             >
-              Clear
+              {t('Clear', 'Hapus')}
             </button>
           </div>
         )}
@@ -505,12 +548,12 @@ export function ElectricMotorViewport() {
             ) : (
               <Play className="w-3.5 h-3.5 text-[#28C78A]" aria-hidden="true" />
             )}
-            <span>{viewport.engineRunning ? 'Stop Motor' : 'Start Motor'}</span>
+            <span>{viewport.engineRunning ? t('Stop Motor', 'Hentikan Motor') : t('Start Motor', 'Nyalakan Motor')}</span>
           </button>
 
           <div className="flex-1 sm:flex-initial min-w-0 flex items-center gap-1.5 bg-[#0D0D0D] border border-[#292929] rounded-[2px] px-2 py-1 min-h-[36px] sm:min-h-[34px]">
             <label htmlFor="em-throttle-slider" className="text-caption text-[#A1A1AA] shrink-0">
-              Duty
+              {t('Duty', 'Beban')}
             </label>
             <SafeRangeSlider
               id="em-throttle-slider"
@@ -529,7 +572,7 @@ export function ElectricMotorViewport() {
 
         <div className="w-full sm:w-auto flex items-center gap-2 bg-[#0D0D0D] border border-[#292929] rounded-[2px] px-2.5 py-1 min-h-[36px] sm:min-h-[34px]">
           <label htmlFor="em-explode-slider" className="text-caption text-[#A1A1AA] shrink-0">
-            Explode Assembly
+            {t('Explode Assembly', 'Bongkar Rakitan')}
           </label>
           <SafeRangeSlider
             id="em-explode-slider"

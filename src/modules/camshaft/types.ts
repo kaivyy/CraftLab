@@ -460,8 +460,12 @@ export type CamValvetrainRockerStyle =
 
 export interface CamHeadGeometrySpec {
   springRestHeightMm: number;
+  springSolidHeightMm: number;
   springCoilRadiusMm: number;
   springWireRadiusMm: number;
+  springActiveCoils: number;
+  springMinScaleRatio: number;
+  springUsesExplicitWireGeometry: boolean;
   retainerRadiusMm: number;
   valveStemLengthMm: number;
   /** Vertical drop (mm) from rocker/finger pivot (or -rBase for direct bucket) to closed valve stem tip. */

@@ -134,10 +134,19 @@ export default defineConfig({
     target: 'es2022',
     rollupOptions: {
       output: {
-        manualChunks: {
-          three: ['three', '@react-three/fiber', '@react-three/drei'],
-          charts: ['recharts'],
-          math: ['mathjs'],
+        manualChunks(id) {
+          if (
+            id.includes('/node_modules/three/') ||
+            id.includes('/node_modules/@react-three/')
+          ) {
+            return 'three';
+          }
+          if (id.includes('/node_modules/recharts/')) {
+            return 'charts';
+          }
+          if (id.includes('/node_modules/mathjs/')) {
+            return 'math';
+          }
         },
       },
     },

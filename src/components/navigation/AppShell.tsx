@@ -26,6 +26,8 @@ import {
 } from 'lucide-react';
 import { useAppStore, type AppRoute } from '@/stores/useAppStore';
 import { CadDropdown } from '@/components/ui/CadPrimitives';
+import { FlagIconGB, FlagIconID } from '@/components/ui/FlagIcons';
+import { getGroupLabels, getNavLabels, useLanguage } from '@/core/i18n';
 
 interface NavItem {
   id: AppRoute;
@@ -100,6 +102,7 @@ function CraftlabBrandIcon() {
 }
 
 export function AppShell({ children }: { children: React.ReactNode }) {
+  const { language, setLanguage, t } = useLanguage();
   const {
     activeRoute,
     setRoute,
@@ -125,6 +128,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const isStudioRoute = STUDIO_ROUTES.includes(activeRoute);
   const isToolsRoute = MOBILE_TOOLS_ROUTES.includes(activeRoute);
 
+  const navLabels = useMemo(() => getNavLabels(language), [language]);
+  const groupLabels = useMemo(() => getGroupLabels(language), [language]);
+  const localizedNavItems = useMemo(
+    () =>
+      NAV_ITEMS.map((item) => ({
+        ...item,
+        label: navLabels[item.id].label,
+        shortLabel: navLabels[item.id].shortLabel,
+      })),
+    [navLabels]
+  );
+
   useEffect(() => {
     mobileDrawerRef.current?.toggleAttribute('inert', !mobileSidebarOpen);
     mobileToolsRef.current?.toggleAttribute('inert', !mobileToolsOpen);
@@ -135,6 +150,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     const scale = preferences.uiTextScale ?? 'compact';
     const theme = preferences.uiTheme ?? 'soft_dark';
     const root = document.documentElement;
+    root.lang = language;
     root.style.fontSize = TEXT_SCALE_PERCENT[scale] ?? '100%';
     root.dataset.textScale = scale;
     root.dataset.theme = theme;
@@ -145,7 +161,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       delete root.dataset.theme;
       root.style.colorScheme = '';
     };
-  }, [preferences.uiTextScale, preferences.uiTheme]);
+  }, [language, preferences.uiTextScale, preferences.uiTheme]);
 
   useEffect(() => {
     if (typeof mainScrollRef.current?.scrollTo === 'function') {
@@ -211,29 +227,29 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const filteredDesktopItems = useMemo(() => {
     const q = navQuery.trim().toLowerCase();
-    if (!q || collapsed) return NAV_ITEMS;
-    return NAV_ITEMS.filter(
+    if (!q || collapsed) return localizedNavItems;
+    return localizedNavItems.filter(
       (i) => i.label.toLowerCase().includes(q) || i.shortLabel.toLowerCase().includes(q)
     );
-  }, [navQuery, collapsed]);
+  }, [navQuery, collapsed, localizedNavItems]);
 
   const filteredMobileItems = useMemo(() => {
     const q = mobileNavQuery.trim().toLowerCase();
-    if (!q) return NAV_ITEMS;
-    return NAV_ITEMS.filter(
+    if (!q) return localizedNavItems;
+    return localizedNavItems.filter(
       (i) => i.label.toLowerCase().includes(q) || i.shortLabel.toLowerCase().includes(q)
     );
-  }, [mobileNavQuery]);
+  }, [mobileNavQuery, localizedNavItems]);
 
   const projectOptions = useMemo(
     () =>
       projects.length === 0
-        ? [{ value: '', label: 'No project loaded' }]
+        ? [{ value: '', label: t('No project loaded', 'Belum ada proyek') }]
         : projects.map((p) => ({
             value: p.id,
-            label: `${p.name}${p.archived ? ' [Archived]' : ''}`,
+            label: `${p.name}${p.archived ? t(' [Archived]', ' [Diarsipkan]') : ''}`,
           })),
-    [projects]
+    [projects, t]
   );
 
   return (
@@ -242,20 +258,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         href="#main-workspace"
         className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:bg-[#00D9FF] focus:text-[#080808] focus:px-3 focus:py-2 focus:text-xs focus:font-semibold"
       >
-        Skip to main workspace
+        {t('Skip to main workspace', 'Loncat ke ruang kerja utama')}
       </a>
 
       {/* Top Engineering Header */}
-      <header className="h-12 shrink-0 bg-[#0D0D0D] border-b border-[#292929] px-2.5 sm:px-3 flex items-center justify-between gap-2 z-30">
+      <header className="h-11 sm:h-12 shrink-0 bg-[#0D0D0D] border-b border-[#292929] px-2 sm:px-3 flex items-center justify-between gap-2 z-30">
         <div className="flex items-center gap-2 min-w-0">
           {/* Unified Sidebar Toggle (Mobile: Slide-over Drawer | Desktop: Expand/Collapse Rail) */}
           <button
             type="button"
             onClick={handleSidebarToggle}
-            aria-label="Toggle navigation sidebar"
+            aria-label={t('Toggle navigation sidebar', 'Buka/tutup sidebar navigasi')}
             aria-expanded={mobileSidebarOpen || !collapsed}
-            title="Toggle Sidebar (Ctrl+B)"
-            className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-[2px] border border-[#292929] bg-[#141414] text-[#E5E7EB] hover:text-[#00D9FF] hover:border-[#00D9FF]/60 shrink-0 transition-[color,background-color,border-color,transform] duration-150 ease-out active:scale-95"
+            title={t('Toggle Sidebar (Ctrl+B)', 'Buka/Tutup Sidebar (Ctrl+B)')}
+            className="min-h-[32px] min-w-[32px] sm:min-h-[36px] sm:min-w-[36px] inline-flex items-center justify-center rounded-[2px] border border-[#292929] bg-[#141414] text-[#E5E7EB] hover:text-[#00D9FF] hover:border-[#00D9FF]/60 shrink-0 transition-[color,background-color,border-color,transform] duration-150 ease-out active:scale-95"
           >
             <Menu className="w-4 h-4 md:hidden" aria-hidden="true" />
             {collapsed ? (
@@ -269,7 +285,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             type="button"
             onClick={() => setRoute('dashboard')}
             className="flex items-center gap-2 text-left rounded-[2px] py-1 min-w-0 cursor-pointer"
-            aria-label="CRAFTLAB Home"
+            aria-label={t('CRAFTLAB Home', 'Beranda CRAFTLAB')}
           >
             <CraftlabBrandIcon />
             <div className="leading-none">
@@ -277,7 +293,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 CRAFTLAB
               </span>
               <span className="hidden sm:block text-2xs text-[#A1A1AA] mt-0.5">
-                Design. Calculate. Engineer.
+                {t('Design. Calculate. Engineer.', 'Rancang. Hitung. Rekayasa.')}
               </span>
             </div>
           </button>
@@ -287,11 +303,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {/* Active Project Quick Switcher */}
           <div className="hidden sm:flex items-center gap-1.5 min-w-0">
             <label htmlFor="header-project-select" className="text-xs text-[#A1A1AA] shrink-0">
-              Project:
+              {t('Project:', 'Proyek:')}
             </label>
             <CadDropdown
               id="header-project-select"
-              ariaLabel="Active Project Switcher"
+              ariaLabel={t('Active Project Switcher', 'Pengalih Proyek Aktif')}
               value={activeProjectId ?? ''}
               options={projectOptions}
               onChange={(val) => {
@@ -301,7 +317,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             />
             {activeProject?.isExample && (
               <span className="hidden xl:inline-flex items-center border border-[#F2B84B]/40 bg-[#F2B84B]/10 text-[#F2B84B] px-1.5 py-0.5 text-2xs font-medium rounded-[2px]">
-                Example Data
+                {t('Example Data', 'Data Contoh')}
               </span>
             )}
           </div>
@@ -310,7 +326,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <div className="hidden lg:flex items-center gap-1.5 text-caption font-mono-num text-[#A1A1AA] border border-[#292929] bg-[#111111] px-2 py-1 rounded-[2px]">
             <Cpu className="w-3.5 h-3.5 text-[#00D9FF]" aria-hidden="true" />
-            <span>SI Core Active</span>
+            <span>{t('SI Core Active', 'Inti SI Aktif')}</span>
             <span className="text-[#606060]">|</span>
             <span>X:Long Y:Vert Z:Lat</span>
           </div>
@@ -325,15 +341,24 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     : 'dark';
               updatePreferences({ uiTheme: nextTheme });
             }}
-            aria-label="Switch color theme"
-            title={`Theme: ${
-              preferences.uiTheme === 'soft_dark'
-                ? 'Soft Dark (Anti-Silinder)'
-                : preferences.uiTheme === 'light'
-                  ? 'Light Mode'
-                  : 'Dark CAD'
-            } (click to cycle)`}
-            className="inline-flex min-h-[34px] min-w-[34px] items-center justify-center rounded-[2px] border border-[#292929] bg-[#141414] text-[#D4D4D4] hover:border-[#00D9FF]/60 hover:text-[#00D9FF] transition-[color,background-color,border-color,transform] duration-150 ease-out active:scale-[0.97]"
+            aria-label={t('Switch color theme', 'Ganti tema warna')}
+            title={t(
+              `Theme: ${
+                preferences.uiTheme === 'soft_dark'
+                  ? 'Soft Dark (Low Glare)'
+                  : preferences.uiTheme === 'light'
+                    ? 'Light Mode'
+                    : 'Dark CAD'
+              } (click to cycle)`,
+              `Tema: ${
+                preferences.uiTheme === 'soft_dark'
+                  ? 'Gelap Lembut (Anti-Silau)'
+                  : preferences.uiTheme === 'light'
+                    ? 'Mode Terang'
+                    : 'Dark CAD'
+              } (klik untuk ganti)`
+            )}
+            className="inline-flex min-h-[34px] min-w-[34px] items-center justify-center rounded-[2px] border-0 bg-transparent text-[#D4D4D4] hover:bg-[#171717] hover:text-[#00D9FF] cursor-pointer transition-[color,background-color,transform] duration-150 ease-out active:scale-[0.97]"
           >
             {preferences.uiTheme === 'light' ? (
               <Sun className="w-4 h-4" aria-hidden="true" />
@@ -346,8 +371,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <button
             type="button"
             onClick={() => setRoute('settings')}
-            aria-label="Workspace Preferences"
-            title="Workspace Preferences (Text Scale, Layout & Units)"
+            aria-label={t('Workspace Preferences', 'Preferensi Ruang Kerja')}
+            title={t(
+              'Workspace Preferences (Text Scale, Layout & Units)',
+              'Preferensi Ruang Kerja (Skala Teks, Tata Letak & Satuan)'
+            )}
             className={`hidden lg:inline-flex min-h-[34px] min-w-[34px] items-center justify-center rounded-[2px] border transition-[color,background-color,border-color,transform] duration-150 ease-out active:scale-[0.97] ${
               activeRoute === 'settings'
                 ? 'border-[#00D9FF] bg-[#171717] text-[#00D9FF]'
@@ -358,14 +386,24 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </button>
           <button
             type="button"
-            onClick={() => setRoute(isStudioRoute ? activeRoute : 'design')}
-            className={`min-h-[34px] px-2.5 text-xs font-medium rounded-[2px] border transition-[color,background-color,border-color,transform] duration-150 ease-out active:scale-[0.97] ${
-              isStudioRoute
-                ? 'bg-[#00D9FF] text-[#080808] border-[#00D9FF] font-semibold'
-                : 'bg-[#171717] text-[#F5F5F5] border-[#292929] hover:border-[#00D9FF]/60'
-            }`}
+            data-testid="language-switcher"
+            onClick={() => setLanguage(language === 'en' ? 'id' : 'en')}
+            aria-label={
+              language === 'en'
+                ? 'Switch language to Indonesian (currently English)'
+                : 'Ganti bahasa ke Inggris (saat ini Bahasa Indonesia)'
+            }
+            title={
+              language === 'en'
+                ? 'Language: English (click to switch to Indonesian)'
+                : 'Bahasa: Indonesia (klik untuk ubah ke Inggris)'
+            }
+            className="inline-flex min-h-[34px] min-w-[34px] items-center justify-center gap-1.5 px-1.5 rounded-[2px] border-0 bg-transparent text-[#E5E7EB] hover:bg-[#171717] hover:text-[#00D9FF] cursor-pointer transition-[color,background-color,transform] duration-150 ease-out active:scale-[0.97]"
           >
-            3D Studio
+            {language === 'en' ? <FlagIconGB /> : <FlagIconID />}
+            <span className="text-[11px] font-semibold tracking-wider uppercase">
+              {language === 'en' ? 'EN' : 'ID'}
+            </span>
           </button>
         </div>
       </header>
@@ -373,7 +411,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <div className="flex-1 flex min-h-0 md:overflow-hidden">
         {/* Desktop Collapsible Sidebar (hidden below md) */}
         <aside
-          aria-label="Primary Engineering Navigation"
+          aria-label={t('Primary Engineering Navigation', 'Navigasi Rekayasa Utama')}
           className={`hidden md:flex md:h-full md:min-h-0 md:overflow-hidden flex-col shrink-0 bg-[#0D0D0D] border-r border-[#292929] ${
             !isStudioRoute ? 'transition-[width] duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] ' : ''
           }${collapsed ? 'w-14' : 'w-56 lg:w-60'}`}
@@ -389,15 +427,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   type="text"
                   value={navQuery}
                   onChange={(e) => setNavQuery(e.target.value)}
-                  aria-label="Filter navigation modules"
-                  placeholder="Cari modul..."
+                  aria-label={t('Filter navigation modules', 'Filter modul navigasi')}
+                  placeholder={t('Filter modules...', 'Cari modul...')}
                   className="w-full min-h-[32px] bg-[#141414] border border-[#292929] rounded-[2px] pl-7 pr-6 py-1 text-xs text-[#F5F5F5] placeholder:text-[#737373] focus:border-[#00D9FF] outline-none"
                 />
                 {navQuery && (
                   <button
                     type="button"
                     onClick={() => setNavQuery('')}
-                    aria-label="Clear sidebar filter"
+                    aria-label={t('Clear sidebar filter', 'Hapus filter sidebar')}
                     className="absolute right-1.5 text-[#A1A1AA] hover:text-[#F5F5F5]"
                   >
                     <X className="w-3.5 h-3.5" aria-hidden="true" />
@@ -413,7 +451,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           >
             {filteredDesktopItems.length === 0 ? (
               <div className="px-2 py-3 text-xs text-[#A1A1AA]">
-                Tidak ada modul yang cocok.
+                {t('No matching modules.', 'Tidak ada modul yang cocok.')}
               </div>
             ) : (
               (['workspace', 'engineering', 'system'] as const).map((groupKey) => {
@@ -423,7 +461,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <div key={groupKey}>
                     {!collapsed ? (
                       <div className="px-2 pb-1 text-2xs font-semibold uppercase tracking-wider text-[#A1A1AA]">
-                        {GROUP_LABELS[groupKey]}
+                        {groupLabels[groupKey]}
                       </div>
                     ) : (
                       groupKey !== 'workspace' && (
@@ -469,40 +507,64 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           id="main-workspace"
           className="flex-1 min-w-0 min-h-0 flex flex-col pb-[72px] md:pb-0 overflow-x-hidden md:overflow-y-auto md:overscroll-contain"
         >
-          {/* Mobile 3D Studio Switcher Strip (quick thumb swap among 3D Studios) */}
+          {/* Mobile 3D Studio Switcher Strip (compact segmented thumb swap among 3D Studios) */}
           {isStudioRoute && (
             <div
               role="navigation"
-              aria-label="Mobile 3D Studio Switcher"
-              className="md:hidden shrink-0 bg-[#101010] border-b border-[#292929] px-1.5 py-1.5 grid grid-cols-4 gap-1"
+              aria-label={t('Mobile 3D Studio Switcher', 'Pengalih Studio 3D Mobile')}
+              className="md:hidden shrink-0 bg-[#0D0D0D] border-b border-[#292929] px-2 py-1"
             >
-              {(
-                [
-                  { id: 'design', label: 'Aircraft & Jet', icon: Compass },
-                  { id: 'piston_studio', label: 'Piston ICE', icon: Cog },
-                  { id: 'camshaft_studio', label: 'Camshaft', icon: Wrench },
-                  { id: 'motor_studio', label: 'Motors', icon: Zap },
-                ] as const
-              ).map((st) => {
-                const Icon = st.icon;
-                const active = activeRoute === st.id;
-                return (
-                  <button
-                    key={st.id}
-                    type="button"
-                    onClick={() => setRoute(st.id)}
-                    aria-current={active ? 'page' : undefined}
-                    className={`min-h-[36px] min-w-0 flex items-center justify-center gap-1 px-1.5 py-1 rounded-[2px] border text-2xs font-medium transition-colors ${
-                      active
-                        ? 'bg-[#171717] border-[#00D9FF] text-[#00D9FF]'
-                        : 'bg-[#141414] border-[#292929] text-[#B8B8B8]'
-                    }`}
-                  >
-                    <Icon className="w-3 h-3 shrink-0" aria-hidden="true" />
-                    <span className="truncate">{st.label}</span>
-                  </button>
-                );
-              })}
+              <div className="bg-[#080808] border border-[#292929] rounded-[3px] p-0.5 grid grid-cols-4 gap-0.5">
+                {(
+                  [
+                    {
+                      id: 'design',
+                      label: t('Aircraft', 'Pesawat'),
+                      ariaLabel: t('Aircraft & Jet', 'Pesawat & Jet'),
+                      icon: Compass,
+                    },
+                    {
+                      id: 'piston_studio',
+                      label: 'Piston ICE',
+                      ariaLabel: 'Piston ICE',
+                      icon: Cog,
+                    },
+                    {
+                      id: 'camshaft_studio',
+                      label: 'Camshaft',
+                      ariaLabel: 'Camshaft',
+                      icon: Wrench,
+                    },
+                    {
+                      id: 'motor_studio',
+                      label: t('Motor', 'Motor'),
+                      ariaLabel: t('Motors', 'Motor'),
+                      icon: Zap,
+                    },
+                  ] as const
+                ).map((st) => {
+                  const Icon = st.icon;
+                  const active = activeRoute === st.id;
+                  return (
+                    <button
+                      key={st.id}
+                      type="button"
+                      onClick={() => setRoute(st.id)}
+                      aria-label={st.ariaLabel}
+                      title={st.ariaLabel}
+                      aria-current={active ? 'page' : undefined}
+                      className={`h-[30px] min-w-0 flex items-center justify-center gap-1 px-1 rounded-[2px] border text-2xs font-medium transition-colors ${
+                        active
+                          ? 'bg-[#171717] border-[#00D9FF]/60 text-[#00D9FF] font-semibold'
+                          : 'bg-transparent border-transparent text-[#A1A1AA] hover:text-[#F5F5F5]'
+                      }`}
+                    >
+                      <Icon className="w-3 h-3 shrink-0" aria-hidden="true" />
+                      <span className="truncate">{st.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           )}
           <div key={activeRoute} className="flex-1 flex flex-col min-h-0 animate-craftlab-fade-in">
@@ -529,7 +591,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <aside
           role={mobileSidebarOpen ? 'dialog' : undefined}
           aria-modal={mobileSidebarOpen || undefined}
-          aria-label={mobileSidebarOpen ? 'Mobile Navigation Sidebar' : undefined}
+          aria-label={
+            mobileSidebarOpen
+              ? t('Mobile Navigation Sidebar', 'Sidebar Navigasi Mobile')
+              : undefined
+          }
           className={`relative z-10 w-[290px] max-w-[85vw] h-full bg-[#0D0D0D] border-r border-[#292929] flex flex-col shadow-2xl transition-transform duration-[240ms] ease-[cubic-bezier(0.16,1,0.3,1)] will-change-transform ${
             mobileSidebarOpen ? 'translate-x-0' : '-translate-x-full'
           }`}
@@ -542,14 +608,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   CRAFTLAB
                 </span>
                 <span className="block text-2xs text-[#A1A1AA] mt-0.5">
-                  All Engineering Studios &amp; Tools
+                  {t('All Engineering Studios & Tools', 'Semua Studio & Alat Rekayasa')}
                 </span>
               </div>
             </div>
             <button
               type="button"
               onClick={() => setMobileSidebarOpen(false)}
-              aria-label="Close navigation sidebar"
+              aria-label={t('Close navigation sidebar', 'Tutup sidebar navigasi')}
               className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-[2px] text-[#A1A1AA] hover:text-[#F5F5F5] hover:bg-[#171717] transition-[color,background-color,transform] duration-150 ease-out active:scale-95"
             >
               <X className="w-5 h-5" aria-hidden="true" />
@@ -559,10 +625,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="p-2.5 border-b border-[#292929] space-y-2 shrink-0 bg-[#101010]">
             <div>
               <span className="block text-2xs uppercase tracking-wider text-[#A1A1AA] mb-1">
-                Active Project
+                {t('Active Project', 'Proyek Aktif')}
               </span>
               <CadDropdown
-                ariaLabel="Mobile Drawer Project Switcher"
+                ariaLabel={t('Mobile Drawer Project Switcher', 'Pengalih Proyek Drawer Mobile')}
                 value={activeProjectId ?? ''}
                 options={projectOptions}
                 onChange={(val) => {
@@ -579,15 +645,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 type="text"
                 value={mobileNavQuery}
                 onChange={(e) => setMobileNavQuery(e.target.value)}
-                aria-label="Filter mobile navigation modules"
-                placeholder="Cari modul / studio..."
+                aria-label={t('Filter mobile navigation modules', 'Filter modul navigasi mobile')}
+                placeholder={t('Filter modules / studios...', 'Cari modul / studio...')}
                 className="w-full min-h-[36px] bg-[#141414] border border-[#292929] rounded-[2px] pl-7 pr-7 py-1 text-xs text-[#F5F5F5] placeholder:text-[#737373] focus:border-[#00D9FF] outline-none"
               />
               {mobileNavQuery && (
                 <button
                   type="button"
                   onClick={() => setMobileNavQuery('')}
-                  aria-label="Clear mobile sidebar filter"
+                  aria-label={t('Clear mobile sidebar filter', 'Hapus filter sidebar mobile')}
                   className="absolute right-2 text-[#A1A1AA] hover:text-[#F5F5F5]"
                 >
                   <X className="w-3.5 h-3.5" aria-hidden="true" />
@@ -599,7 +665,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <nav className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-2 space-y-3 pb-6">
             {filteredMobileItems.length === 0 ? (
               <div className="px-2 py-3 text-xs text-[#A1A1AA]">
-                Tidak ada modul yang cocok.
+                {t('No matching modules.', 'Tidak ada modul yang cocok.')}
               </div>
             ) : (
               (['workspace', 'engineering', 'system'] as const).map((groupKey) => {
@@ -608,7 +674,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 return (
                   <div key={groupKey}>
                     <div className="px-2 pb-1 text-2xs font-semibold uppercase tracking-wider text-[#A1A1AA]">
-                      {GROUP_LABELS[groupKey]}
+                      {groupLabels[groupKey]}
                     </div>
                     <ul className="space-y-1">
                       {items.map((item) => {
@@ -647,7 +713,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         aria-hidden={!mobileToolsOpen}
         role={mobileToolsOpen ? 'dialog' : undefined}
         aria-modal={mobileToolsOpen || undefined}
-        aria-label={mobileToolsOpen ? 'Engineering Tools Menu' : undefined}
+        aria-label={mobileToolsOpen ? t('Engineering Tools Menu', 'Menu Alat Rekayasa') : undefined}
         className={`craftlab-drawer-overlay fixed inset-0 z-40 md:hidden flex items-end ${
           mobileToolsOpen ? 'is-open pointer-events-auto' : 'pointer-events-none'
         }`}
@@ -666,54 +732,86 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         >
           <div className="flex items-center justify-between mb-3">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-[#F5F5F5]">
-              Engineering Tools
+              {t('Engineering Tools', 'Alat Rekayasa')}
             </h2>
             <button
               type="button"
               onClick={() => setMobileToolsOpen(false)}
-              aria-label="Close Engineering Tools Menu"
+              aria-label={t('Close Engineering Tools Menu', 'Tutup Menu Alat Rekayasa')}
               className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-[#A1A1AA] hover:text-[#F5F5F5] transition-[color,transform] duration-150 active:scale-95"
             >
               <X className="w-5 h-5" aria-hidden="true" />
             </button>
           </div>
           <div className="grid grid-cols-2 gap-2">
-            {NAV_ITEMS.filter((i) => MOBILE_TOOLS_ROUTES.includes(i.id)).map((item) => {
-              const Icon = item.icon;
-              const active = activeRoute === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setRoute(item.id)}
-                  className={`min-h-[48px] flex items-center gap-2.5 px-3 py-2 rounded-[2px] border text-xs font-medium text-left transition-[color,background-color,border-color,transform] duration-150 active:scale-[0.98] ${
-                    active
-                      ? 'bg-[#171717] border-[#00D9FF] text-[#00D9FF]'
-                      : 'bg-[#171717] border-[#292929] text-[#F5F5F5]'
-                  }`}
-                >
-                  <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  <span className="truncate">{item.shortLabel}</span>
-                </button>
-              );
-            })}
+            {localizedNavItems
+              .filter((i) => MOBILE_TOOLS_ROUTES.includes(i.id))
+              .map((item) => {
+                const Icon = item.icon;
+                const active = activeRoute === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setRoute(item.id)}
+                    className={`min-h-[48px] flex items-center gap-2.5 px-3 py-2 rounded-[2px] border text-xs font-medium text-left transition-[color,background-color,border-color,transform] duration-150 active:scale-[0.98] ${
+                      active
+                        ? 'bg-[#171717] border-[#00D9FF] text-[#00D9FF]'
+                        : 'bg-[#171717] border-[#292929] text-[#F5F5F5]'
+                    }`}
+                  >
+                    <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span className="truncate">{item.shortLabel}</span>
+                  </button>
+                );
+              })}
           </div>
         </div>
       </div>
 
       {/* Mobile Fixed Bottom Navigation Bar (5 Primary Destinations: Home, Projects, Design, Tools, Settings) */}
       <nav
-        aria-label="Mobile Primary Navigation"
+        aria-label={t('Mobile Primary Navigation', 'Navigasi Utama Mobile')}
         className="md:hidden fixed bottom-0 inset-x-0 z-50 bg-[#0D0D0D] border-t border-[#292929] pb-[env(safe-area-inset-bottom)]"
       >
         <div className="grid grid-cols-5 h-16 px-1 gap-1 items-center">
           {(
             [
-              { id: 'dashboard', label: 'Home', icon: Home, active: activeRoute === 'dashboard' && !mobileToolsOpen && !mobileSidebarOpen, onClick: () => setRoute('dashboard') },
-              { id: 'projects', label: 'Projects', icon: FolderKanban, active: activeRoute === 'projects' && !mobileToolsOpen && !mobileSidebarOpen, onClick: () => setRoute('projects') },
-              { id: 'design', label: 'Design', icon: Compass, active: isStudioRoute && !mobileToolsOpen && !mobileSidebarOpen, onClick: () => setRoute('design') },
-              { id: 'tools', label: 'Tools', icon: Wrench, active: mobileToolsOpen || (isToolsRoute && !mobileSidebarOpen), onClick: () => setMobileToolsOpen(!mobileToolsOpen) },
-              { id: 'settings', label: 'Settings', icon: Settings, active: activeRoute === 'settings' && !mobileToolsOpen && !mobileSidebarOpen, onClick: () => setRoute('settings') },
+              {
+                id: 'dashboard',
+                label: t('Home', 'Beranda'),
+                icon: Home,
+                active: activeRoute === 'dashboard' && !mobileToolsOpen && !mobileSidebarOpen,
+                onClick: () => setRoute('dashboard'),
+              },
+              {
+                id: 'projects',
+                label: t('Projects', 'Proyek'),
+                icon: FolderKanban,
+                active: activeRoute === 'projects' && !mobileToolsOpen && !mobileSidebarOpen,
+                onClick: () => setRoute('projects'),
+              },
+              {
+                id: 'design',
+                label: t('Design', 'Desain'),
+                icon: Compass,
+                active: isStudioRoute && !mobileToolsOpen && !mobileSidebarOpen,
+                onClick: () => setRoute('design'),
+              },
+              {
+                id: 'tools',
+                label: t('Tools', 'Alat'),
+                icon: Wrench,
+                active: mobileToolsOpen || (isToolsRoute && !mobileSidebarOpen),
+                onClick: () => setMobileToolsOpen(!mobileToolsOpen),
+              },
+              {
+                id: 'settings',
+                label: t('Settings', 'Pengaturan'),
+                icon: Settings,
+                active: activeRoute === 'settings' && !mobileToolsOpen && !mobileSidebarOpen,
+                onClick: () => setRoute('settings'),
+              },
             ] as const
           ).map((item) => {
             const Icon = item.icon;

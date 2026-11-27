@@ -5,7 +5,10 @@ import type { LibraryComponent } from '@/types/component';
 import type { CalculationHistoryEntry } from '@/types/engineering';
 import type { RoundingRule } from '@/core/engineering/unit-system';
 
+export type AppLanguage = 'en' | 'id';
+
 export interface UserPreferences {
+  language: AppLanguage;
   lengthDisplayUnit: 'mm' | 'cm' | 'm';
   massDisplayUnit: 'g' | 'kg';
   velocityDisplayUnit: 'm/s' | 'km/h';
@@ -22,6 +25,7 @@ export interface UserPreferences {
 }
 
 export const DEFAULT_PREFERENCES: UserPreferences = {
+  language: 'en',
   lengthDisplayUnit: 'mm',
   massDisplayUnit: 'g',
   velocityDisplayUnit: 'm/s',
@@ -113,6 +117,9 @@ class IndexedDBCraftlabRepository implements CraftlabRepository {
             db.createObjectStore('calcHistory', { keyPath: 'id' });
           }
         },
+      }).catch((err) => {
+        this.dbPromise = null;
+        throw err;
       });
     }
     return this.dbPromise;

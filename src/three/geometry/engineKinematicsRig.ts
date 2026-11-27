@@ -131,10 +131,15 @@ const rigJsonCache = new Map<string, Promise<unknown>>();
 export function loadRigJson<T>(url: string): Promise<T> {
   const cached = rigJsonCache.get(url);
   if (cached) return cached as Promise<T>;
-  const p = fetch(url).then((r) => {
-    if (!r.ok) throw new Error(`Failed to load rig JSON: ${url}`);
-    return r.json() as Promise<T>;
-  });
+  const p = fetch(url)
+    .then((r) => {
+      if (!r.ok) throw new Error(`Failed to load rig JSON: ${url}`);
+      return r.json() as Promise<T>;
+    })
+    .catch((err) => {
+      rigJsonCache.delete(url);
+      throw err;
+    });
   rigJsonCache.set(url, p);
   return p;
 }
@@ -437,8 +442,13 @@ function twoJzRodAngle(rig: Inline62JzRig, cyl: number, thetaDeg: number): numbe
   return Math.atan2(xPin, yWrist - yPin);
 }
 
-function twoJzValveLift(fireIdx: number, side: 'in' | 'ex', thetaDeg: number): number {
-  const fireOffset = fireIdx * 120;
+function twoJzValveLift(
+  fireIdx: number,
+  side: 'in' | 'ex',
+  thetaDeg: number,
+  tdcOffsetDeg = 48.32
+): number {
+  const fireOffset = tdcOffsetDeg + fireIdx * 120;
   const pos = (((thetaDeg - fireOffset) % 720) + 720) % 720;
   const [a, b] = side === 'in' ? [350, 590] : [130, 370];
   for (const q of [pos, pos + 720, pos - 720]) {
@@ -483,9 +493,10 @@ export function compute2JzKinMatrix(
     }
     case 'valve': {
       const fireSlot = rig.fireOrder.indexOf(role.cyl);
+      const tdcOffsetDeg = rig.phi0Deg.length > 0 ? -rig.phi0Deg[0] : 48.32;
       const dl =
-        twoJzValveLift(fireSlot < 0 ? 0 : fireSlot, role.side, thetaDeg) -
-        twoJzValveLift(fireSlot < 0 ? 0 : fireSlot, role.side, 0);
+        twoJzValveLift(fireSlot < 0 ? 0 : fireSlot, role.side, thetaDeg, tdcOffsetDeg) -
+        twoJzValveLift(fireSlot < 0 ? 0 : fireSlot, role.side, 0, tdcOffsetDeg);
       const sx = role.side === 'in' ? 0.25 : -0.25;
       return out.makeTranslation(sx * dl, -0.968 * dl, 0);
     }
@@ -562,7 +573,7 @@ export function classifyTwoCylPart(name: string, cx: number): {
 export function computeTwoCylKinMatrix(role: TwoCylRole, thetaDeg: number, out: THREE.Matrix4): THREE.Matrix4 {
   if (thetaDeg === 0 || role === 'static') return out.identity();
   if (role === 'crank') {
-    return out.makeRotationZ(-thetaDeg * DEG2RAD);
+    return out.makeRotationZ(thetaDeg * DEG2RAD);
   }
   if (role === 'cam') {
     return rotAboutZ(out, 0, -100, (thetaDeg * 0.5) * DEG2RAD);

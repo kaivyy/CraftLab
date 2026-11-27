@@ -20,9 +20,10 @@ import {
   type ProjectWorkspaceRoute,
 } from '@/types/project';
 import { computeEngineDisplacementCc } from '@/modules/camshaft/camEngineLayout';
+import { resolveEffectiveRockerRatio } from '@/modules/camshaft/camValvetrainKinematics';
 import type { ElectricMotorParams } from '@/modules/electric-motor/electricMotor';
+import { getCreateProjectTooltipContent, useLanguage } from '@/core/i18n';
 import {
-  CREATE_PROJECT_TOOLTIP_CONTENT,
   EmptyState,
   InfoTooltipButton,
   Modal,
@@ -64,24 +65,26 @@ function formatDisplacementLabel(cc: number): string {
 function getActiveProjectMetrics(
   proj: ProjectRecord,
   route: ProjectWorkspaceRoute,
-  fallbackMotor: ElectricMotorParams
+  fallbackMotor: ElectricMotorParams,
+  language: 'en' | 'id' = 'en'
 ): ActiveMetricTile[] {
+  const tr = (en: string, id: string) => (language === 'id' ? id : en);
   if (route === 'camshaft_studio' && proj.camshaftData) {
     const cam = proj.camshaftData;
     const cc = computeEngineDisplacementCc(cam.boreMm, cam.strokeMm, cam.cylinderCount);
     return [
-      { label: 'Displacement', value: `${cc.toFixed(1)} cc`, toneClass: 'text-[#F5F5F5]' },
+      { label: tr('Displacement', 'Kapasitas'), value: `${cc.toFixed(1)} cc`, toneClass: 'text-[#F5F5F5]' },
       {
-        label: 'Duration (In / Ex)',
+        label: tr('Duration (In / Ex)', 'Durasi (In / Ex)'),
         value: `${cam.intakeDurationAtCheckDegCA} / ${cam.exhaustDurationAtCheckDegCA} CA`,
         toneClass: 'text-[#00D9FF]',
       },
       {
-        label: 'Peak Valve Lift',
-        value: `${(cam.intakeCamLiftMm * cam.rockerArmRatio).toFixed(1)} mm`,
+        label: tr('Peak Valve Lift', 'Lift Klep Puncak'),
+        value: `${Math.max(0, cam.intakeCamLiftMm * resolveEffectiveRockerRatio(cam) - cam.valveLashMm).toFixed(1)} mm`,
         toneClass: 'text-[#28C78A]',
       },
-      { label: 'Snapshots', value: `${proj.versions.length}`, toneClass: 'text-[#F5F5F5]' },
+      { label: tr('Snapshots', 'Snapshot'), value: `${proj.versions.length}`, toneClass: 'text-[#F5F5F5]' },
     ];
   }
 
@@ -89,19 +92,19 @@ function getActiveProjectMetrics(
     const pis = proj.pistonEngineData;
     const cc = computeEngineDisplacementCc(pis.boreMm, pis.strokeMm, pis.cylinderCount);
     return [
-      { label: 'Displacement', value: formatDisplacementLabel(cc), toneClass: 'text-[#F5F5F5]' },
+      { label: tr('Displacement', 'Kapasitas'), value: formatDisplacementLabel(cc), toneClass: 'text-[#F5F5F5]' },
       {
-        label: 'Bore x Stroke',
+        label: tr('Bore x Stroke', 'Diameter x Langkah'),
         value: `${pis.boreMm.toFixed(1)} x ${pis.strokeMm.toFixed(1)} mm`,
         toneClass: 'text-[#00D9FF]',
       },
       {
-        label: 'Architecture',
+        label: tr('Architecture', 'Arsitektur'),
         value: `${pis.cylinderCount}-Cyl ${pis.layout.toUpperCase()} | CR ${pis.compressionRatio.toFixed(1)}:1`,
         toneClass: 'text-[#28C78A]',
       },
       {
-        label: 'Redline Speed',
+        label: tr('Redline Speed', 'Batas Redline'),
         value: `${pis.redlineRpm.toLocaleString()} RPM`,
         toneClass: 'text-[#FF9B45]',
       },
@@ -112,22 +115,22 @@ function getActiveProjectMetrics(
     const em = proj.electricMotorData;
     return [
       {
-        label: 'Topology & Slots',
+        label: tr('Topology & Slots', 'Topologi & Slot'),
         value: `${em.statorSlots}s${em.poleCount}p ${em.topology}`,
         toneClass: 'text-[#00D9FF]',
       },
       {
-        label: 'Bus Voltage',
+        label: tr('Bus Voltage', 'Tegangan Bus'),
         value: `${em.busVoltageV} V`,
         toneClass: 'text-[#F2B84B]',
       },
       {
-        label: 'Motor Constant',
+        label: tr('Motor Constant', 'Konstanta Motor'),
         value: `Kv ${em.kvRpmPerVolt} RPM/V`,
         toneClass: 'text-[#28C78A]',
       },
       {
-        label: 'Snapshots',
+        label: tr('Snapshots', 'Snapshot'),
         value: `${proj.versions.length}`,
         toneClass: 'text-[#F5F5F5]',
       },
@@ -139,11 +142,11 @@ function getActiveProjectMetrics(
       ? String(proj.customParameters.keySpec)
       : `${fallbackMotor.statorSlots}s${fallbackMotor.poleCount}p | ${fallbackMotor.busVoltageV} V | Kv ${fallbackMotor.kvRpmPerVolt}`;
     return [
-      { label: 'Configuration', value: keySpec, toneClass: 'text-[#00D9FF]' },
-      { label: 'Target Studio', value: STUDIO_META[route].label, toneClass: 'text-[#F5F5F5]' },
-      { label: 'Snapshots', value: `${proj.versions.length}`, toneClass: 'text-[#28C78A]' },
+      { label: tr('Configuration', 'Konfigurasi'), value: keySpec, toneClass: 'text-[#00D9FF]' },
+      { label: tr('Target Studio', 'Studio Target'), value: STUDIO_META[route].label, toneClass: 'text-[#F5F5F5]' },
+      { label: tr('Snapshots', 'Snapshot'), value: `${proj.versions.length}`, toneClass: 'text-[#28C78A]' },
       {
-        label: 'Last Updated',
+        label: tr('Last Updated', 'Terakhir Diperbarui'),
         value: new Date(proj.updatedAt).toLocaleDateString(),
         toneClass: 'text-[#F5F5F5]',
       },
@@ -153,34 +156,36 @@ function getActiveProjectMetrics(
   if (proj.aircraftData) {
     return [
       {
-        label: 'Wingspan',
+        label: tr('Wingspan', 'Rentang Sayap'),
         value: `${proj.aircraftData.geometry.wingspanMm} mm`,
         toneClass: 'text-[#F5F5F5]',
       },
       {
-        label: 'Overall Length',
+        label: tr('Overall Length', 'Panjang Total'),
         value: `${proj.aircraftData.geometry.overallLengthMm} mm`,
         toneClass: 'text-[#F5F5F5]',
       },
       {
-        label: 'Propulsion',
+        label: tr('Propulsion', 'Propulsi'),
         value: `${proj.aircraftData.propulsion.quantity}x ${proj.aircraftData.propulsion.ratedThrustNewtons} N`,
         toneClass: 'text-[#FF9B45]',
       },
       {
-        label: 'Symmetry Lock',
-        value: proj.aircraftData.geometry.symmetryLocked ? 'Locked (Z=0)' : 'Unlocked',
+        label: tr('Symmetry Lock', 'Kunci Simetri'),
+        value: proj.aircraftData.geometry.symmetryLocked
+          ? tr('Locked (Z=0)', 'Terkunci (Z=0)')
+          : tr('Unlocked', 'Terbuka'),
         toneClass: 'text-[#28C78A]',
       },
     ];
   }
 
   return [
-    { label: 'Category', value: PROJECT_CATEGORY_LABELS[proj.category], toneClass: 'text-[#F5F5F5]' },
-    { label: 'Module', value: proj.moduleId, toneClass: 'text-[#00D9FF]' },
-    { label: 'Snapshots', value: `${proj.versions.length}`, toneClass: 'text-[#28C78A]' },
+    { label: tr('Category', 'Kategori'), value: PROJECT_CATEGORY_LABELS[proj.category], toneClass: 'text-[#F5F5F5]' },
+    { label: tr('Module', 'Modul'), value: proj.moduleId, toneClass: 'text-[#00D9FF]' },
+    { label: tr('Snapshots', 'Snapshot'), value: `${proj.versions.length}`, toneClass: 'text-[#28C78A]' },
     {
-      label: 'Last Updated',
+      label: tr('Last Updated', 'Terakhir Diperbarui'),
       value: new Date(proj.updatedAt).toLocaleDateString(),
       toneClass: 'text-[#F5F5F5]',
     },
@@ -212,6 +217,7 @@ function summarizeProjectSpec(proj: ProjectRecord): string {
 }
 
 export function DashboardView() {
+  const { language, t } = useLanguage();
   const {
     projects,
     activeProjectId,
@@ -236,6 +242,11 @@ export function DashboardView() {
   const [projDesc, setProjDesc] = useState('');
   const [formError, setFormError] = useState('');
 
+  const createProjectTooltip = useMemo(
+    () => getCreateProjectTooltipContent(language),
+    [language]
+  );
+
   const activeProjects = useMemo(() => projects.filter((p) => !p.archived), [projects]);
   const currentProject = projects.find((p) => p.id === activeProjectId) ?? null;
   const activeStudioRoute: ProjectWorkspaceRoute = currentProject
@@ -244,9 +255,9 @@ export function DashboardView() {
   const activeMetrics = useMemo(
     () =>
       currentProject
-        ? getActiveProjectMetrics(currentProject, activeStudioRoute, electricMotorParams)
+        ? getActiveProjectMetrics(currentProject, activeStudioRoute, electricMotorParams, language)
         : [],
-    [currentProject, activeStudioRoute, electricMotorParams]
+    [currentProject, activeStudioRoute, electricMotorParams, language]
   );
 
   const pistonDisplacementCc = computeEngineDisplacementCc(
@@ -258,39 +269,51 @@ export function DashboardView() {
   const studioLaunchCards = [
     {
       id: 'design' as AppRoute,
-      title: 'Aircraft & Jet Studio',
+      title: t('Aircraft & Jet Studio', 'Studio Pesawat & Jet'),
       icon: Compass,
       accentClass: 'text-[#00D9FF]',
-      summary: `${MODEL_SOURCE_LABELS[viewport.modelSource] ?? viewport.modelSource} | Span ${currentProject?.aircraftData?.geometry.wingspanMm ?? 1450} mm`,
-      detail: 'Parametric airframe loft, CG envelope, F110 dual-spool turbofan, and Brayton micro-jet CAD.',
-      buttonLabel: 'Open Design Studio',
+      summary: `${MODEL_SOURCE_LABELS[viewport.modelSource] ?? viewport.modelSource} | ${t('Span', 'Bentang')} ${currentProject?.aircraftData?.geometry.wingspanMm ?? 1450} mm`,
+      detail: t(
+        'Parametric airframe loft, CG envelope, F110 dual-spool turbofan, and Brayton micro-jet CAD.',
+        'Loft rangka pesawat parametrik, selubung CG, turbofan F110 dua-spool, dan CAD mikro-jet Brayton.'
+      ),
+      buttonLabel: t('Open Design Studio', 'Buka Studio Desain'),
     },
     {
       id: 'piston_studio' as AppRoute,
-      title: 'Piston ICE Studio',
+      title: t('Piston ICE Studio', 'Studio Mesin Piston'),
       icon: Flame,
       accentClass: 'text-[#FF9B45]',
       summary: `${pistonEngineParams.cylinderCount}-Cyl ${pistonEngineParams.layout.toUpperCase()} | ${formatDisplacementLabel(pistonDisplacementCc)} | ${pistonEngineParams.redlineRpm.toLocaleString()} RPM`,
-      detail: 'Live slider-crank kinematics, firing order, Otto/Diesel BMEP, and Real 3D CAD assemblies.',
-      buttonLabel: 'Open Piston Studio',
+      detail: t(
+        'Live slider-crank kinematics, firing order, Otto/Diesel BMEP, and Real 3D CAD assemblies.',
+        'Kinematika slider-crank langsung, urutan pengapian, BMEP Otto/Diesel, dan rakitan CAD 3D nyata.'
+      ),
+      buttonLabel: t('Open Piston Studio', 'Buka Studio Piston'),
     },
     {
       id: 'camshaft_studio' as AppRoute,
-      title: 'Camshaft & Valvetrain',
+      title: t('Camshaft & Valvetrain', 'Camshaft & Mekanisme Katup'),
       icon: Gauge,
       accentClass: 'text-[#28C78A]',
-      summary: `${camshaftParams.cylinderCount}-Cyl | ${camshaftParams.intakeDurationAtCheckDegCA}/${camshaftParams.exhaustDurationAtCheckDegCA} CA | ${(camshaftParams.intakeCamLiftMm * camshaftParams.rockerArmRatio).toFixed(1)} mm lift`,
-      detail: '2:1 crank-cam synchronization, follower kinematics, polar diagrams, and workshop export.',
-      buttonLabel: 'Open Camshaft Studio',
+      summary: `${camshaftParams.cylinderCount}-Cyl | ${camshaftParams.intakeDurationAtCheckDegCA}/${camshaftParams.exhaustDurationAtCheckDegCA} CA | ${Math.max(0, camshaftParams.intakeCamLiftMm * resolveEffectiveRockerRatio(camshaftParams) - camshaftParams.valveLashMm).toFixed(1)} mm lift`,
+      detail: t(
+        '2:1 crank-cam synchronization, follower kinematics, polar diagrams, and workshop export.',
+        'Sinkronisasi kruk-noken 2:1, kinematika follower, diagram polar, dan ekspor bengkel.'
+      ),
+      buttonLabel: t('Open Camshaft Studio', 'Buka Studio Camshaft'),
     },
     {
       id: 'motor_studio' as AppRoute,
-      title: 'Electric Motor Studio',
+      title: t('Electric Motor Studio', 'Studio Motor Listrik'),
       icon: Zap,
       accentClass: 'text-[#F2B84B]',
       summary: `${electricMotorParams.statorSlots}s${electricMotorParams.poleCount}p | ${electricMotorParams.busVoltageV} V | Kv ${electricMotorParams.kvRpmPerVolt}`,
-      detail: 'Slot/pole cogging LCM, Steinmetz core losses, I²R copper thermal load, and rotor speed.',
-      buttonLabel: 'Open Motor Studio',
+      detail: t(
+        'Slot/pole cogging LCM, Steinmetz core losses, I²R copper thermal load, and rotor speed.',
+        'KPK cogging slot/kutub, rugi inti Steinmetz, beban termal tembaga I²R, dan kecepatan rotor.'
+      ),
+      buttonLabel: t('Open Motor Studio', 'Buka Studio Motor'),
     },
   ];
 
@@ -303,29 +326,29 @@ export function DashboardView() {
   }> = [
     {
       route: 'calculator',
-      label: 'Calculator',
-      stat: `${calcHistory.length} saved`,
+      label: t('Calculator', 'Kalkulator'),
+      stat: `${calcHistory.length} ${t('saved', 'tersimpan')}`,
       icon: Calculator,
       accentClass: 'text-[#00D9FF]',
     },
     {
       route: 'simulation',
-      label: 'Simulations',
-      stat: `${simulations.length} runs`,
+      label: t('Simulations', 'Simulasi'),
+      stat: `${simulations.length} ${t('runs', 'simulasi')}`,
       icon: Activity,
       accentClass: 'text-[#28C78A]',
     },
     {
       route: 'materials',
-      label: 'Materials',
-      stat: `${materials.length} alloys`,
+      label: t('Materials', 'Material'),
+      stat: `${materials.length} ${t('alloys', 'paduan')}`,
       icon: Database,
       accentClass: 'text-[#FF9B45]',
     },
     {
       route: 'components',
-      label: 'Components',
-      stat: `${components.length} items`,
+      label: t('Components', 'Komponen'),
+      stat: `${components.length} ${t('items', 'item')}`,
       icon: Box,
       accentClass: 'text-[#F2B84B]',
     },
@@ -334,7 +357,7 @@ export function DashboardView() {
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!projName.trim()) {
-      setFormError('Enter a project name before creating.');
+      setFormError(t('Enter a project name before creating.', 'Masukkan nama proyek terlebih dahulu.'));
       return;
     }
     setFormError('');
@@ -351,10 +374,13 @@ export function DashboardView() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#292929] pb-3">
         <div>
           <h1 className="text-lg sm:text-xl font-semibold tracking-tight text-[#F5F5F5]">
-            Engineering Workspace
+            {t('Engineering Workspace', 'Ruang Kerja Rekayasa')}
           </h1>
           <p className="text-xs text-[#A1A1AA] mt-0.5">
-            Resume your active studio workspace, jump into 3D solvers, or track local engineering sessions.
+            {t(
+              'Resume your active studio workspace, jump into 3D solvers, or track local engineering sessions.',
+              'Lanjutkan ruang kerja studio aktif, masuk ke solver 3D, atau pantau sesi rekayasa lokal.'
+            )}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -362,13 +388,19 @@ export function DashboardView() {
             <button
               type="button"
               onClick={() => setCreateOpen(true)}
-              title="Buat proyek baru tersimpan per-proyek di IndexedDB lokal"
+              title={t(
+                'Create a new isolated project stored in local IndexedDB',
+                'Buat proyek baru tersimpan per-proyek di IndexedDB lokal'
+              )}
               className="min-h-[40px] cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#00D9FF] text-[#080808] font-semibold text-xs rounded-[2px] hover:bg-[#33E1FF] transition-colors"
             >
               <Plus className="w-4 h-4" aria-hidden="true" />
-              <span>New Engineering Project</span>
+              <span>{t('New Engineering Project', 'Proyek Rekayasa Baru')}</span>
             </button>
-            <InfoTooltipButton label="Info Create Project" {...CREATE_PROJECT_TOOLTIP_CONTENT} />
+            <InfoTooltipButton
+              label={t('About Create Project', 'Info Buat Proyek')}
+              {...createProjectTooltip}
+            />
           </div>
           <button
             type="button"
@@ -379,7 +411,7 @@ export function DashboardView() {
             className="min-h-[40px] cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#171717] border border-[#292929] text-[#F5F5F5] font-medium text-xs rounded-[2px] hover:border-[#00D9FF]/60 transition-colors"
           >
             <Layers className="w-4 h-4 text-[#00D9FF]" aria-hidden="true" />
-            <span>Browse 3D Templates</span>
+            <span>{t('Browse 3D Templates', 'Jelajahi Templat 3D')}</span>
           </button>
         </div>
       </div>
@@ -389,18 +421,21 @@ export function DashboardView() {
         <div className="lg:col-span-8 space-y-4">
           {/* Active Workspace Spotlight (Adapts to Aircraft, Piston ICE, Camshaft & E-Motor) */}
           <Panel
-            title="Active Workspace"
+            title={t('Active Workspace', 'Ruang Kerja Aktif')}
             subtitle={
               currentProject
-                ? `${PROJECT_CATEGORY_LABELS[currentProject.category]} | Target: ${STUDIO_META[activeStudioRoute].label}`
-                : 'No active project selected'
+                ? `${PROJECT_CATEGORY_LABELS[currentProject.category]} | ${t('Target', 'Target')}: ${STUDIO_META[activeStudioRoute].label}`
+                : t('No active project selected', 'Belum ada proyek aktif dipilih')
             }
             action={currentProject ? <ProvenanceTag provenance="theoretical" compact /> : undefined}
           >
             {!currentProject ? (
               <EmptyState
-                title="No active workspace loaded"
-                description="Create a blank project or launch one of the 3D engineering templates in Projects Registry."
+                title={t('No active workspace loaded', 'Belum ada ruang kerja aktif')}
+                description={t(
+                  'Create a blank project or launch one of the 3D engineering templates in Projects Registry.',
+                  'Buat proyek kosong atau buka salah satu templat rekayasa 3D di Registri Proyek.'
+                )}
                 action={
                   <div className="flex flex-wrap items-center justify-center gap-2">
                     <button
@@ -408,7 +443,7 @@ export function DashboardView() {
                       onClick={() => setCreateOpen(true)}
                       className="min-h-[40px] cursor-pointer px-3 py-1.5 bg-[#00D9FF] text-[#080808] font-semibold text-xs rounded-[2px]"
                     >
-                      Create First Project
+                      {t('Create First Project', 'Buat Proyek Pertama')}
                     </button>
                     <button
                       type="button"
@@ -418,7 +453,7 @@ export function DashboardView() {
                       }}
                       className="min-h-[40px] cursor-pointer px-3 py-1.5 bg-[#171717] border border-[#292929] text-xs text-[#F5F5F5] rounded-[2px] hover:border-[#00D9FF]/60"
                     >
-                      Browse 3D Templates
+                      {t('Browse 3D Templates', 'Jelajahi Templat 3D')}
                     </button>
                   </div>
                 }
@@ -433,12 +468,12 @@ export function DashboardView() {
                       </span>
                       {currentProject.isExample && (
                         <span className="border border-[#F2B84B]/40 bg-[#F2B84B]/10 text-[#F2B84B] text-2xs px-1.5 py-0.5 rounded-[2px]">
-                          Example Project
+                          {t('Example Project', 'Proyek Contoh')}
                         </span>
                       )}
                       {currentProject.linkedCamToPiston && (
                         <span className="border border-[#28C78A]/40 bg-[#28C78A]/10 text-[#28C78A] text-2xs px-1.5 py-0.5 rounded-[2px]">
-                          Cam-Piston Linked
+                          {t('Cam-Piston Linked', 'Cam-Piston Terhubung')}
                         </span>
                       )}
                     </div>
@@ -479,7 +514,7 @@ export function DashboardView() {
                     }}
                     className="min-h-[40px] cursor-pointer px-3 py-1.5 bg-[#171717] border border-[#292929] hover:border-[#00D9FF]/60 text-xs text-[#F5F5F5] rounded-[2px] transition-colors"
                   >
-                    Manage in Projects
+                    {t('Manage in Projects', 'Kelola di Proyek')}
                   </button>
                 </div>
               </div>
@@ -488,8 +523,11 @@ export function DashboardView() {
 
           {/* Direct 3D Studio Launchers */}
           <Panel
-            title="3D Engineering Studios"
-            subtitle="Jump directly into interactive 3D CAD and live physics workspaces"
+            title={t('3D Engineering Studios', 'Studio Rekayasa 3D')}
+            subtitle={t(
+              'Jump directly into interactive 3D CAD and live physics workspaces',
+              'Masuk langsung ke ruang kerja CAD 3D interaktif dan fisika langsung'
+            )}
           >
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {studioLaunchCards.map((studio) => {
@@ -510,7 +548,7 @@ export function DashboardView() {
                         </span>
                         {isActiveStudio && (
                           <span className="text-2xs px-1.5 py-0.5 border border-[#00D9FF]/40 bg-[#00D9FF]/10 text-[#00D9FF] rounded-[2px] shrink-0">
-                            Active
+                            {t('Active', 'Aktif')}
                           </span>
                         )}
                       </div>
@@ -536,8 +574,11 @@ export function DashboardView() {
 
           {/* Compact Recent Projects (max 3 items; full CRUD & templates live in Projects Registry) */}
           <Panel
-            title="Recent Projects"
-            subtitle={`Showing ${Math.min(activeProjects.length, 3)} of ${activeProjects.length} active IndexedDB workspace${activeProjects.length === 1 ? '' : 's'}`}
+            title={t('Recent Projects', 'Proyek Terbaru')}
+            subtitle={t(
+              `Showing ${Math.min(activeProjects.length, 3)} of ${activeProjects.length} active IndexedDB workspace${activeProjects.length === 1 ? '' : 's'}`,
+              `Menampilkan ${Math.min(activeProjects.length, 3)} dari ${activeProjects.length} ruang kerja IndexedDB aktif`
+            )}
             action={
               <button
                 type="button"
@@ -547,21 +588,24 @@ export function DashboardView() {
                 }}
                 className="min-h-[32px] cursor-pointer text-xs text-[#00D9FF] hover:underline"
               >
-                Manage All ({activeProjects.length})
+                {t(`Manage All (${activeProjects.length})`, `Kelola Semua (${activeProjects.length})`)}
               </button>
             }
           >
             {activeProjects.length === 0 ? (
               <EmptyState
-                title="No active projects"
-                description="Create a new project or restore an archived workspace in Projects Registry."
+                title={t('No active projects', 'Belum ada proyek aktif')}
+                description={t(
+                  'Create a new project or restore an archived workspace in Projects Registry.',
+                  'Buat proyek baru atau pulihkan ruang kerja terarsip di Registri Proyek.'
+                )}
                 action={
                   <button
                     type="button"
                     onClick={() => setCreateOpen(true)}
                     className="min-h-[40px] cursor-pointer px-3 py-1.5 bg-[#00D9FF] text-[#080808] font-semibold text-xs rounded-[2px]"
                   >
-                    Create First Project
+                    {t('Create First Project', 'Buat Proyek Pertama')}
                   </button>
                 }
               />
@@ -583,7 +627,7 @@ export function DashboardView() {
                           </span>
                           {proj.isExample && (
                             <span className="border border-[#F2B84B]/40 bg-[#F2B84B]/10 text-[#F2B84B] text-2xs px-1.5 py-0.5 rounded-[2px]">
-                              Example
+                              {t('Example', 'Contoh')}
                             </span>
                           )}
                           <span className="border border-[#292929] bg-[#0D0D0D] text-[#A1A1AA] text-2xs px-1.5 py-0.5 rounded-[2px]">
@@ -591,7 +635,7 @@ export function DashboardView() {
                           </span>
                         </div>
                         <div className="font-mono-num text-caption text-[#A1A1AA] mt-1 flex items-center gap-3 flex-wrap">
-                          <span>Snapshots: {proj.versions.length}</span>
+                          <span>{t('Snapshots', 'Snapshot')}: {proj.versions.length}</span>
                           <span className="text-[#00D9FF]">{summarizeProjectSpec(proj)}</span>
                         </div>
                       </div>
@@ -605,7 +649,7 @@ export function DashboardView() {
                           }}
                           className="min-h-[38px] cursor-pointer px-3 py-1 bg-[#171717] border border-[#292929] hover:border-[#00D9FF] text-xs text-[#F5F5F5] rounded-[2px] transition-colors"
                         >
-                          {isCurrent ? 'Continue' : 'Open'}
+                          {isCurrent ? t('Continue', 'Lanjutkan') : t('Open', 'Buka')}
                         </button>
                       </div>
                     </div>
@@ -619,8 +663,11 @@ export function DashboardView() {
         {/* Right Column: Engineering Core Shortcuts + Live Session Records */}
         <div className="lg:col-span-4 space-y-4">
           <Panel
-            title="Engineering Core"
-            subtitle="Formula solver, sweeps, materials, and parts"
+            title={t('Engineering Core', 'Inti Rekayasa')}
+            subtitle={t(
+              'Formula solver, sweeps, materials, and parts',
+              'Solver rumus, sapuan parameter, material, dan komponen'
+            )}
           >
             <div className="grid grid-cols-2 gap-2">
               {coreTools.map((tool) => {
@@ -647,21 +694,24 @@ export function DashboardView() {
 
           {/* Recently Used Calculators */}
           <Panel
-            title="Recent Calculations"
+            title={t('Recent Calculations', 'Kalkulasi Terbaru')}
             action={
               <button
                 type="button"
                 onClick={() => setRoute('calculator')}
                 className="min-h-[32px] cursor-pointer text-xs text-[#00D9FF] hover:underline"
               >
-                Open Calculator
+                {t('Open Calculator', 'Buka Kalkulator')}
               </button>
             }
           >
             {calcHistory.length === 0 ? (
               <EmptyState
-                title="No calculations saved yet"
-                description="Run a formula in the Engineering Calculator to record unit-checked results here."
+                title={t('No calculations saved yet', 'Belum ada kalkulasi tersimpan')}
+                description={t(
+                  'Run a formula in the Engineering Calculator to record unit-checked results here.',
+                  'Jalankan rumus di Kalkulator Teknik untuk merekam hasil terverifikasi satuan di sini.'
+                )}
                 action={
                   <button
                     type="button"
@@ -669,7 +719,7 @@ export function DashboardView() {
                     className="min-h-[38px] cursor-pointer inline-flex items-center gap-1.5 px-3 py-1 bg-[#171717] border border-[#292929] text-xs text-[#F5F5F5] rounded-[2px] hover:border-[#00D9FF]"
                   >
                     <Calculator className="w-3.5 h-3.5 text-[#00D9FF]" aria-hidden="true" />
-                    <span>Run Formula</span>
+                    <span>{t('Run Formula', 'Jalankan Rumus')}</span>
                   </button>
                 }
               />
@@ -695,21 +745,24 @@ export function DashboardView() {
 
           {/* Recent Simulation Reports */}
           <Panel
-            title="Recent Simulation Reports"
+            title={t('Recent Simulation Reports', 'Laporan Simulasi Terbaru')}
             action={
               <button
                 type="button"
                 onClick={() => setRoute('simulation')}
                 className="min-h-[32px] cursor-pointer text-xs text-[#00D9FF] hover:underline"
               >
-                Simulation Center
+                {t('Simulation Center', 'Pusat Simulasi')}
               </button>
             }
           >
             {simulations.length === 0 ? (
               <EmptyState
-                title="No simulations executed in this session"
-                description="Execute parametric sweeps, CG scenarios, or vertex symmetry audits in the Simulation Center."
+                title={t('No simulations executed in this session', 'Belum ada simulasi dijalankan di sesi ini')}
+                description={t(
+                  'Execute parametric sweeps, CG scenarios, or vertex symmetry audits in the Simulation Center.',
+                  'Jalankan sapuan parametrik, skenario CG, atau audit simetri simpul di Pusat Simulasi.'
+                )}
                 action={
                   <button
                     type="button"
@@ -717,7 +770,7 @@ export function DashboardView() {
                     className="min-h-[38px] cursor-pointer inline-flex items-center gap-1.5 px-3 py-1 bg-[#171717] border border-[#292929] text-xs text-[#F5F5F5] rounded-[2px] hover:border-[#00D9FF]"
                   >
                     <Activity className="w-3.5 h-3.5 text-[#00D9FF]" aria-hidden="true" />
-                    <span>Open Simulation Center</span>
+                    <span>{t('Open Simulation Center', 'Buka Pusat Simulasi')}</span>
                   </button>
                 }
               />
@@ -780,27 +833,34 @@ export function DashboardView() {
       </div>
 
       {/* Create Project Modal */}
-      <Modal open={createOpen} onClose={() => setCreateOpen(false)} title="Create New Engineering Project">
+      <Modal
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        title={t('Create New Engineering Project', 'Buat Proyek Rekayasa Baru')}
+      >
         <form onSubmit={handleCreate} className="space-y-3">
           <div className="bg-[#0D0D0D] border border-[#00D9FF]/35 rounded-[2px] px-2.5 py-2 text-caption text-[#D4D4D4] leading-relaxed">
-            Kategori proyek menentukan studio 3D yang terbuka otomatis dan menyimpan parameter domain proyek secara terpisah di IndexedDB browser.
+            {t(
+              'Project category automatically selects the matching 3D studio and stores domain parameters separately in local browser IndexedDB.',
+              'Kategori proyek menentukan studio 3D yang terbuka otomatis dan menyimpan parameter domain proyek secara terpisah di IndexedDB browser.'
+            )}
           </div>
           <div>
             <label htmlFor="dash-proj-name" className="block text-xs font-medium text-[#D4D4D4] mb-1">
-              Project Name
+              {t('Project Name', 'Nama Proyek')}
             </label>
             <input
               id="dash-proj-name"
               type="text"
               value={projName}
               onChange={(e) => setProjName(e.target.value)}
-              placeholder="e.g. Twin-EDF 1600mm Airframe Rev A"
+              placeholder={t('e.g. Twin-EDF 1600mm Airframe Rev A', 'mis. Rangka Twin-EDF 1600mm Rev A')}
               className="w-full bg-[#080808] border border-[#292929] rounded-[2px] px-3 py-2 text-xs text-[#F5F5F5] focus:border-[#00D9FF]"
             />
           </div>
           <div>
             <label htmlFor="dash-proj-cat" className="block text-xs font-medium text-[#D4D4D4] mb-1">
-              Engineering Category
+              {t('Engineering Category', 'Kategori Rekayasa')}
             </label>
             <select
               id="dash-proj-cat"
@@ -817,14 +877,17 @@ export function DashboardView() {
           </div>
           <div>
             <label htmlFor="dash-proj-desc" className="block text-xs font-medium text-[#D4D4D4] mb-1">
-              Engineering Objective / Notes
+              {t('Engineering Objective / Notes', 'Tujuan Rekayasa / Catatan')}
             </label>
             <textarea
               id="dash-proj-desc"
               rows={3}
               value={projDesc}
               onChange={(e) => setProjDesc(e.target.value)}
-              placeholder="Document target requirements, design envelope, or assumptions..."
+              placeholder={t(
+                'Document target requirements, design envelope, or assumptions...',
+                'Dokumentasikan target kebutuhan, amplop desain, atau asumsi...'
+              )}
               className="w-full bg-[#080808] border border-[#292929] rounded-[2px] px-3 py-2 text-xs text-[#F5F5F5]"
             />
           </div>
@@ -839,14 +902,14 @@ export function DashboardView() {
               onClick={() => setCreateOpen(false)}
               className="min-h-[38px] cursor-pointer px-3 py-1.5 border border-[#292929] bg-[#171717] text-xs text-[#D4D4D4] rounded-[2px]"
             >
-              Cancel
+              {t('Cancel', 'Batal')}
             </button>
             <button
               type="submit"
               className="min-h-[38px] cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#00D9FF] text-[#080808] font-semibold text-xs rounded-[2px]"
             >
               <Layers className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Create Workspace</span>
+              <span>{t('Create Workspace', 'Buat Ruang Kerja')}</span>
             </button>
           </div>
         </form>

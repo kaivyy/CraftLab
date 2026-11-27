@@ -240,6 +240,9 @@ export function computeDynamicCompressionRatioFromIvc(
   }
 
   const ivcNorm = normalizeCrankAngleDeg(ivcCycleCrankDeg);
+  if (ivcNorm >= 360) {
+    return 1;
+  }
   const thetaBeforeCompTdcRad = ((360 - ivcNorm) * Math.PI) / 180;
   const sFromTdc = computeSliderCrankDepthMm(thetaBeforeCompTdcRad, strokeMm, conRodLengthMm);
   const sweptFrac = Math.max(0, Math.min(1, sFromTdc / strokeMm));
@@ -638,10 +641,10 @@ function buildValveEventDetail(
   const normCrank = normalizeCrankAngleDeg(crankAngleDeg);
   const camAngleDeg = crankToCamAngleDeg(normCrank, 0);
 
-  let rawRel = 0;
-  let posSuffix = '';
-  let negSuffix = '';
-  let zeroSuffix = '';
+  let rawRel: number;
+  let posSuffix: string;
+  let negSuffix: string;
+  let zeroSuffix: string;
 
   if (id === 'IVO') {
     rawRel = wrapSignedCrankDeg(0 - normCrank);
@@ -684,7 +687,7 @@ function buildValveEventDetail(
     thresholdMm,
     detectionMode,
     crossingCount,
-    method: 'Linear-interpolated profile curve crossing (0.5 degCA grid)',
+    method: 'Sub-degree root-bracketed interpolation with bisection refinement (0.5 degCA scan)',
   };
 }
 

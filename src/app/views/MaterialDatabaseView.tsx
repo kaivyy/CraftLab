@@ -5,6 +5,7 @@ import {
   type EngineeringMaterial,
   type MaterialCategory,
 } from '@/types/material';
+import { useLanguage } from '@/core/i18n';
 import { useAppStore } from '@/stores/useAppStore';
 import {
   AlertBanner,
@@ -16,6 +17,7 @@ import { formatUnitLabel } from '@/components/ui/MathFormula';
 
 export function MaterialDatabaseView() {
   const { materials, addCustomMaterial, deleteCustomMaterial } = useAppStore();
+  const { t } = useLanguage();
   const [search, setSearch] = useState('');
   const [catFilter, setCatFilter] = useState<MaterialCategory | 'all'>('all');
   const [selectedId, setSelectedId] = useState<string>(materials[0]?.id ?? 'al_6061_t6');
@@ -86,10 +88,13 @@ export function MaterialDatabaseView() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#292929] pb-3">
         <div>
           <h1 className="text-lg sm:text-xl font-semibold text-[#F5F5F5]">
-            Engineering Material Database
+            {t('Engineering Material Database', 'Basis Data Material Rekayasa')}
           </h1>
           <p className="text-xs text-[#A1A1AA] mt-0.5">
-            Searchable mechanical and thermal material properties with per-property source attribution and verification status.
+            {t(
+              'Searchable mechanical and thermal material properties with per-property source attribution and verification status.',
+              'Sifat mekanis dan termal material yang dapat dicari dengan atribusi sumber dan status verifikasi per properti.'
+            )}
           </p>
         </div>
         <button
@@ -98,38 +103,44 @@ export function MaterialDatabaseView() {
           className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#00D9FF] text-[#080808] font-semibold text-xs rounded-[2px]"
         >
           <Plus className="w-4 h-4" aria-hidden="true" />
-          <span>Add Custom Material</span>
+          <span>{t('Add Custom Material', 'Tambah Material Kustom')}</span>
         </button>
       </div>
 
       <AlertBanner
         tone="warning"
-        title="Material Variability Notice"
-        message="Generic material properties do not represent every alloy temper, composite layup schedule, or 3D-printed part orientation. Validate safety-critical structures with supplier certificates or coupon testing."
+        title={t('Material Variability Notice', 'Pemberitahuan Variabilitas Material')}
+        message={t(
+          'Generic material properties do not represent every alloy temper, composite layup schedule, or 3D-printed part orientation. Validate safety-critical structures with supplier certificates or coupon testing.',
+          'Sifat material umum tidak mewakili setiap temper paduan, jadwal layup komposit, atau orientasi cetak 3D. Validasi struktur kritis keselamatan dengan sertifikat pemasok atau uji kupon.'
+        )}
       />
 
       <div className="flex flex-col sm:flex-row gap-2.5 bg-[#111111] border border-[#292929] p-2.5 rounded-[3px]">
         <div className="relative flex-1">
           <Search className="w-4 h-4 text-[#A1A1AA] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
           <label htmlFor="mat-search" className="sr-only">
-            Search materials
+            {t('Search materials', 'Cari material')}
           </label>
           <input
             id="mat-search"
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search material name, alloy grade, or category..."
+            placeholder={t(
+              'Search material name, alloy grade, or category...',
+              'Cari nama material, grade paduan, atau kategori...'
+            )}
             className="w-full min-h-[36px] bg-[#080808] border border-[#292929] rounded-[2px] pl-8 pr-3 text-xs text-[#F5F5F5]"
           />
         </div>
         <select
-          aria-label="Filter material category"
+          aria-label={t('Filter material category', 'Filter kategori material')}
           value={catFilter}
           onChange={(e) => setCatFilter(e.target.value as MaterialCategory | 'all')}
           className="min-h-[36px] bg-[#080808] border border-[#292929] rounded-[2px] px-2.5 text-xs text-[#F5F5F5]"
         >
-          <option value="all">All Categories ({materials.length})</option>
+          <option value="all">{t('All Categories', 'Semua Kategori')} ({materials.length})</option>
           {(Object.keys(MATERIAL_CATEGORY_LABELS) as MaterialCategory[]).map((k) => (
             <option key={k} value={k}>
               {MATERIAL_CATEGORY_LABELS[k]}
@@ -141,7 +152,11 @@ export function MaterialDatabaseView() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         {/* Left List */}
         <div className="lg:col-span-5">
-          <Panel title="Materials" subtitle={`${filtered.length} entries`} noPadding>
+          <Panel
+            title={t('Materials', 'Daftar Material')}
+            subtitle={t(`${filtered.length} entries`, `${filtered.length} entri`)}
+            noPadding
+          >
             <div className="divide-y divide-[#292929] max-h-[540px] overflow-y-auto">
               {filtered.map((m) => {
                 const active = selected?.id === m.id;
@@ -176,7 +191,7 @@ export function MaterialDatabaseView() {
           {selected && (
             <Panel
               title={selected.name}
-              subtitle={`${MATERIAL_CATEGORY_LABELS[selected.category]} | Grade: ${selected.grade}`}
+              subtitle={`${MATERIAL_CATEGORY_LABELS[selected.category]} | ${t('Grade', 'Grade')}: ${selected.grade}`}
               action={
                 selected.isCustom ? (
                   <button
@@ -185,7 +200,7 @@ export function MaterialDatabaseView() {
                     className="min-h-[32px] inline-flex items-center gap-1 px-2 py-1 border border-[#EF5350]/50 text-[#EF5350] text-xs rounded-[2px]"
                   >
                     <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Delete Custom</span>
+                    <span>{t('Delete Custom', 'Hapus Kustom')}</span>
                   </button>
                 ) : undefined
               }
@@ -198,22 +213,22 @@ export function MaterialDatabaseView() {
                 <table className="w-full text-left text-xs border-collapse">
                   <thead>
                     <tr className="border-b border-[#292929] text-[#A1A1AA]">
-                      <th className="py-2 pr-2">Property</th>
-                      <th className="py-2 px-2">Value</th>
-                      <th className="py-2 px-2">Source</th>
-                      <th className="py-2 pl-2">Provenance</th>
+                      <th className="py-2 pr-2">{t('Property', 'Properti')}</th>
+                      <th className="py-2 px-2">{t('Value', 'Nilai')}</th>
+                      <th className="py-2 px-2">{t('Source', 'Sumber')}</th>
+                      <th className="py-2 pl-2">{t('Provenance', 'Asal Data')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#292929]">
                     {(
                       [
-                        ['Density', selected.properties.densityKgM3],
-                        ["Young's Modulus (E)", selected.properties.youngsModulusGPa],
-                        ['Tensile Strength', selected.properties.tensileStrengthMPa],
-                        ['Compressive Strength', selected.properties.compressiveStrengthMPa],
-                        ['Thermal Conductivity (k)', selected.properties.thermalConductivityWmK],
-                        ['Specific Heat Capacity (c_p)', selected.properties.specificHeatJkgK],
-                        ['Thermal Expansion (CTE)', selected.properties.thermalExpansionUmMK],
+                        [t('Density', 'Densitas'), selected.properties.densityKgM3],
+                        [t("Young's Modulus (E)", 'Modulus Young (E)'), selected.properties.youngsModulusGPa],
+                        [t('Tensile Strength', 'Kekuatan Tarik'), selected.properties.tensileStrengthMPa],
+                        [t('Compressive Strength', 'Kekuatan Tekan'), selected.properties.compressiveStrengthMPa],
+                        [t('Thermal Conductivity (k)', 'Konduktivitas Termal (k)'), selected.properties.thermalConductivityWmK],
+                        [t('Specific Heat Capacity (c_p)', 'Kapasitas Panas Spesifik (c_p)'), selected.properties.specificHeatJkgK],
+                        [t('Thermal Expansion (CTE)', 'Ekspansi Termal (CTE)'), selected.properties.thermalExpansionUmMK],
                       ] as const
                     ).map(([label, rec]) => (
                       <tr key={label}>
@@ -235,20 +250,30 @@ export function MaterialDatabaseView() {
         </div>
       </div>
 
-      <Modal open={modalOpen} onClose={() => setModalOpen(false)} title="Create Custom Material">
+      <Modal
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        title={t('Create Custom Material', 'Buat Material Kustom')}
+      >
         <form onSubmit={handleAdd} className="space-y-3 text-xs">
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label htmlFor="m-name" className="block text-[#D4D4D4] mb-1">Material Name</label>
+              <label htmlFor="m-name" className="block text-[#D4D4D4] mb-1">
+                {t('Material Name', 'Nama Material')}
+              </label>
               <input id="m-name" type="text" required value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Carbon-Reinforced PA12" className="w-full bg-[#080808] border border-[#292929] rounded-[2px] px-2.5 py-1.5 text-[#F5F5F5]" />
             </div>
             <div>
-              <label htmlFor="m-grade" className="block text-[#D4D4D4] mb-1">Grade / Spec</label>
+              <label htmlFor="m-grade" className="block text-[#D4D4D4] mb-1">
+                {t('Grade / Spec', 'Grade / Spek')}
+              </label>
               <input id="m-grade" type="text" value={grade} onChange={(e) => setGrade(e.target.value)} placeholder="e.g. PA12-CF15" className="w-full bg-[#080808] border border-[#292929] rounded-[2px] px-2.5 py-1.5 text-[#F5F5F5]" />
             </div>
           </div>
           <div>
-            <label htmlFor="m-cat" className="block text-[#D4D4D4] mb-1">Category</label>
+            <label htmlFor="m-cat" className="block text-[#D4D4D4] mb-1">
+              {t('Category', 'Kategori')}
+            </label>
             <select id="m-cat" value={category} onChange={(e) => setCategory(e.target.value as MaterialCategory)} className="w-full bg-[#080808] border border-[#292929] rounded-[2px] px-2.5 py-1.5 text-[#F5F5F5]">
               {(Object.keys(MATERIAL_CATEGORY_LABELS) as MaterialCategory[]).map((k) => (
                 <option key={k} value={k}>{MATERIAL_CATEGORY_LABELS[k]}</option>
@@ -256,10 +281,10 @@ export function MaterialDatabaseView() {
             </select>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            <div><label htmlFor="m-rho" className="block text-[#A1A1AA] mb-1">Density (kg/m³)</label><input id="m-rho" type="number" step="any" value={density} onChange={(e) => setDensity(Number(e.target.value))} className="w-full bg-[#080808] border border-[#292929] px-2 py-1 font-mono-num text-[#F5F5F5]" /></div>
+            <div><label htmlFor="m-rho" className="block text-[#A1A1AA] mb-1">{t('Density (kg/m³)', 'Densitas (kg/m³)')}</label><input id="m-rho" type="number" step="any" value={density} onChange={(e) => setDensity(Number(e.target.value))} className="w-full bg-[#080808] border border-[#292929] px-2 py-1 font-mono-num text-[#F5F5F5]" /></div>
             <div><label htmlFor="m-e" className="block text-[#A1A1AA] mb-1">Young E (GPa)</label><input id="m-e" type="number" step="any" value={modulus} onChange={(e) => setModulus(Number(e.target.value))} className="w-full bg-[#080808] border border-[#292929] px-2 py-1 font-mono-num text-[#F5F5F5]" /></div>
-            <div><label htmlFor="m-uts" className="block text-[#A1A1AA] mb-1">Tensile (MPa)</label><input id="m-uts" type="number" step="any" value={tensile} onChange={(e) => setTensile(Number(e.target.value))} className="w-full bg-[#080808] border border-[#292929] px-2 py-1 font-mono-num text-[#F5F5F5]" /></div>
-            <div><label htmlFor="m-comp" className="block text-[#A1A1AA] mb-1">Compressive (MPa)</label><input id="m-comp" type="number" step="any" value={compressive} onChange={(e) => setCompressive(Number(e.target.value))} className="w-full bg-[#080808] border border-[#292929] px-2 py-1 font-mono-num text-[#F5F5F5]" /></div>
+            <div><label htmlFor="m-uts" className="block text-[#A1A1AA] mb-1">{t('Tensile (MPa)', 'Tarik (MPa)')}</label><input id="m-uts" type="number" step="any" value={tensile} onChange={(e) => setTensile(Number(e.target.value))} className="w-full bg-[#080808] border border-[#292929] px-2 py-1 font-mono-num text-[#F5F5F5]" /></div>
+            <div><label htmlFor="m-comp" className="block text-[#A1A1AA] mb-1">{t('Compressive (MPa)', 'Tekan (MPa)')}</label><input id="m-comp" type="number" step="any" value={compressive} onChange={(e) => setCompressive(Number(e.target.value))} className="w-full bg-[#080808] border border-[#292929] px-2 py-1 font-mono-num text-[#F5F5F5]" /></div>
           </div>
           <div className="grid grid-cols-3 gap-2">
             <div><label htmlFor="m-k" className="block text-[#A1A1AA] mb-1">k (W/(m·K))</label><input id="m-k" type="number" step="any" value={kCond} onChange={(e) => setKCond(Number(e.target.value))} className="w-full bg-[#080808] border border-[#292929] px-2 py-1 font-mono-num text-[#F5F5F5]" /></div>
@@ -267,12 +292,18 @@ export function MaterialDatabaseView() {
             <div><label htmlFor="m-cte" className="block text-[#A1A1AA] mb-1">CTE (μm/(m·K))</label><input id="m-cte" type="number" step="any" value={cte} onChange={(e) => setCte(Number(e.target.value))} className="w-full bg-[#080808] border border-[#292929] px-2 py-1 font-mono-num text-[#F5F5F5]" /></div>
           </div>
           <div>
-            <label htmlFor="m-src" className="block text-[#D4D4D4] mb-1">Reference / Datasheet Source</label>
+            <label htmlFor="m-src" className="block text-[#D4D4D4] mb-1">
+              {t('Reference / Datasheet Source', 'Sumber Referensi / Datasheet')}
+            </label>
             <input id="m-src" type="text" value={sourceRef} onChange={(e) => setSourceRef(e.target.value)} className="w-full bg-[#080808] border border-[#292929] rounded-[2px] px-2.5 py-1.5 text-[#F5F5F5]" />
           </div>
           <div className="flex justify-end gap-2 pt-2">
-            <button type="button" onClick={() => setModalOpen(false)} className="min-h-[38px] px-3 py-1.5 bg-[#171717] border border-[#292929] text-[#D4D4D4] rounded-[2px]">Cancel</button>
-            <button type="submit" className="min-h-[38px] px-3 py-1.5 bg-[#00D9FF] text-[#080808] font-semibold rounded-[2px]">Save Material</button>
+            <button type="button" onClick={() => setModalOpen(false)} className="min-h-[38px] px-3 py-1.5 bg-[#171717] border border-[#292929] text-[#D4D4D4] rounded-[2px]">
+              {t('Cancel', 'Batal')}
+            </button>
+            <button type="submit" className="min-h-[38px] px-3 py-1.5 bg-[#00D9FF] text-[#080808] font-semibold rounded-[2px]">
+              {t('Save Material', 'Simpan Material')}
+            </button>
           </div>
         </form>
       </Modal>

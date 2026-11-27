@@ -428,7 +428,7 @@ describe('Aircraft Engineering Modules', () => {
 
     const widerHealth = evaluateAircraftDesignHealth(widerState, wb, aero, prop, elec, struct);
     expect(widerHealth.coupledRecommendations.length).toBeGreaterThanOrEqual(4);
-    expect(widerHealth.coupledRecommendations.find((s) => s.targetKey === 'wingSweepDeg')?.suggestedValue).toBe(43);
+    expect(widerHealth.coupledRecommendations.find((s) => s.targetKey === 'wingSweepDeg')?.suggestedValue).toBe(41);
     expect(widerHealth.coupledRecommendations.find((s) => s.targetKey === 'overallLengthMm')?.suggestedValue).toBe(2030);
     expect(widerHealth.coupledRecommendations.find((s) => s.targetKey === 'hStabSpanMm')?.suggestedValue).toBe(810);
     expect(widerHealth.coupledRecommendations.find((s) => s.targetKey === 'vStabHeightMm')?.suggestedValue).toBe(265);
@@ -653,9 +653,9 @@ describe('Aircraft Engineering Modules', () => {
 
     const coyote = PISTON_ENGINE_PRESETS.find((p) => p.id === 'v8_5000')!;
     const coyoteDims = computePistonPartDimensions(coyote.params);
-    expect(coyoteDims.deckHeightMm).toBeCloseTo(231.24, 1);
-    expect(coyoteDims.intakeValveDiaMm).toBeCloseTo(37.34, 1);
-    expect(coyoteDims.exhaustValveDiaMm).toBeCloseTo(31.81, 1);
+    expect(coyoteDims.deckHeightMm).toBeCloseTo(231.53, 1);
+    expect(coyoteDims.intakeValveDiaMm).toBeCloseTo(37.67, 1);
+    expect(coyoteDims.exhaustValveDiaMm).toBeCloseTo(32.09, 1);
 
     const jz = PISTON_ENGINE_PRESETS.find((p) => p.id === 'inline_6_2jz')!;
     const jzDims = computePistonPartDimensions(jz.params);

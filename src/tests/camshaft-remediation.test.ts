@@ -25,6 +25,7 @@ import {
   buildCamshaftAssemblySpec,
   CAM_TARGET_ENGINE_PROFILES,
   computeCamshaftPiston3DEnvelope,
+  verifyValvetrainEnvelopeClearanceMm,
 } from '@/modules/camshaft/camEngineLayout';
 import {
   createMillimeterLobeGeometry,
@@ -38,8 +39,10 @@ import {
 import { sampleCamProfileAtDegCam } from '@/modules/camshaft/camProfileSampling';
 import {
   computeMechanismKinematicsAtSample,
+  computeValveFloatVisualDisplacement,
   isDirectActingMechanism,
   resolveEffectiveRockerRatio,
+  resolvePhysicalSpring3DSpec,
 } from '@/modules/camshaft/camValvetrainKinematics';
 import { evaluateCamshaftHealth } from '@/modules/camshaft/camValidation';
 import { CAMSHAFT_PRESETS, DEFAULT_CAMSHAFT_PARAMS } from '@/modules/camshaft/presets';
@@ -847,32 +850,32 @@ describe('CraftLab Camshaft & Valve Timing Audit Remediation Suite', () => {
           );
 
           const trigger = screen.getByRole('button', {
-            name: `Info alat & cara ukur: Uji Tooltip ${diagramId}`,
+            name: `Measurement tool & guide: Uji Tooltip ${diagramId}`,
           });
           fireEvent.click(trigger);
 
           const dialog = screen.getByRole('dialog', {
-            name: `Tooltip Ukur: Uji Tooltip ${diagramId}`,
+            name: `Measurement Guide: Uji Tooltip ${diagramId}`,
           });
           expect(dialog).toBeVisible();
-          expect(dialog.textContent).toContain('Fungsi & Pengaruh:');
+          expect(dialog.textContent).toContain('Function & Effect:');
           expect(dialog.textContent).toContain('CAD REF');
-          expect(dialog.textContent).toContain('Alat Rekomendasi:');
-          expect(dialog.textContent).toContain('Cara Ukur / Cara Pakai:');
-          expect(dialog.textContent).toContain('Langkah Implementasi Bengkel:');
-          expect(dialog.textContent).toContain('Jika Bengkel Rumahan / 1 Alat:');
-          expect(dialog.textContent).toContain('Sumber:');
+          expect(dialog.textContent).toContain('Recommended Tool:');
+          expect(dialog.textContent).toContain('How to Measure / Use:');
+          expect(dialog.textContent).toContain('Workshop Implementation Steps:');
+          expect(dialog.textContent).toContain('If Home Garage / Single Tool Only:');
+          expect(dialog.textContent).toContain('Source:');
           expect(dialog.querySelector('svg[role="img"]')).not.toBeNull();
 
           fireEvent.keyDown(window, { key: 'Escape' });
           expect(
-            screen.queryByRole('dialog', { name: `Tooltip Ukur: Uji Tooltip ${diagramId}` })
+            screen.queryByRole('dialog', { name: `Measurement Guide: Uji Tooltip ${diagramId}` })
           ).toBeNull();
 
           fireEvent.click(trigger);
-          fireEvent.click(screen.getByRole('button', { name: 'Tutup tooltip' }));
+          fireEvent.click(screen.getByRole('button', { name: 'Close tooltip' }));
           expect(
-            screen.queryByRole('dialog', { name: `Tooltip Ukur: Uji Tooltip ${diagramId}` })
+            screen.queryByRole('dialog', { name: `Measurement Guide: Uji Tooltip ${diagramId}` })
           ).toBeNull();
 
           unmount();
@@ -900,10 +903,10 @@ describe('CraftLab Camshaft & Valve Timing Audit Remediation Suite', () => {
         );
         fireEvent.click(screen.getByRole('tab', { name: 'Velocity / Accel / Jerk' }));
         const kinTipBtn = screen.getByRole('button', {
-          name: /Info alat & cara ukur: Grafik Turunan Penuh/i,
+          name: /Measurement tool & guide: Full Derivative Plots/i,
         });
         fireEvent.click(kinTipBtn);
-        expect(screen.getByRole('dialog', { name: /Tooltip Ukur: Grafik Turunan Penuh/i })).toBeVisible();
+        expect(screen.getByRole('dialog', { name: /Measurement Guide: Full Derivative Plots/i })).toBeVisible();
         chartsRender.unmount();
 
         const timingRender = render(
@@ -919,11 +922,11 @@ describe('CraftLab Camshaft & Valve Timing Audit Remediation Suite', () => {
           })
         );
         const timingTipBtn = screen.getByRole('button', {
-          name: /Info alat & cara ukur: Pembacaan Timing Kurva Katup/i,
+          name: /Measurement tool & guide: Valve Curve Timing/i,
         });
         fireEvent.click(timingTipBtn);
         expect(
-          screen.getByRole('dialog', { name: /Tooltip Ukur: Pembacaan Timing Kurva Katup/i })
+          screen.getByRole('dialog', { name: /Measurement Guide: Valve Curve Timing/i })
         ).toBeVisible();
         timingRender.unmount();
       } finally {
@@ -936,5 +939,111 @@ describe('CraftLab Camshaft & Valve Timing Audit Remediation Suite', () => {
   it('exposes C2 continuous normalized motion laws', () => {
     const mid = evaluateNormalizedMotion('cycloidal', 0.5);
     expect(mid.y).toBeCloseTo(0.5, 6);
+  });
+
+  it('couples physical spring dimensions to 3D headGeometry safely and computes deterministic valve float lofting', () => {
+    const dohcPreset = CAMSHAFT_PRESETS.find((p) => p.id === 'street_strip_v8_dohc');
+    expect(dohcPreset).toBeDefined();
+    if (!dohcPreset) return;
+
+    const baseAsm = buildCamshaftAssemblySpec(dohcPreset.params);
+    const customParams = {
+      ...dohcPreset.params,
+      springInstalledHeightMm: 46,
+      springSolidHeightMm: 31,
+      springWireDiameterMm: 4.6,
+      springMeanCoilDiaMm: 26,
+      springActiveCoils: 7.25,
+    };
+    const customAnalysis = computeCamshaftAnalysis(customParams);
+    const customAsm = buildCamshaftAssemblySpec(customParams);
+    const baseHg = baseAsm.valvetrainBlueprint.headGeometry;
+    const customHg = customAsm.valvetrainBlueprint.headGeometry;
+
+    expect(customHg.springRestHeightMm).toBe(46);
+    expect(customHg.springSolidHeightMm).toBe(31);
+    expect(customHg.springActiveCoils).toBeCloseTo(7.25, 2);
+    expect(customHg.springUsesExplicitWireGeometry).toBe(true);
+    expect(customHg.springMinScaleRatio).toBeCloseTo(31 / 46, 3);
+    expect(customHg.springWireRadiusMm).not.toBe(baseHg.springWireRadiusMm);
+
+    // Rate stiffness visually scales wire radius when explicit wire diameter is omitted
+    const softSpec = resolvePhysicalSpring3DSpec({
+      params: { ...dohcPreset.params, springRateNPerMm: 22, springWireDiameterMm: undefined },
+      rInMm: 18.6,
+      activePairHalfMm: 14,
+      peakValveLiftMm: 12,
+    });
+    const stiffSpec = resolvePhysicalSpring3DSpec({
+      params: { ...dohcPreset.params, springRateNPerMm: 120, springWireDiameterMm: undefined },
+      rInMm: 18.6,
+      activePairHalfMm: 14,
+      peakValveLiftMm: 12,
+    });
+    expect(stiffSpec.springWireRadiusMm).toBeGreaterThan(softSpec.springWireRadiusMm);
+
+    // Extreme oversized coil & wire inputs still stay inside 4V twin-spring & cam-nose envelope clearances
+    const oversizedParams = {
+      ...dohcPreset.params,
+      springWireDiameterMm: 6.5,
+      springMeanCoilDiaMm: 38,
+      springActiveCoils: 8.5,
+    };
+    const oversizedAsm = buildCamshaftAssemblySpec(oversizedParams);
+    const envClearance = verifyValvetrainEnvelopeClearanceMm(
+      oversizedParams,
+      customAnalysis,
+      oversizedAsm
+    );
+    expect(envClearance.minCamToSpringGapMm).toBeGreaterThanOrEqual(2.0);
+    expect(envClearance.minTwinSpringGapMm).toBeGreaterThanOrEqual(1.5);
+
+    // Valve float displacement stays strictly zero when paused or below predicted float RPM
+    const paused = computeValveFloatVisualDisplacement({
+      isRunning: false,
+      liveRpm: 11000,
+      predictedValveFloatRpm: 8000,
+      valveLiftMm: 11.2,
+      peakValveLiftMm: 12.0,
+      lobeLocalCamDeg: 15,
+    });
+    expect(paused.separationGapMm).toBe(0);
+    expect(paused.isFloatingNow).toBe(false);
+    expect(paused.effectiveValveLiftMm).toBeCloseTo(11.2, 6);
+
+    const safeRpm = computeValveFloatVisualDisplacement({
+      isRunning: true,
+      liveRpm: 7200,
+      predictedValveFloatRpm: 8000,
+      valveLiftMm: 11.2,
+      peakValveLiftMm: 12.0,
+      lobeLocalCamDeg: 15,
+    });
+    expect(safeRpm.separationGapMm).toBe(0);
+    expect(safeRpm.isFloatingNow).toBe(false);
+
+    // Above float RPM, both nose lofting and closing seat bounce produce bounded positive separation
+    const noseFloat = computeValveFloatVisualDisplacement({
+      isRunning: true,
+      liveRpm: 9800,
+      predictedValveFloatRpm: 8000,
+      valveLiftMm: 10.4,
+      peakValveLiftMm: 12.0,
+      lobeLocalCamDeg: 14,
+    });
+    expect(noseFloat.isFloatingNow).toBe(true);
+    expect(noseFloat.separationGapMm).toBeGreaterThan(0.1);
+    expect(noseFloat.separationGapMm).toBeLessThanOrEqual(3.4);
+
+    const seatBounce = computeValveFloatVisualDisplacement({
+      isRunning: true,
+      liveRpm: 9800,
+      predictedValveFloatRpm: 8000,
+      valveLiftMm: 0.1,
+      peakValveLiftMm: 12.0,
+      lobeLocalCamDeg: 66,
+    });
+    expect(seatBounce.isFloatingNow).toBe(true);
+    expect(seatBounce.separationGapMm).toBeGreaterThan(0.04);
   });
 });

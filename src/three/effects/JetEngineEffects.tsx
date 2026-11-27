@@ -1,8 +1,13 @@
-import React, { useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { computeStagedExplodeOffset } from '@/modules/aircraft/geometry/assemblyConfig';
 import { animationRuntime } from '../animationRuntime';
+import {
+  createFlamePlumeGeometry,
+  createTaperedStreakGeometry,
+  createVolumetricFlameMaterial,
+} from './volumetricFxShaders';
 
 interface JetEngineEffectsProps {
   engineRunning: boolean;
@@ -10,7 +15,7 @@ interface JetEngineEffectsProps {
   scaleXYZ: [number, number, number];
 }
 
-const PARTICLE_COUNT = 56;
+const PARTICLE_COUNT = 64;
 // Base nozzle exit centers in normalized F-22 GLB meters (length = 1.96 m)
 const LEFT_NOZZLE_EXIT: [number, number, number] = [0.77, -0.015, -0.068];
 const RIGHT_NOZZLE_EXIT: [number, number, number] = [0.77, -0.015, 0.068];
@@ -26,38 +31,70 @@ export function JetEngineEffects({
   const rightOuterRef = useRef<THREE.Mesh>(null);
   const leftInnerRef = useRef<THREE.Mesh>(null);
   const rightInnerRef = useRef<THREE.Mesh>(null);
-  const leftDiamondsRef = useRef<THREE.Group>(null);
-  const rightDiamondsRef = useRef<THREE.Group>(null);
   const particlesRef = useRef<THREE.InstancedMesh>(null);
 
+  const plumeTimeRef = useRef(0);
+  const wakePhaseRef = useRef(0);
+  const smoothWakeSpeedRef = useRef(1.5);
+
   const dummy = useMemo(() => new THREE.Object3D(), []);
+  const colorObj = useMemo(() => new THREE.Color(), []);
+  const hotCol = useMemo(() => new THREE.Color('#FACC15'), []);
+  const warmCol = useMemo(() => new THREE.Color('#EA580C'), []);
+  const coolCol = useMemo(() => new THREE.Color('#64748B'), []);
+
   const seeds = useMemo(
     () =>
       Array.from({ length: PARTICLE_COUNT }, (_, i) => ({
         side: i % 2 === 0 ? -1 : 1,
         phase: (i / PARTICLE_COUNT) * 1.0,
-        radOffsetY: (((i * 37) % 100) / 100 - 0.5) * 0.036,
-        radOffsetZ: (((i * 53) % 100) / 100 - 0.5) * 0.052,
-        speedMul: 0.8 + ((i * 19) % 40) / 100,
+        angle: (i * 2.39996) % (Math.PI * 2),
+        radOffsetY: (((i * 37) % 100) / 100 - 0.5) * 0.032,
+        radOffsetZ: (((i * 53) % 100) / 100 - 0.5) * 0.044,
+        speedMul: 0.82 + ((i * 19) % 38) / 100,
       })),
     []
   );
 
-  useFrame((state, delta) => {
+  const { outerGeom, innerGeom, streakGeom, outerMat, innerMat } = useMemo(
+    () => ({
+      outerGeom: createFlamePlumeGeometry(0.048, 1.0, 28, 22),
+      innerGeom: createFlamePlumeGeometry(0.036, 1.0, 22, 18),
+      streakGeom: createTaperedStreakGeometry(1, 0.45, 8),
+      outerMat: createVolumetricFlameMaterial({
+        innerCore: false,
+        shockDiamonds: true,
+        dispScale: 0.0055,
+      }),
+      innerMat: createVolumetricFlameMaterial({
+        innerCore: true,
+        shockDiamonds: true,
+        dispScale: 0.0042,
+      }),
+    }),
+    []
+  );
+
+  useEffect(() => {
+    return () => {
+      outerGeom.dispose();
+      innerGeom.dispose();
+      streakGeom.dispose();
+      outerMat.dispose();
+      innerMat.dispose();
+    };
+  }, [outerGeom, innerGeom, streakGeom, outerMat, innerMat]);
+
+  useFrame((_, delta) => {
     const dt = Math.min(0.05, delta);
     const targetSpool = engineRunning ? 0.26 + 0.74 * Math.max(0, Math.min(1, throttlePct / 100)) : 0;
     const rate = engineRunning ? 2.4 : 1.6;
-    animationRuntime.spool = THREE.MathUtils.lerp(
-      animationRuntime.spool,
-      targetSpool,
-      Math.min(1, dt * rate)
-    );
+    animationRuntime.spool += (targetSpool - animationRuntime.spool) * (1 - Math.exp(-rate * dt));
     if (!engineRunning && animationRuntime.spool < 0.004) {
       animationRuntime.spool = 0;
     }
 
     const spool = animationRuntime.spool;
-    const t = state.clock.elapsedTime;
     const prog = animationRuntime.assemblyProgress;
     const offL = computeStagedExplodeOffset('nozzle_left', prog);
     const offR = computeStagedExplodeOffset('nozzle_right', prog);
@@ -85,129 +122,108 @@ export function JetEngineEffects({
       return;
     }
 
-    const flicker = 0.92 + 0.08 * Math.sin(t * 48) + 0.05 * Math.cos(t * 73);
-    const outerLen = (0.14 + 0.56 * spool) * flicker;
-    const innerLen = (0.09 + 0.36 * spool) * (0.94 + 0.06 * Math.sin(t * 62));
-    const radScale = 0.72 + 0.42 * spool;
+    plumeTimeRef.current += dt * (0.8 + spool * 1.45);
+    const tPlume = plumeTimeRef.current;
+
+    const flicker = 0.94 + 0.06 * Math.sin(tPlume * 26) + 0.03 * Math.cos(tPlume * 41);
+    const outerLen = (0.28 + 0.74 * spool) * flicker;
+    const innerLen = (0.18 + 0.54 * spool) * (0.95 + 0.05 * Math.sin(tPlume * 33));
+    const radScale = 0.76 + 0.42 * spool;
+
+    outerMat.uniforms.uTime.value = tPlume;
+    outerMat.uniforms.uIntensity.value = Math.min(1.3, 0.52 + spool * 0.78);
+    outerMat.uniforms.uAfterburner.value = THREE.MathUtils.smoothstep(spool, 0.45, 0.88);
+    outerMat.uniforms.uShockStrength.value = THREE.MathUtils.smoothstep(spool, 0.42, 0.82);
+
+    innerMat.uniforms.uTime.value = tPlume * 1.15;
+    innerMat.uniforms.uIntensity.value = Math.min(1.35, 0.58 + spool * 0.8);
+    innerMat.uniforms.uAfterburner.value = THREE.MathUtils.smoothstep(spool, 0.42, 0.86);
+    innerMat.uniforms.uShockStrength.value = THREE.MathUtils.smoothstep(spool, 0.38, 0.8);
 
     for (const m of [leftOuterRef.current, rightOuterRef.current]) {
       if (!m) continue;
       m.scale.set(radScale, outerLen, radScale);
-      m.position.x = outerLen * 0.5;
-      const mat = m.material as THREE.MeshBasicMaterial;
-      mat.opacity = Math.min(0.88, 0.25 + spool * 0.65);
-      mat.color.setHSL(0.06 + (1 - spool) * 0.03, 0.98, 0.52);
     }
 
     for (const m of [leftInnerRef.current, rightInnerRef.current]) {
       if (!m) continue;
-      m.scale.set(radScale * 0.58, innerLen, radScale * 0.58);
-      m.position.x = innerLen * 0.48;
-      const mat = m.material as THREE.MeshBasicMaterial;
-      mat.opacity = Math.min(0.95, 0.35 + spool * 0.6);
-      // Shifts from warm yellow-white at low thrust to bright afterburner cyan-white above 70%
-      if (spool > 0.68) {
-        mat.color.set('#38BDF8');
-      } else {
-        mat.color.set('#FDBA74');
-      }
+      m.scale.set(radScale * 0.72, innerLen, radScale * 0.72);
     }
 
-    const showDiamonds = spool > 0.55;
-    for (const dg of [leftDiamondsRef.current, rightDiamondsRef.current]) {
-      if (!dg) continue;
-      dg.visible = showDiamonds;
-      if (showDiamonds) {
-        dg.children.forEach((child, idx) => {
-          const baseX = (0.09 + idx * 0.115) * (0.65 + 0.55 * spool);
-          const pulse = 1 + 0.12 * Math.sin(t * 55 - idx * 1.4);
-          child.position.x = baseX;
-          child.scale.set(pulse * (1 - idx * 0.16), pulse * (1 - idx * 0.16), 1);
-        });
-      }
-    }
-
-    // Streaming exhaust wake particles
+    // Streaming tapered exhaust embers & wake wisps (delta-integrated phase)
     if (particlesRef.current) {
       particlesRef.current.visible = true;
-      const travelLen = 0.35 + spool * 0.95;
-      const speed = 1.6 + spool * 3.8;
+      const targetWakeSpeed = 1.6 + spool * 3.8;
+      smoothWakeSpeedRef.current += (targetWakeSpeed - smoothWakeSpeedRef.current) * (1 - Math.exp(-6.0 * dt));
+      wakePhaseRef.current += dt * smoothWakeSpeedRef.current;
+
+      const travelLen = 0.38 + spool * 0.98;
       for (let i = 0; i < PARTICLE_COUNT; i++) {
         const s = seeds[i];
-        const age = (s.phase + t * speed * s.speedMul) % 1;
+        const age = (s.phase + wakePhaseRef.current * s.speedMul) % 1;
         const base = s.side < 0 ? LEFT_NOZZLE_EXIT : RIGHT_NOZZLE_EXIT;
         const off = s.side < 0 ? offL : offR;
+        const swirl = s.angle + age * 4.2 * s.side;
+        const spread = 1 + age * 1.45;
         const px = (base[0] + off[0]) * scaleXYZ[0] + age * travelLen;
-        const spread = 1 + age * 1.3;
-        const py = (base[1] + off[1]) * scaleXYZ[1] + s.radOffsetY * spread;
-        const pz = (base[2] + off[2]) * scaleXYZ[2] + s.radOffsetZ * spread;
-        const pScale = (1 - age) * (0.012 + spool * 0.014);
+        const py = (base[1] + off[1]) * scaleXYZ[1] + (s.radOffsetY + Math.sin(swirl) * 0.012) * spread;
+        const pz = (base[2] + off[2]) * scaleXYZ[2] + (s.radOffsetZ + Math.cos(swirl) * 0.012) * spread;
+        const fade = Math.sin(age * Math.PI);
+        const pScale = fade * (0.014 + spool * 0.016);
         dummy.position.set(px, py, pz);
-        dummy.scale.set(pScale * 4.5, pScale * 0.65, pScale * 0.65);
+        dummy.scale.set(pScale * 4.4, pScale * 0.75, pScale * 0.75);
         dummy.updateMatrix();
         particlesRef.current.setMatrixAt(i, dummy.matrix);
+
+        if (age < 0.35) {
+          colorObj.lerpColors(hotCol, warmCol, age / 0.35);
+        } else {
+          colorObj.lerpColors(warmCol, coolCol, (age - 0.35) / 0.65);
+        }
+        particlesRef.current.setColorAt(i, colorObj);
       }
       particlesRef.current.instanceMatrix.needsUpdate = true;
+      if (particlesRef.current.instanceColor) particlesRef.current.instanceColor.needsUpdate = true;
     }
   });
 
   const renderPlume = (
-    groupRef: React.RefObject<THREE.Group>,
-    outerRef: React.RefObject<THREE.Mesh>,
-    innerRef: React.RefObject<THREE.Mesh>,
-    diamondsRef: React.RefObject<THREE.Group>
+    groupRef: React.RefObject<THREE.Group | null>,
+    outerRef: React.RefObject<THREE.Mesh | null>,
+    innerRef: React.RefObject<THREE.Mesh | null>
   ) => (
     <group ref={groupRef} visible={false}>
-      {/* Outer amber-orange afterburner cone pointing +X aft */}
-      <mesh ref={outerRef} rotation={[0, 0, -Math.PI / 2]}>
-        <coneGeometry args={[0.048, 1, 16, 1, true]} />
-        <meshBasicMaterial
-          color="#FF6B00"
-          transparent
-          opacity={0.75}
-          side={THREE.DoubleSide}
-          depthWrite={false}
-        />
-      </mesh>
-
-      {/* Inner hot core cone */}
-      <mesh ref={innerRef} rotation={[0, 0, -Math.PI / 2]}>
-        <coneGeometry args={[0.042, 1, 14, 1, true]} />
-        <meshBasicMaterial
-          color="#38BDF8"
-          transparent
-          opacity={0.85}
-          side={THREE.DoubleSide}
-          depthWrite={false}
-        />
-      </mesh>
-
-      {/* Oscillating Mach shock diamond rings at high throttle */}
-      <group ref={diamondsRef} visible={false}>
-        {[0, 1, 2].map((idx) => (
-          <mesh key={idx} rotation={[0, Math.PI / 2, 0]}>
-            <ringGeometry args={[0.008, 0.025, 16]} />
-            <meshBasicMaterial
-              color={idx === 0 ? '#E0F2FE' : '#FF9B45'}
-              transparent
-              opacity={0.85}
-              side={THREE.DoubleSide}
-              depthWrite={false}
-            />
-          </mesh>
-        ))}
-      </group>
+      {/* Volumetric turbulent afterburner flame envelope with Mach shock diamonds */}
+      <mesh
+        ref={outerRef}
+        geometry={outerGeom}
+        material={outerMat}
+        rotation={[0, 0, -Math.PI / 2]}
+        raycast={() => null}
+      />
+      {/* High-temperature inner plasma core */}
+      <mesh
+        ref={innerRef}
+        geometry={innerGeom}
+        material={innerMat}
+        rotation={[0, 0, -Math.PI / 2]}
+        raycast={() => null}
+      />
     </group>
   );
 
   return (
     <group>
-      {renderPlume(leftGroupRef, leftOuterRef, leftInnerRef, leftDiamondsRef)}
-      {renderPlume(rightGroupRef, rightOuterRef, rightInnerRef, rightDiamondsRef)}
+      {renderPlume(leftGroupRef, leftOuterRef, leftInnerRef)}
+      {renderPlume(rightGroupRef, rightOuterRef, rightInnerRef)}
 
-      <instancedMesh ref={particlesRef} args={[undefined, undefined, PARTICLE_COUNT]} visible={false}>
-        <boxGeometry args={[1, 1, 1]} />
-        <meshBasicMaterial color="#EA580C" transparent opacity={0.65} depthWrite={false} />
+      <instancedMesh
+        ref={particlesRef}
+        args={[streakGeom, undefined, PARTICLE_COUNT]}
+        visible={false}
+        raycast={() => null}
+      >
+        <meshBasicMaterial color="#FFFFFF" transparent opacity={0.72} depthWrite={false} />
       </instancedMesh>
     </group>
   );

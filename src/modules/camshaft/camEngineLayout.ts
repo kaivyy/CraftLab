@@ -6,7 +6,10 @@ import {
   type ValvetrainArchitectureId,
 } from '@/modules/piston-engine/pistonEngine';
 import { computeCamshaftAnalysis } from './camMath';
-import { resolveEffectiveRockerRatio } from './camValvetrainKinematics';
+import {
+  resolveEffectiveRockerRatio,
+  resolvePhysicalSpring3DSpec,
+} from './camValvetrainKinematics';
 import {
   INDONESIA_CAMSHAFT_PRESETS,
   INDONESIA_TARGET_ENGINE_PROFILES,
@@ -142,47 +145,47 @@ export function describeCamEngineConfig(
         isVOrBoxer: true,
         isBoxer: false,
         bankAngleDeg: customBankDeg || 65,
-        firingPhasesDeg: [0, 180, 360, 540],
-        firingOrder: '1-3-2-4 (V4)',
+        firingPhasesDeg: [0, 425, 180, 605],
+        firingOrder: '1-3-2-4 (65 deg V4 180-deg Crank)',
       };
     case 'v6':
       return {
         isVOrBoxer: true,
         isBoxer: false,
         bankAngleDeg: customBankDeg || 60,
-        firingPhasesDeg: [0, 120, 240, 360, 480, 600],
-        firingOrder: '1-4-2-5-3-6',
+        firingPhasesDeg: [0, 360, 240, 600, 480, 120],
+        firingOrder: '1-6-3-2-5-4 (60 deg Split-Pin V6, L-R Alternating)',
       };
     case 'v8':
       return {
         isVOrBoxer: true,
         isBoxer: false,
         bankAngleDeg: customBankDeg || 90,
-        firingPhasesDeg: [0, 90, 450, 270, 540, 360, 630, 180],
-        firingOrder: '1-5-4-2-6-3-7-8 (Cross-Plane V8)',
+        firingPhasesDeg: [0, 450, 270, 360, 90, 180, 540, 630],
+        firingOrder: '1-5-6-3-4-2-7-8 (Cross-Plane 90 deg V8, L-L-R-L-R-R-L-R)',
       };
     case 'v10':
       return {
         isVOrBoxer: true,
         isBoxer: false,
         bankAngleDeg: customBankDeg || 90,
-        firingPhasesDeg: [0, 72, 144, 216, 288, 360, 432, 504, 576, 648],
-        firingOrder: '1-6-5-10-2-7-3-8-4-9',
+        firingPhasesDeg: [0, 72, 144, 216, 576, 648, 288, 360, 432, 504],
+        firingOrder: '1-2-3-4-7-8-9-10-5-6 (90 deg 18-deg Split-Pin V10, L-R Alternating)',
       };
     case 'v12':
       return {
         isVOrBoxer: true,
         isBoxer: false,
         bankAngleDeg: customBankDeg || 60,
-        firingPhasesDeg: [0, 60, 120, 180, 240, 300, 360, 420, 480, 540, 600, 660],
-        firingOrder: '1-7-5-11-3-9-6-12-2-8-4-10',
+        firingPhasesDeg: [0, 60, 480, 540, 240, 300, 600, 660, 120, 180, 360, 420],
+        firingOrder: '1-2-9-10-5-6-11-12-3-4-7-8 (60/65 deg V12 Twin-I6, L-R Alternating)',
       };
     case 'boxer_4':
       return {
         isVOrBoxer: true,
         isBoxer: true,
         bankAngleDeg: 180,
-        firingPhasesDeg: [0, 180, 360, 540],
+        firingPhasesDeg: [0, 360, 180, 540],
         firingOrder: '1-3-2-4 (Flat-4 Boxer)',
       };
     case 'boxer_6':
@@ -190,8 +193,8 @@ export function describeCamEngineConfig(
         isVOrBoxer: true,
         isBoxer: true,
         bankAngleDeg: 180,
-        firingPhasesDeg: [0, 120, 240, 360, 480, 600],
-        firingOrder: '1-6-2-4-3-5 (Flat-6 Boxer)',
+        firingPhasesDeg: [0, 360, 240, 600, 480, 120],
+        firingOrder: '1-6-3-2-5-4 (Flat-6 Boxer, Porsche 1-6-2-4-3-5 Layout)',
       };
     default:
       return {
@@ -304,8 +307,6 @@ export function resolveValvetrainBlueprint(
   const rNoseExMm = rBaseMm + params.exhaustCamLiftMm;
   const rNoseMaxMm = rBaseMm + maxCamLiftMm;
   const peakValveLiftMm = maxCamLiftMm * Math.max(1.0, effectiveRatio);
-  const springRestHeightMm = Math.max(20, peakValveLiftMm * 2.8 + 8);
-  let valveStemLengthMm = springRestHeightMm * 1.42;
 
   const rBoreMm = params.boreMm * 0.5;
   const gapX = Math.max(2.1, Math.min(3.8, params.boreMm * 0.036));
@@ -326,19 +327,28 @@ export function resolveValvetrainBlueprint(
     intakePairHalfXMm > 0 && exhaustPairHalfXMm > 0
       ? Math.min(intakePairHalfXMm, exhaustPairHalfXMm)
       : Math.max(intakePairHalfXMm, exhaustPairHalfXMm);
-  const springCoilRadiusMm = Math.min(
-    rInMm * 0.45,
-    activePairHalfMm > 0 ? Math.max(2.6, activePairHalfMm * 0.42) : rInMm * 0.48
-  );
-  const springWireRadiusMm = Math.max(0.85, springCoilRadiusMm * 0.16);
-  const springOuterRadiusMm = springCoilRadiusMm + springWireRadiusMm;
-  const retainerRadiusMm = Math.min(
-    activePairHalfMm > 0 ? Math.max(springOuterRadiusMm, activePairHalfMm - 1.1) : rInMm * 0.54,
-    Math.max(springOuterRadiusMm * 1.05, rInMm * 0.48)
-  );
+  const springSpec = resolvePhysicalSpring3DSpec({
+    params,
+    rInMm,
+    activePairHalfMm,
+    peakValveLiftMm,
+  });
+  const springRestHeightMm = springSpec.springRestHeightMm;
+  const springSolidHeightMm = springSpec.springSolidHeightMm;
+  const springCoilRadiusMm = springSpec.springCoilRadiusMm;
+  const springWireRadiusMm = springSpec.springWireRadiusMm;
+  const springActiveCoils = springSpec.springActiveCoils;
+  const springMinScaleRatio = springSpec.springMinScaleRatio;
+  const springUsesExplicitWireGeometry = springSpec.springUsesExplicitWireGeometry;
+  const springOuterRadiusMm = springSpec.springOuterRadiusMm;
+  const retainerRadiusMm = springSpec.retainerRadiusMm;
   const springEnvelopeR = Math.max(springOuterRadiusMm, retainerRadiusMm);
+  let valveStemLengthMm = Math.max(
+    springRestHeightMm * 1.42,
+    (peakValveLiftMm * 2.8 + 8) * 1.38
+  );
 
-  let valveTipDropBelowPivotMm = rRollerMm * 0.52;
+  let valveTipDropBelowPivotMm: number;
   let intakeHeadCenterXMm = 0;
   let exhaustHeadCenterXMm = 0;
   let intakeHeadCenterZMm = 0;
@@ -350,7 +360,7 @@ export function resolveValvetrainBlueprint(
   let exhaustCamLeverMm = intakeCamLeverMm;
   let exhaustValveLeverMm = intakeValveLeverMm;
   let rockerReachesInward = false;
-  let closedValveBridgeMm = 3.6;
+  let closedValveBridgeMm: number;
 
   if (rockerStyle === 'ohv_pushrod_rocker') {
     const bridge = Math.max(3.2, params.boreMm * 0.045);
@@ -459,8 +469,12 @@ export function resolveValvetrainBlueprint(
 
   const headGeometry: CamHeadGeometrySpec = {
     springRestHeightMm,
+    springSolidHeightMm,
     springCoilRadiusMm,
     springWireRadiusMm,
+    springActiveCoils,
+    springMinScaleRatio,
+    springUsesExplicitWireGeometry,
     retainerRadiusMm,
     valveStemLengthMm,
     valveTipDropBelowPivotMm,
@@ -950,7 +964,18 @@ export function resolveCamHeadVerticalStackMm(
         ? 0.6
         : 1.2;
 
-  const ohvShaftYMm = Math.max(82, safeStrokeMm * 0.85);
+  const ohvHalfBankRad = isDualBankConfig
+    ? ((params.engineConfig.startsWith('boxer') ? 180 : params.bankAngleDeg || 90) * 0.5 * degToRad)
+    : 0;
+  const rCamOutMm = rBaseMm + Math.max(params.intakeCamLiftMm, params.exhaustCamLiftMm);
+  const ohvShaftYMm =
+    isOhv && isDualBankConfig && ohvHalfBankRad > 0.2 && ohvHalfBankRad < 1.5
+      ? Math.max(82, safeStrokeMm * 0.85, (rBoreMm + rCamOutMm + 8) / Math.sin(ohvHalfBankRad))
+      : Math.max(82, safeStrokeMm * 0.85);
+  const ohvRadialCamCompMm =
+    isOhv && isDualBankConfig && ohvHalfBankRad > 0.2 && ohvHalfBankRad < 1.5
+      ? ohvShaftYMm * Math.cos(ohvHalfBankRad)
+      : ohvShaftYMm;
   const baselineOhvHeadLiftMm = Math.max(
     0.26 / mmToScene,
     safeStrokeMm * 0.45 + safeConRodMm * 0.62
@@ -971,7 +996,7 @@ export function resolveCamHeadVerticalStackMm(
 
   if (isOhv) {
     const ohvStackDeltaMm = rRollerMm * 1.1 - valveTipDropMm - valveStemLenMm * inTiltCos - seatRecessMm;
-    const reqOhvHeadLiftMm = minBoreTopMm - ohvShaftYMm - ohvStackDeltaMm;
+    const reqOhvHeadLiftMm = minBoreTopMm - ohvRadialCamCompMm - ohvStackDeltaMm;
     return {
       headHeightAboveCrankMm: baselineHeadHeightMm,
       ohvHeadLiftHMm: Math.max(baselineOhvHeadLiftMm, reqOhvHeadLiftMm),
@@ -1069,9 +1094,15 @@ export function computeCamshaftPiston3DEnvelope(
   const primaryShaft = assembly.shafts[0];
   const inTiltRad = blueprint.intakeValveTiltDeg * degToRad;
   const inTiltCos = Math.cos(inTiltRad);
+  const ohvHalfBankRad =
+    isOhv && isDualBankConfig
+      ? ((params.engineConfig.startsWith('boxer') ? 180 : params.bankAngleDeg || 90) * 0.5 * degToRad)
+      : 0;
+  const ohvCamCos =
+    ohvHalfBankRad > 0.2 && ohvHalfBankRad < 1.5 ? Math.cos(ohvHalfBankRad) : 1;
   const headCenterRadialMm = stackMm.headHeightAboveCrankMm;
   const bankHeadRadial = isOhv
-    ? (primaryShaft?.positionOffsetMm[1] ?? stackMm.ohvShaftYMm) * mmToScene +
+    ? (primaryShaft?.positionOffsetMm[1] ?? stackMm.ohvShaftYMm) * ohvCamCos * mmToScene +
       ohvHeadLiftH +
       rRoller * 1.1 -
       valveTipDrop -
@@ -1338,6 +1369,9 @@ export function computeEngineDisplacementCc(
   strokeMm: number,
   cylinderCount: number
 ): number {
+  if (!Number.isFinite(boreMm) || !Number.isFinite(strokeMm) || !Number.isFinite(cylinderCount)) {
+    return 0;
+  }
   const safeBore = Math.max(10, boreMm);
   const safeStroke = Math.max(10, strokeMm);
   const safeCyl = Math.max(1, Math.round(cylinderCount));
@@ -1380,6 +1414,10 @@ const PISTON_STUDIO_TARGET_PROFILES: CamTargetEngineProfile[] = PISTON_ENGINE_PR
   const cylCount = getCylinderCountForConfig(engineConfig);
   const baseCircle = Number(Math.max(24, p.boreMm * 0.38).toFixed(1));
   const shaftDia = Math.min(baseCircle - 6, Number(Math.max(16, p.boreMm * 0.25).toFixed(1)));
+  const inV: 1 | 2 =
+    p.intakeValvesPerCyl ?? (valvetrainArch === 'dohc' || found.id === 'v6_sohc_3500' ? 2 : 1);
+  const exV: 1 | 2 =
+    p.exhaustValvesPerCyl ?? (valvetrainArch === 'dohc' || found.id === 'v6_sohc_3500' ? 2 : inV);
   return {
     id: found.id,
     label: found.label,
@@ -1394,10 +1432,14 @@ const PISTON_STUDIO_TARGET_PROFILES: CamTargetEngineProfile[] = PISTON_ENGINE_PR
     strokeMm: p.strokeMm,
     conRodLengthMm: p.conRodLengthMm,
     staticCompressionRatio: p.compressionRatio,
-    intakeValveDiaMm: Number((p.boreMm * (valvetrainArch === 'dohc' ? 0.405 : 0.46)).toFixed(1)),
-    exhaustValveDiaMm: Number((p.boreMm * (valvetrainArch === 'dohc' ? 0.345 : 0.39)).toFixed(1)),
-    intakeValvesPerCyl: valvetrainArch === 'dohc' ? 2 : 1,
-    exhaustValvesPerCyl: valvetrainArch === 'dohc' ? 2 : 1,
+    intakeValveDiaMm:
+      p.intakeValveDiaMm ??
+      (found.id === 'v6_sohc_3500' ? 36.0 : Number((p.boreMm * (inV === 2 ? 0.405 : 0.46)).toFixed(1))),
+    exhaustValveDiaMm:
+      p.exhaustValveDiaMm ??
+      (found.id === 'v6_sohc_3500' ? 30.0 : Number((p.boreMm * (exV === 2 ? 0.345 : 0.39)).toFixed(1))),
+    intakeValvesPerCyl: inV,
+    exhaustValvesPerCyl: exV,
     valveIncludedAngleDeg:
       valvetrainArch === 'ohv' ? 15 : valvetrainArch === 'dohc' ? 28 : 42,
     designRpm: p.redlineRpm,
@@ -1890,6 +1932,16 @@ export function buildPistonParamsFromCamParams(
       intakeCamLiftMm: camParams.intakeCamLiftMm,
       exhaustCamLiftMm: camParams.exhaustCamLiftMm,
       rollerRadiusMm: camParams.rollerRadiusMm,
+      springInstalledHeightMm: Number(blueprint.headGeometry.springRestHeightMm.toFixed(2)),
+      springSolidHeightMm: Number(blueprint.headGeometry.springSolidHeightMm.toFixed(2)),
+      springWireDiameterMm: Number((blueprint.headGeometry.springWireRadiusMm * 2).toFixed(2)),
+      springMeanCoilDiaMm: Number((blueprint.headGeometry.springCoilRadiusMm * 2).toFixed(2)),
+      springActiveCoils: Number(blueprint.headGeometry.springActiveCoils.toFixed(2)),
+      springSeatForceN: camParams.springSeatForceN,
+      springRateNPerMm: camParams.springRateNPerMm,
+      predictedValveFloatRpm: resolvedAnalysis.dynamics.predictedValveFloatRpm,
+      springCoilBindClearanceMm: resolvedAnalysis.dynamics.springCoilBindClearanceMm,
+      hasCoilBindDanger: resolvedAnalysis.dangers.hasCoilBind,
     },
     dryMassKg,
   };
@@ -1934,13 +1986,13 @@ export function syncCamParamsFromLivePistonParams(
   const inDia = Number(
     (
       piston.intakeValveDiaMm ??
-      Math.max(12, piston.boreMm * (valvetrainArch === 'dohc' && inV === 2 ? 0.405 : 0.46))
+      Math.max(12, piston.boreMm * (inV === 2 ? 0.405 : 0.46))
     ).toFixed(1)
   );
   const exDia = Number(
     (
       piston.exhaustValveDiaMm ??
-      Math.max(10, piston.boreMm * (valvetrainArch === 'dohc' && exV === 2 ? 0.345 : 0.39))
+      Math.max(10, piston.boreMm * (exV === 2 ? 0.345 : 0.39))
     ).toFixed(1)
   );
   const isCustomBlock =

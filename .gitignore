@@ -1,7 +1,11 @@
 node_modules/
 dist/
+.vercel/
+coverage/
 test-results/
 playwright-report/
-*.tsbuildinfo
-.DS_Store
+.superpowers/
 graphify-out/
+*.tsbuildinfo
+.env*.local
+.DS_Store

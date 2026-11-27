@@ -49,6 +49,7 @@ export interface EngineeringMaterial {
     densityKgM3: MaterialPropertyRecord;
     youngsModulusGPa: MaterialPropertyRecord;
     tensileStrengthMPa: MaterialPropertyRecord;
+    yieldStrengthMPa?: MaterialPropertyRecord;
     compressiveStrengthMPa: MaterialPropertyRecord;
     thermalConductivityWmK: MaterialPropertyRecord;
     specificHeatJkgK: MaterialPropertyRecord;

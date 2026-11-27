@@ -1,4 +1,4 @@
-import React, { useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { type ThreeEvent, useFrame } from '@react-three/fiber';
 import { Edges, Html } from '@react-three/drei';
@@ -9,6 +9,7 @@ import {
 } from '@/modules/electric-motor/electricMotor';
 import type { VisualizationMode } from '@/stores/useAppStore';
 import { animationRuntime } from '../animationRuntime';
+import { createFlowRibbonMaterial } from '../effects/volumetricFxShaders';
 
 export interface ElectricMotorPartMeta {
   id: string;
@@ -40,7 +41,7 @@ export const ELECTRIC_MOTOR_PARTS: Record<string, ElectricMotorPartMeta> = {
     id: 'em_housing',
     label: '24-Fin Aluminum Cooling Housing & Endbells',
     explodeOffset: [0, 0.52, 0],
-    description: 'Extruded 24-fin aluminum stator shell & bolted endbell flanges (hidden in Tanpa Cover mode).',
+    description: 'Extruded 24-fin aluminum stator shell & bolted endbell flanges (hidden in Open Core mode).',
   },
   em_terminals: {
     id: 'em_terminals',
@@ -76,11 +77,51 @@ export function ElectricMotorModel({
   const partRefs = useRef<Record<string, THREE.Group | null>>({});
   const rotorRef = useRef<THREE.Group>(null);
   const fluxRef = useRef<THREE.Group>(null);
+  const fluxPhaseRef = useRef(0);
 
   const rOuter = (motorParams.statorOuterDiaMm * 0.5) * MM_TO_SCENE;
   const stackLen = motorParams.stackLengthMm * MM_TO_SCENE;
   const rShaft = Math.max(0.012, (motorParams.shaftDiaMm * 0.5) * MM_TO_SCENE);
   const halfCutPlane = useMemo(() => new THREE.Plane(new THREE.Vector3(0, 0, -1), 0), []);
+
+  const { fluxLoopGeoms, fluxMat } = useMemo(() => {
+    const loopCount = 6;
+    const geoms: THREE.TubeGeometry[] = [];
+    const rGap = rOuter * 0.72;
+    const rYoke = rOuter * 0.96;
+    const rMid = (rGap + rYoke) * 0.5;
+    const halfX = Math.max(0.025, stackLen * 0.44);
+    const tubeR = Math.max(0.0038, rOuter * 0.022);
+
+    for (let i = 0; i < loopCount; i++) {
+      const a0 = (i / loopCount) * Math.PI * 2;
+      const dA = (Math.PI / loopCount) * 0.58;
+      const pts = [
+        new THREE.Vector3(0, Math.sin(a0) * rYoke, Math.cos(a0) * rYoke),
+        new THREE.Vector3(halfX * 0.65, Math.sin(a0 + dA) * rMid, Math.cos(a0 + dA) * rMid),
+        new THREE.Vector3(0, Math.sin(a0) * rGap, Math.cos(a0) * rGap),
+        new THREE.Vector3(-halfX * 0.65, Math.sin(a0 - dA) * rMid, Math.cos(a0 - dA) * rMid),
+      ];
+      geoms.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), 36, tubeR, 6, true));
+    }
+
+    const mat = createFlowRibbonMaterial({
+      baseColor: '#0284C7',
+      pulseColor: '#38BDF8',
+      baseOpacity: 0.28,
+      pulseOpacity: 0.78,
+      pulseFreq: 2.0,
+      closedLoop: true,
+    });
+    return { fluxLoopGeoms: geoms, fluxMat: mat };
+  }, [rOuter, stackLen]);
+
+  useEffect(() => {
+    return () => {
+      fluxLoopGeoms.forEach((g) => g.dispose());
+      fluxMat.dispose();
+    };
+  }, [fluxLoopGeoms, fluxMat]);
 
   const slotsToRender = Math.min(48, Math.max(6, Math.round(motorParams.statorSlots)));
   const polesToRender = Math.min(46, Math.max(4, Math.round(motorParams.poleCount)));
@@ -112,7 +153,10 @@ export function ElectricMotorModel({
       if (rotorRef.current) rotorRef.current.rotation.x += spin;
       if (fluxRef.current) {
         fluxRef.current.visible = true;
-        fluxRef.current.rotation.x += spin * 1.05;
+        fluxRef.current.rotation.x += spin;
+        fluxPhaseRef.current += dt * (1.2 + spool * 2.8);
+        fluxMat.uniforms.uTime.value = fluxPhaseRef.current;
+        fluxMat.uniforms.uIntensity.value = 0.65 + spool * 0.55;
       }
     } else if (fluxRef.current) {
       fluxRef.current.visible = false;
@@ -198,10 +242,15 @@ export function ElectricMotorModel({
             </mesh>
           </group>
         ))}
+        {/* Keyway spline bar on drive end moving with shaft bearings group */}
+        <mesh position={[stackLen * 0.5 + 0.08, rShaft * 1.05, 0]}>
+          <boxGeometry args={[0.075, rShaft * 0.34, rShaft * 0.34]} />
+          <meshStandardMaterial color="#00D9FF" metalness={0.75} roughness={0.25} />
+        </mesh>
         {renderLabel('em_shaft_bearings', [-stackLen * 0.65, -rOuter * 0.7, 0])}
       </group>
 
-      {/* 2. Rotating Permanent Magnet Rotor & Integral Shaft Key / Cooling Impeller */}
+      {/* 2. Rotating Permanent Magnet Rotor & Integral Cooling Impeller */}
       <group
         ref={(el) => {
           partRefs.current.em_rotor_magnets = el;
@@ -209,23 +258,18 @@ export function ElectricMotorModel({
         onClick={(e) => handleClick('em_rotor_magnets', e)}
       >
         <group ref={rotorRef}>
-          {/* Keyway spline bar on drive end so rotation is clearly visible */}
-          <mesh position={[stackLen * 0.5 + 0.08, rShaft * 1.05, 0]}>
-            <boxGeometry args={[0.075, rShaft * 0.34, rShaft * 0.34]} />
-            <meshStandardMaterial color="#00D9FF" metalness={0.75} roughness={0.25} />
-          </mesh>
-
-          {/* 8-blade internal rotor cooling fan */}
+          {/* 8-blade internal rotor cooling fan (positioned axially clear of outrunner stator coils) */}
           {Array.from({ length: 8 }, (_, fi) => {
             const ang = (fi / 8) * Math.PI * 2;
             const rf = rRotorRing * 0.72;
+            const fanX = isOutrunner ? -stackLen * 0.58 : -stackLen * 0.48;
             return (
               <mesh
                 key={fi}
-                position={[-stackLen * 0.48, Math.sin(ang) * rf, Math.cos(ang) * rf]}
+                position={[fanX, Math.sin(ang) * rf, Math.cos(ang) * rf]}
                 rotation={[-ang, 0.4, 0]}
               >
-                <boxGeometry args={[0.022, rOuter * 0.16, 0.005]} />
+                <boxGeometry args={[0.022, 0.005, rOuter * 0.16]} />
                 <meshStandardMaterial color="#CBD5E1" metalness={0.88} roughness={0.22} />
               </mesh>
             );
@@ -257,7 +301,7 @@ export function ElectricMotorModel({
                       rotation={[-ang, 0, 0]}
                     >
                       <boxGeometry
-                        args={[0.014, rOuter * 0.24, (Math.PI * rMag * 1.4) / polesToRender]}
+                        args={[0.014, (Math.PI * rMag * 1.4) / polesToRender, rOuter * 0.24]}
                       />
                       <meshStandardMaterial
                         color={i % 2 === 0 ? '#EF4444' : '#3B82F6'}
@@ -304,8 +348,8 @@ export function ElectricMotorModel({
                     <boxGeometry
                       args={[
                         stackLen * 0.9,
-                        0.018,
                         Math.max(0.012, (Math.PI * magR * 1.35) / polesToRender),
+                        0.018,
                       ]}
                     />
                     <meshStandardMaterial
@@ -353,8 +397,8 @@ export function ElectricMotorModel({
               <boxGeometry
                 args={[
                   isAxial ? stackLen * 0.36 : stackLen * 1.06,
-                  isAxial ? rOuter * 0.22 : rOuter * 0.14,
                   Math.max(0.01, (Math.PI * coilR * 1.2) / slotsToRender),
+                  isAxial ? rOuter * 0.22 : rOuter * 0.14,
                 ]}
               />
               <meshStandardMaterial
@@ -415,7 +459,7 @@ export function ElectricMotorModel({
               position={[0, Math.sin(ang) * rFin, Math.cos(ang) * rFin]}
               rotation={[-ang, 0, 0]}
             >
-              <boxGeometry args={[stackLen * 1.06, rOuter * 0.12, 0.008]} />
+              <boxGeometry args={[stackLen * 1.06, 0.008, rOuter * 0.12]} />
               <meshStandardMaterial
                 color={pHousing.isSelected ? '#00D9FF' : '#64748B'}
                 metalness={0.78}
@@ -439,6 +483,7 @@ export function ElectricMotorModel({
                 roughness={0.3}
                 transparent={pHousing.transparent}
                 opacity={pHousing.opacity}
+                clippingPlanes={pHousing.clippingPlanes}
               />
             </mesh>
             {[0, 1, 2, 3, 4, 5].map((bi) => {
@@ -454,7 +499,14 @@ export function ElectricMotorModel({
                   rotation={[0, 0, Math.PI / 2]}
                 >
                   <cylinderGeometry args={[0.006, 0.006, 0.014, 6]} />
-                  <meshStandardMaterial color="#CBD5E1" metalness={0.9} roughness={0.2} />
+                  <meshStandardMaterial
+                    color="#CBD5E1"
+                    metalness={0.9}
+                    roughness={0.2}
+                    transparent={pHousing.transparent}
+                    opacity={pHousing.opacity}
+                    clippingPlanes={pHousing.clippingPlanes}
+                  />
                 </mesh>
               );
             })}
@@ -483,18 +535,11 @@ export function ElectricMotorModel({
             />
           </mesh>
         ))}
-        <group ref={fluxRef} visible={false}>
-          {[0, 1, 2].map((idx) => {
-            const ang = (idx / 3) * Math.PI * 2;
-            const rF = rOuter * 0.88;
-            return (
-              <mesh key={idx} position={[0, Math.sin(ang) * rF, Math.cos(ang) * rF]}>
-                <sphereGeometry args={[0.014, 8, 8]} />
-                <meshBasicMaterial color="#00D9FF" />
-              </mesh>
-            );
-          })}
-        </group>
+      </group>
+      <group ref={fluxRef} visible={false}>
+        {fluxLoopGeoms.map((geom, idx) => (
+          <mesh key={`flux_loop_${idx}`} geometry={geom} material={fluxMat} raycast={() => null} />
+        ))}
       </group>
     </group>
   );

@@ -4,6 +4,7 @@ import {
   type ParameterHealthCheck,
   type SystemDesignHealth,
 } from '@/core/engineering/validation/designHealth';
+import { pickLang, type AppLanguage } from '@/core/i18n/lang';
 
 export type PistonLayout = 'single' | 'inline' | 'v_angle' | 'boxer' | 'radial';
 export type PistonCycleType = 'otto_4s' | 'otto_2s' | 'diesel_4s';
@@ -63,6 +64,16 @@ export interface PistonCamCoupling {
   intakeCamLiftMm?: number;
   exhaustCamLiftMm?: number;
   rollerRadiusMm?: number;
+  springInstalledHeightMm?: number;
+  springSolidHeightMm?: number;
+  springWireDiameterMm?: number;
+  springMeanCoilDiaMm?: number;
+  springActiveCoils?: number;
+  springSeatForceN?: number;
+  springRateNPerMm?: number;
+  predictedValveFloatRpm?: number;
+  springCoilBindClearanceMm?: number | null;
+  hasCoilBindDanger?: boolean;
 }
 
 export interface PistonEngineParams {
@@ -255,10 +266,15 @@ export interface PistonPartDimensions {
   maxValveLiftMm: number;
   camBaseCircleDiaMm: number;
   camLobeLiftMm: number;
+  exhaustCamLobeLiftMm?: number;
   rockerArmRatio: number;
   rollerFollowerDiaMm: number;
   followerStyle: PistonFollowerStyleId;
   valvetrainType: string;
+  springInstalledHeightMm?: number;
+  springCoilDiaMm?: number;
+  springWireDiaMm?: number;
+  springActiveCoils?: number;
   camshaftJournalDiaMm: number;
   crankMainJournalDiaMm: number;
   crankPinDiaMm: number;
@@ -307,6 +323,47 @@ export interface PistonEngineSummary {
   partDimensions: PistonPartDimensions;
   firingOrder: string;
   balanceSummary: string;
+}
+
+export interface BoxerFeadNodeMm {
+  id: 'wp' | 'ac' | 'idl' | 'alt' | 'tens';
+  kind: 'water_pump' | 'ac_compressor' | 'idler' | 'alternator' | 'tensioner';
+  yMm: number;
+  zMm: number;
+  rMm: number;
+  dir: 1 | -1;
+  smooth: boolean;
+}
+
+export interface BoxerFeadLayoutResult {
+  nodes: BoxerFeadNodeMm[];
+  maxTopYMm: number;
+  minPulleyGapMm: number;
+  maxBeltCosT: number;
+}
+
+export interface RadialCylinderRodKinematics {
+  cylinderIndex: number;
+  bankAngleRad: number;
+  isMasterRod: boolean;
+  startYMm: number;
+  startZMm: number;
+  wristYMm: number;
+  wristZMm: number;
+  wristDistMm: number;
+  rodAngleRad: number;
+  rodLengthMm: number;
+  expectedRodLengthMm: number;
+}
+
+export interface RadialMasterLinkEnvelope {
+  rKnuckleMm: number;
+  lLinkMm: number;
+  minWristDistMm: number;
+  maxWristDistMm: number;
+  minAdjPistonSkirtGapMm: number;
+  knucklePitchMm: number;
+  maxRodLengthErrMm: number;
 }
 
 export interface RealEngineCadAssetMeta {
@@ -502,7 +559,7 @@ export const PISTON_ENGINE_PRESETS: Array<{
       conRodLengthMm: 142.0,
       compressionRatio: 8.5,
       cycleType: 'otto_4s',
-      redlineRpm: 7200,
+      redlineRpm: 6800,
       boostBar: 0.78,
       valvesPerCyl: 4,
       valvetrainArchitecture: 'dohc',
@@ -559,23 +616,23 @@ export const PISTON_ENGINE_PRESETS: Array<{
   },
   {
     id: 'v6_3500',
-    label: 'V6 60 deg 3.5L Twin-Turbo (VR38/EcoBoost)',
+    label: 'V6 60 deg 3.5L Twin-Turbo (Ford EcoBoost Class)',
     shortLabel: 'V6 3.5L TT',
-    reference: '60 deg V6 Twin-Turbo Benchmark',
-    publishedPowerHp: 480,
-    publishedTorqueNm: 588,
+    reference: 'Ford 3.5L EcoBoost 60 deg V6 Twin-Turbo Benchmark',
+    publishedPowerHp: 450,
+    publishedTorqueNm: 691,
     params: {
       presetId: 'v6_3500',
       layout: 'v_angle',
       cylinderCount: 6,
       bankAngleDeg: 60,
-      boreMm: 95.5,
-      strokeMm: 81.4,
+      boreMm: 92.5,
+      strokeMm: 86.7,
       conRodLengthMm: 142.0,
-      compressionRatio: 9.8,
+      compressionRatio: 10.0,
       cycleType: 'otto_4s',
-      redlineRpm: 7200,
-      boostBar: 1.05,
+      redlineRpm: 6500,
+      boostBar: 1.25,
       valvesPerCyl: 4,
       valvetrainArchitecture: 'dohc',
       dryMassKg: 205,
@@ -600,16 +657,16 @@ export const PISTON_ENGINE_PRESETS: Array<{
       cycleType: 'otto_4s',
       redlineRpm: 6800,
       boostBar: 0,
-      valvesPerCyl: 2,
+      valvesPerCyl: 4,
       valvetrainArchitecture: 'sohc',
       dryMassKg: 162,
     },
   },
   {
     id: 'v8_5000',
-    label: 'V8 90 deg 5.0L Cross-Plane (Coyote/F136)',
+    label: 'V8 90 deg 5.0L Cross-Plane (Coyote Gen 3/F136)',
     shortLabel: 'V8 5.0L',
-    reference: 'Ford Coyote / 90 deg Cross-Plane V8 Benchmark',
+    reference: 'Ford Coyote Gen 3 / 90 deg Cross-Plane V8 Benchmark',
     publishedPowerHp: 480,
     publishedTorqueNm: 569,
     params: {
@@ -617,7 +674,7 @@ export const PISTON_ENGINE_PRESETS: Array<{
       layout: 'v_angle',
       cylinderCount: 8,
       bankAngleDeg: 90,
-      boreMm: 92.2,
+      boreMm: 93.0,
       strokeMm: 92.7,
       conRodLengthMm: 150.7,
       compressionRatio: 12.0,
@@ -634,7 +691,7 @@ export const PISTON_ENGINE_PRESETS: Array<{
     label: 'V8 90 deg 5.0L SOHC (Mercedes M113 / Animated CAD)',
     shortLabel: 'V8 SOHC',
     reference: 'Mercedes-Benz M113 E50 90 deg SOHC 1-Chain Benchmark',
-    publishedPowerHp: 306,
+    publishedPowerHp: 302,
     publishedTorqueNm: 460,
     params: {
       presetId: 'v8_sohc_5000',
@@ -648,16 +705,16 @@ export const PISTON_ENGINE_PRESETS: Array<{
       cycleType: 'otto_4s',
       redlineRpm: 6300,
       boostBar: 0,
-      valvesPerCyl: 2,
+      valvesPerCyl: 3,
       valvetrainArchitecture: 'sohc',
       dryMassKg: 192,
     },
   },
   {
     id: 'v8_sohc_4600',
-    label: 'V8 90 deg 4.6L SOHC Modular (Mustang GT Class)',
+    label: 'V8 90 deg 4.6L 3V SOHC Modular (Mustang GT Class)',
     shortLabel: 'V8 4.6 SOHC',
-    reference: 'Ford 4.6L Modular SOHC Stepped 2-Chain Benchmark',
+    reference: 'Ford 4.6L Modular 3V SOHC Stepped 2-Chain Benchmark',
     publishedPowerHp: 315,
     publishedTorqueNm: 440,
     params: {
@@ -672,7 +729,7 @@ export const PISTON_ENGINE_PRESETS: Array<{
       cycleType: 'otto_4s',
       redlineRpm: 6500,
       boostBar: 0,
-      valvesPerCyl: 2,
+      valvesPerCyl: 3,
       valvetrainArchitecture: 'sohc',
       dryMassKg: 195,
     },
@@ -718,7 +775,7 @@ export const PISTON_ENGINE_PRESETS: Array<{
       conRodLengthMm: 148.0,
       compressionRatio: 12.7,
       cycleType: 'otto_4s',
-      redlineRpm: 8200,
+      redlineRpm: 8200, // 8,200 RPM rated continuous (8,500 RPM transient fuel cut)
       boostBar: 0,
       valvesPerCyl: 4,
       valvetrainArchitecture: 'dohc',
@@ -727,22 +784,22 @@ export const PISTON_ENGINE_PRESETS: Array<{
   },
   {
     id: 'v12_6500',
-    label: 'V12 60 deg 6.5L NA (Ferrari 812 Class)',
+    label: 'V12 65 deg 6.5L NA (Ferrari 812 Class)',
     shortLabel: 'V12 6.5L',
-    reference: '60 deg V12 Fully Balanced NA Benchmark',
+    reference: '65 deg V12 Fully Balanced NA Benchmark (F140 GA)',
     publishedPowerHp: 789,
     publishedTorqueNm: 718,
     params: {
       presetId: 'v12_6500',
       layout: 'v_angle',
       cylinderCount: 12,
-      bankAngleDeg: 60,
-      boreMm: 95.0,
-      strokeMm: 76.4,
+      bankAngleDeg: 65,
+      boreMm: 94.0,
+      strokeMm: 78.0,
       conRodLengthMm: 145.0,
       compressionRatio: 13.6,
       cycleType: 'otto_4s',
-      redlineRpm: 9500,
+      redlineRpm: 8900,
       boostBar: 0,
       valvesPerCyl: 4,
       valvetrainArchitecture: 'dohc',
@@ -787,7 +844,7 @@ export const PISTON_ENGINE_PRESETS: Array<{
       bankAngleDeg: 360,
       boreMm: 133.4,
       strokeMm: 127.0,
-      conRodLengthMm: 235.0,
+      conRodLengthMm: 265.0,
       compressionRatio: 6.5,
       cycleType: 'otto_4s',
       redlineRpm: 2400,
@@ -845,7 +902,26 @@ export function computePistonKinematics(params: PistonEngineParams): PistonKinem
             ? [0, 180, 180, 0]
             : n === 5
               ? [0, 144, 288, 72, 216]
-              : Array.from({ length: n }, (_, i) => ((i * 720) / n) % 360);
+              : n === 6
+                ? [0, 240, 120, 120, 240, 0]
+                : Array.from({ length: n }, (_, i) => ((i * 720) / n) % 360);
+    const inlinePhasesDeg =
+      n === 2
+        ? [0, 180]
+        : n === 3
+          ? [0, 240, 480]
+          : n === 4
+            ? [0, 540, 180, 360]
+            : n === 5
+              ? [0, 144, 576, 288, 432]
+              : n === 6
+                ? [0, 480, 240, 600, 120, 360]
+                : throwsDeg.map((t, i) => {
+                    const baseTdc = (((360 - t) % 360) + 360) % 360;
+                    return (baseTdc + (i % 2 === 1 ? 360 : 0)) % 720;
+                  });
+    const inlineThrowsDeg =
+      n === 5 ? [0, 216, 144, 72, 288] : throwsDeg;
     const x0 = -0.5 * (n - 1) * borePitchMm;
     for (let i = 0; i < n; i++) {
       cylinders.push({
@@ -853,15 +929,21 @@ export function computePistonKinematics(params: PistonEngineParams): PistonKinem
         bankIndex: 0,
         axialXMm: x0 + i * borePitchMm,
         bankAngleRad: 0,
-        crankThrowRad: (throwsDeg[i] * Math.PI) / 180,
-        firingPhaseDeg: (i * 720) / n,
+        crankThrowRad: (inlineThrowsDeg[i] * Math.PI) / 180,
+        firingPhaseDeg: inlinePhasesDeg[i] ?? (i * 720) / n,
       });
     }
     firingOrder =
-      n === 4 ? '1-3-4-2' : n === 6 ? '1-5-3-6-2-4' : Array.from({ length: n }, (_, i) => i + 1).join('-');
+      n === 4
+        ? '1-3-4-2'
+        : n === 5
+          ? '1-2-4-5-3'
+          : n === 6
+            ? '1-5-3-6-2-4'
+            : Array.from({ length: n }, (_, i) => i + 1).join('-');
     balanceSummary =
       n === 6
-        ? 'I6: Inherently balanced 1st & 2nd order forces + couples'
+        ? 'I6: Mirror-balanced 120 deg throws (zero 1st/2nd order forces + couples)'
         : n === 4
           ? 'I4: Primary balanced; 2nd-order vertical harmonic'
           : `I${n}: Multi-throw inline balance`;
@@ -870,6 +952,9 @@ export function computePistonKinematics(params: PistonEngineParams): PistonKinem
     const bankDeg = params.layout === 'boxer' ? 180 : Math.max(15, Math.min(180, params.bankAngleDeg || 90));
     const halfBankRad = ((bankDeg * 0.5) * Math.PI) / 180;
     const x0 = -0.5 * (pairs - 1) * borePitchMm * 1.05;
+    const isBoxer = params.layout === 'boxer';
+    const isSplitPinV6 = !isBoxer && pairs === 3;
+    const isSplitPinV10 = !isBoxer && pairs === 5;
     const pairThrows =
       pairs === 1
         ? [0]
@@ -880,12 +965,78 @@ export function computePistonKinematics(params: PistonEngineParams): PistonKinem
             : pairs === 4
               ? [0, 90, 270, 180]
               : pairs === 5
-                ? [0, 72, 144, 216, 288]
-                : [0, 120, 240, 240, 120, 0];
+                ? [0, 216, 144, 72, 288]
+                : [0, 240, 120, 120, 240, 0];
+
+    const presetV8Phases = [315, 45, 585, 675, 405, 495, 135, 225];
+    const presetV6Phases60 = [330, 690, 570, 210, 90, 450];
+    const presetV10Phases = [315, 387, 459, 531, 171, 243, 603, 675, 27, 99];
+    const presetBoxer4Phases = [270, 630, 450, 90];
+    const presetBoxer6Phases = [270, 630, 510, 150, 30, 390];
+    // Twin-I6 alternating L-R order (1-2-9-10-5-6-11-12-3-4-7-8)
+    const v12RevOffsetByPairB0 = [0, 0, 360, 0, 360, 360];
+    const v12RevOffsetByPairB1 = [360, 0, 360, 0, 360, 0];
+
+    const usedPhases: number[] = [];
+    const pickPhysicalTdcPhase = (cylBankDeg: number, cylThrowDeg: number): number => {
+      const baseTdc = (((cylBankDeg - cylThrowDeg) % 360) + 360) % 360;
+      if (usedPhases.length === 0) {
+        usedPhases.push(baseTdc);
+        return baseTdc;
+      }
+      const minDist = (cand: number) =>
+        usedPhases.reduce((best, u) => {
+          const d = Math.abs(cand - u);
+          return Math.min(best, Math.min(d, 720 - d));
+        }, 720);
+      const cA = baseTdc;
+      const cB = baseTdc + 360;
+      const chosen = minDist(cB) > minDist(cA) ? cB : cA;
+      usedPhases.push(chosen);
+      return chosen;
+    };
 
     for (let p = 0; p < pairs; p++) {
-      const baseThrowRad = ((pairThrows[p] ?? (p * 360) / pairs) * Math.PI) / 180;
+      const throwDeg = pairThrows[p] ?? (p * 360) / pairs;
+      const baseThrowRad = (throwDeg * Math.PI) / 180;
       const xp = x0 + p * borePitchMm * 1.05;
+      const b0Deg = -bankDeg * 0.5;
+      const b1Deg = bankDeg * 0.5;
+      const b1ThrowDeg = isBoxer
+        ? throwDeg + 180
+        : isSplitPinV6
+          ? throwDeg + bankDeg
+          : isSplitPinV10
+            ? throwDeg + 18
+            : throwDeg;
+
+      let p0Phase: number;
+      let p1Phase: number;
+      if (isBoxer && pairs === 2) {
+        p0Phase = presetBoxer4Phases[p * 2];
+        p1Phase = presetBoxer4Phases[p * 2 + 1];
+      } else if (isBoxer && pairs === 3) {
+        p0Phase = presetBoxer6Phases[p * 2];
+        p1Phase = presetBoxer6Phases[p * 2 + 1];
+      } else if (!isBoxer && pairs === 3 && Math.abs(bankDeg - 60) < 0.5) {
+        p0Phase = presetV6Phases60[p * 2];
+        p1Phase = presetV6Phases60[p * 2 + 1];
+      } else if (!isBoxer && pairs === 4 && Math.abs(bankDeg - 90) < 0.5) {
+        p0Phase = presetV8Phases[p * 2];
+        p1Phase = presetV8Phases[p * 2 + 1];
+      } else if (!isBoxer && pairs === 5 && Math.abs(bankDeg - 90) < 0.5) {
+        p0Phase = presetV10Phases[p * 2];
+        p1Phase = presetV10Phases[p * 2 + 1];
+      } else if (!isBoxer && pairs === 6) {
+        const b0Base = (((b0Deg - throwDeg) % 360) + 360) % 360;
+        const b1Base = (((b1Deg - b1ThrowDeg) % 360) + 360) % 360;
+        p0Phase = (b0Base + v12RevOffsetByPairB0[p]) % 720;
+        p1Phase = (b1Base + v12RevOffsetByPairB1[p]) % 720;
+      } else {
+        p0Phase = pickPhysicalTdcPhase(b0Deg, throwDeg);
+        p1Phase = pickPhysicalTdcPhase(b1Deg, b1ThrowDeg);
+      }
+
       // Left bank (-halfBankRad)
       cylinders.push({
         index: p * 2,
@@ -893,28 +1044,32 @@ export function computePistonKinematics(params: PistonEngineParams): PistonKinem
         axialXMm: xp - params.boreMm * 0.12,
         bankAngleRad: -halfBankRad,
         crankThrowRad: baseThrowRad,
-        firingPhaseDeg: ((p * 2) * 720) / n,
+        firingPhaseDeg: p0Phase,
       });
-      // Right bank (+halfBankRad): Boxer uses 180-deg opposed crankpins
+      // Right bank (+halfBankRad): Boxer uses 180-deg opposed crankpins, V6/V10 use split pins
       cylinders.push({
         index: p * 2 + 1,
         bankIndex: 1,
         axialXMm: xp + params.boreMm * 0.12,
         bankAngleRad: halfBankRad,
-        crankThrowRad: params.layout === 'boxer' ? baseThrowRad + Math.PI : baseThrowRad,
-        firingPhaseDeg: ((p * 2 + 1) * 720) / n,
+        crankThrowRad: (b1ThrowDeg * Math.PI) / 180,
+        firingPhaseDeg: p1Phase,
       });
     }
     firingOrder =
       n === 8
-        ? '1-5-4-2-6-3-7-8'
+        ? '1-5-6-3-4-2-7-8 (Cross-Plane)'
         : n === 12
-          ? '1-7-5-11-3-9-6-12-2-8-4-10'
+          ? '1-2-9-10-5-6-11-12-3-4-7-8'
           : n === 10
-            ? '1-6-5-10-2-7-3-8-4-9'
-            : n === 6
-              ? '1-4-2-5-3-6'
-              : '1-2';
+            ? '1-2-3-4-7-8-9-10-5-6'
+            : n === 6 && isBoxer
+              ? '1-6-3-2-5-4'
+              : n === 6
+                ? '1-6-3-2-5-4'
+                : n === 4 && isBoxer
+                  ? '1-3-2-4'
+                  : '1-2';
     balanceSummary =
       params.layout === 'boxer'
         ? `Boxer-${n}: Opposed primary + secondary force cancellation`
@@ -924,16 +1079,17 @@ export function computePistonKinematics(params: PistonEngineParams): PistonKinem
             ? '90 deg Cross-Plane V8: Balanced 1st & 2nd order couples'
             : `${bankDeg} deg V${n}: Shared crankpin multi-bank kinematics`;
   } else {
-    // Radial star engine (all master/articulated rods share single crank throw)
+    // Radial star engine (all master/articulated rods share single crank throw; alternate odd cylinders fire every 2nd pass)
     for (let i = 0; i < n; i++) {
       const ang = (i / n) * Math.PI * 2;
+      const bankDeg = (i * 360) / n;
       cylinders.push({
         index: i,
         bankIndex: i,
         axialXMm: 0,
         bankAngleRad: ang,
         crankThrowRad: 0,
-        firingPhaseDeg: (i * 720) / n,
+        firingPhaseDeg: (bankDeg + (i % 2 === 1 ? 360 : 0)) % 720,
       });
     }
     firingOrder = Array.from({ length: n }, (_, i) => ((i * 2) % n) + 1).join('-');
@@ -965,10 +1121,15 @@ export function computePistonPartDimensions(params: PistonEngineParams): PistonP
   const cr = Math.max(4, params.compressionRatio);
   const n = kin.cylinders.length;
 
+  const isRadialPiston = params.layout === 'radial';
   const borePitchMm = isMultiCylAirFinned(params, n) ? bore * 1.38 : bore * 1.16;
   const linerWallThicknessMm = Math.max(3.5, bore * 0.065);
-  const pistonCompressionHeightMm = Math.max(22, bore * 0.36);
-  const pistonSkirtHeightMm = Math.max(24, bore * 0.42);
+  const pistonCompressionHeightMm = isRadialPiston
+    ? Math.max(20, bore * 0.28)
+    : Math.max(22, bore * 0.36);
+  const pistonSkirtHeightMm = isRadialPiston
+    ? Math.max(18, bore * 0.22)
+    : Math.max(24, bore * 0.42);
   const pistonTotalHeightMm = pistonCompressionHeightMm + pistonSkirtHeightMm;
   const crankR = stroke * 0.5;
   const deckHeightMm = crankR + rod + pistonCompressionHeightMm + 1.0;
@@ -976,12 +1137,12 @@ export function computePistonPartDimensions(params: PistonEngineParams): PistonP
   const vtArch = resolveValvetrainArchitecture(params);
 
   // Real OEM Timing Drive Classification (DOHC vs SOHC vs OHV Pushrod, Front vs Rear Cassette)
-  let timingArchitecture: TimingDriveArchitectureId = 'inline_1chain';
-  let timingLabel = 'Single DOHC Silent Chain + Tens';
-  let timingMedium: 'belt' | 'chain' | 'gear_pushrod' = 'chain';
+  let timingArchitecture: TimingDriveArchitectureId;
+  let timingLabel: string;
+  let timingMedium: 'belt' | 'chain' | 'gear_pushrod';
   let timingLocation: 'front' | 'rear' = 'front';
-  let timingPlaneCount = 1;
-  let timingElementCount = 1;
+  let timingPlaneCount: number;
+  let timingElementCount: number;
   if (params.layout === 'radial') {
     timingArchitecture = 'radial_ohv';
     timingLabel = 'OHV Nose Cam Ring + Pushrods';
@@ -1191,6 +1352,12 @@ export function computePistonPartDimensions(params: PistonEngineParams): PistonP
       params.camCoupling?.intakeCamLiftMm ?? maxValveLiftMm / Math.max(1.0, rockerArmRatio)
     ).toFixed(2)
   );
+  const exhaustCamLobeLiftMm = Number(
+    Math.max(
+      2.5,
+      params.camCoupling?.exhaustCamLiftMm ?? camLobeLiftMm
+    ).toFixed(2)
+  );
   const rollerFollowerDiaMm =
     Math.round(
       Math.max(
@@ -1215,6 +1382,17 @@ export function computePistonPartDimensions(params: PistonEngineParams): PistonP
   const valveLengthMm =
     Math.round(Math.max(46, bore * (isFourValve ? 1.12 : 1.18)) * 10) / 10;
   const camshaftJournalDiaMm = Math.max(18, bore * 0.31);
+  const springInstalledHeightMm = Number(
+    (params.camCoupling?.springInstalledHeightMm ?? valveLengthMm * 0.56).toFixed(2)
+  );
+  const defaultCoilDiaMm = Number((Math.min(intakeValveDiaMm, exhaustValveDiaMm) * 0.56).toFixed(2));
+  const springCoilDiaMm = Number(
+    (params.camCoupling?.springMeanCoilDiaMm ?? defaultCoilDiaMm).toFixed(2)
+  );
+  const springWireDiaMm = Number(
+    (params.camCoupling?.springWireDiameterMm ?? Math.max(1.8, springCoilDiaMm * 0.19)).toFixed(2)
+  );
+  const springActiveCoils = Number((params.camCoupling?.springActiveCoils ?? 5.5).toFixed(2));
 
   const bankCountForCam =
     params.layout === 'v_angle' || params.layout === 'boxer'
@@ -1262,15 +1440,26 @@ export function computePistonPartDimensions(params: PistonEngineParams): PistonP
   const crankSprocketWidthMm = camSprocketWidthMm;
 
   // ISO 9981 multi-ribbed 6PK/7PK serpentine V-belt & FEAD pulleys (mm)
+  const isBoxerFead = params.layout === 'boxer';
   const serpentineBeltWidthMm = Math.round(Math.max(17, Math.min(28, bore * 0.25)) * 10) / 10;
   const serpentineBeltThicknessMm = 4.6;
-  const crankPulleyDiaMm = Math.round(Math.max(108, bore * 1.72));
+  const crankPulleyDiaMm = Math.round(
+    isBoxerFead ? Math.max(100, bore * 1.24) : Math.max(108, bore * 1.72)
+  );
   const crankPulleyWidthMm = Math.round(serpentineBeltWidthMm + 11);
   const accessoryPulleyWidthMm = Math.round(serpentineBeltWidthMm + 7);
-  const waterPumpPulleyDiaMm = Math.round(Math.max(72, crankPulleyDiaMm * 0.7));
-  const alternatorPulleyDiaMm = Math.round(Math.max(48, crankPulleyDiaMm * 0.41));
-  const idlerPulleyDiaMm = Math.round(Math.max(48, crankPulleyDiaMm * 0.4));
-  const tensionerPulleyDiaMm = Math.round(Math.max(50, crankPulleyDiaMm * 0.42));
+  const waterPumpPulleyDiaMm = Math.round(
+    Math.max(isBoxerFead ? 68 : 72, crankPulleyDiaMm * (isBoxerFead ? 0.68 : 0.7))
+  );
+  const alternatorPulleyDiaMm = Math.round(
+    Math.max(isBoxerFead ? 46 : 48, crankPulleyDiaMm * 0.41)
+  );
+  const idlerPulleyDiaMm = Math.round(
+    Math.max(isBoxerFead ? 44 : 48, crankPulleyDiaMm * (isBoxerFead ? 0.39 : 0.4))
+  );
+  const tensionerPulleyDiaMm = Math.round(
+    Math.max(isBoxerFead ? 46 : 50, crankPulleyDiaMm * (isBoxerFead ? 0.41 : 0.42))
+  );
 
   const isMotoMultiCyl =
     params.layout === 'inline' &&
@@ -1328,8 +1517,9 @@ export function computePistonPartDimensions(params: PistonEngineParams): PistonP
   }
 
   // Architecture-matched 1:1 driven pulley diameters (mm) shared identically by Blueprint & 3D
-  const acCompressorPulleyDiaMm =
-    feadArchitecture === 'supercar_dry_sump' || feadArchitecture === 'boxer_high_deck'
+  const acCompressorPulleyDiaMm = isBoxerFead
+    ? Math.round(Math.max(72, crankPulleyDiaMm * 0.64))
+    : feadArchitecture === 'supercar_dry_sump'
       ? Math.round(Math.max(76, crankPulleyDiaMm * 0.66))
       : feadArchitecture === 'v8_dual_belt'
         ? Math.round(Math.max(82, crankPulleyDiaMm * 0.72))
@@ -1473,10 +1663,15 @@ export function computePistonPartDimensions(params: PistonEngineParams): PistonP
     maxValveLiftMm,
     camBaseCircleDiaMm,
     camLobeLiftMm,
+    exhaustCamLobeLiftMm,
     rockerArmRatio,
     rollerFollowerDiaMm,
     followerStyle,
     valvetrainType,
+    springInstalledHeightMm,
+    springCoilDiaMm,
+    springWireDiaMm,
+    springActiveCoils,
     camshaftJournalDiaMm,
     crankMainJournalDiaMm,
     crankPinDiaMm,
@@ -1618,28 +1813,6 @@ function evaluatePistonStateAtRpm(
   const peakPistonAccelG =
     (crankRm * omega * omega * (1 + 1 / Math.max(1.1, kin.rodToCrankRatio))) / 9.80665;
 
-  // Heywood Ch. 5 Fuel-Air Otto / Diesel cycle thermal efficiency + Woschni heat-loss scaling
-  const gamma = params.cycleType === 'diesel_4s' ? 1.33 : 1.3;
-  const etaIdeal = 1 - Math.pow(Math.max(4, params.compressionRatio), 1 - gamma);
-  const boostRichPenalty =
-    params.cycleType === 'diesel_4s'
-      ? 1.0
-      : 1 / (1 + 0.08 * Math.max(0, params.boostBar) * (0.35 + 0.65 * u));
-  const svRatio =
-    (params.boreMm / Math.max(30, params.strokeMm)) * (85 / Math.max(40, params.boreMm));
-  const heatFactor =
-    liveRpm === 0
-      ? 1
-      : Math.max(
-          0.84,
-          Math.min(
-            1.03,
-            1.0 - (0.045 * Math.max(0.7, svRatio)) / Math.max(0.45, Math.sqrt(meanPistonSpeedMs / 12))
-          )
-        );
-  const etaIndicated =
-    (params.cycleType === 'otto_2s' ? 0.68 : 0.82) * etaIdeal * boostRichPenalty * heatFactor;
-
   // Heywood Ch. 6.2 Helmholtz + VVT Volumetric Efficiency & high-Sp Mach choke
   const rpmRatio = liveRpm / Math.max(1000, params.redlineRpm);
   const vtMode = resolveValvetrainArchitecture(params);
@@ -1718,7 +1891,7 @@ function evaluatePistonStateAtRpm(
     params.valveIncludedAngleDeg !== undefined
   ) {
     const inCountResolved = params.intakeValvesPerCyl ?? (params.valvesPerCyl >= 3 ? 2 : 1);
-    const isFourV = vtMode === 'dohc' && inCountResolved === 2;
+    const isFourV = inCountResolved === 2;
     const baseDia = params.boreMm * (isFourV ? 0.405 : 0.46);
     const actualDia = params.intakeValveDiaMm ?? baseDia;
     const diaRatio = actualDia / Math.max(10, baseDia);
@@ -1742,7 +1915,7 @@ function evaluatePistonStateAtRpm(
           )
         );
 
-  // Heywood Eq. 7.10-7.14 Butterfly-Valve Orifice Manifold Pressure Balance (SAE 900616)
+  // Heywood Eq. 7.10-7.14 Butterfly-Valve Orifice Manifold Pressure Balance (unthrottled quality-governed Diesel)
   const cos0 = Math.cos((7 * Math.PI) / 180);
   const cosMax = Math.cos((85 * Math.PI) / 180);
   const aRel = Math.max(
@@ -1752,16 +1925,20 @@ function evaluatePistonStateAtRpm(
   const idleBypass = 0.015 * Math.min(1, params.redlineRpm / 7500);
   const phiTh = idleBypass + (1 - idleBypass) * aRel;
   const kappa = (2.15 * phiTh) / Math.max(0.05, etaVol * Math.max(0.06, rpmRatio));
-  const mapRatioNa = Math.max(
-    0.3,
-    Math.min(0.996, (kappa * 1.45) / Math.sqrt(1 + kappa * kappa * 1.45 * 1.45))
-  );
+  const mapRatioNa =
+    params.cycleType === 'diesel_4s'
+      ? 1.0
+      : Math.max(
+          0.3,
+          Math.min(0.996, (kappa * 1.45) / Math.sqrt(1 + kappa * kappa * 1.45 * 1.45))
+        );
 
   // Wastegated Turbocharger Boost Map
   let activeBoostBar = 0;
   if (params.boostBar > 0 && liveRpm > 0) {
+    const loadDriver = params.cycleType === 'diesel_4s' ? 0.25 + 0.75 * u : mapRatioNa;
     const loadDrive =
-      Math.pow(mapRatioNa, 1.5) * Math.pow(Math.min(1, rpmRatio / 0.5), 1.9);
+      Math.pow(loadDriver, 1.5) * Math.pow(Math.min(1, rpmRatio / 0.5), 1.9);
     const highRpmTaper =
       rpmRatio > 0.74 ? 1 - 0.32 * Math.pow((rpmRatio - 0.74) / 0.26, 1.35) : 1.0;
     activeBoostBar = params.boostBar * Math.min(1, loadDrive) * Math.max(0.66, highRpmTaper);
@@ -1778,7 +1955,7 @@ function evaluatePistonStateAtRpm(
 
   const far =
     params.cycleType === 'diesel_4s'
-      ? 0.048
+      ? 0.011 + 0.037 * u
       : 0.068 * (1 + 0.14 * Math.min(1.5, activeBoostBar));
   const lhv = params.cycleType === 'diesel_4s' ? 42.6e6 : 43.4e6;
   const fuelFlowKgS = airMassFlowKgS * far;
@@ -1786,6 +1963,39 @@ function evaluatePistonStateAtRpm(
   const effectiveFuelKgS = airMassFlowKgS * effectiveFar;
   const fuelFlowLhr =
     (fuelFlowKgS / (params.cycleType === 'diesel_4s' ? 835 : 745)) * 3600 * 1000;
+
+  // Heywood Ch. 5 Fuel-Air Otto / Diesel (Eq. 5.31 cutoff-ratio beta) cycle thermal efficiency + Woschni heat-loss scaling
+  const gamma = params.cycleType === 'diesel_4s' ? 1.33 : 1.3;
+  const safeCr = Math.max(4, params.compressionRatio);
+  const tCompEndK = tManK * Math.pow(safeCr, gamma - 1);
+  const dieselBeta =
+    params.cycleType === 'diesel_4s'
+      ? Math.max(1.12, Math.min(2.8, 1 + (effectiveFar * lhv) / (1150 * tCompEndK)))
+      : 1.0;
+  const etaIdeal =
+    params.cycleType === 'diesel_4s'
+      ? 1 -
+        (Math.pow(safeCr, 1 - gamma) * (Math.pow(dieselBeta, gamma) - 1)) /
+          (gamma * (dieselBeta - 1))
+      : 1 - Math.pow(safeCr, 1 - gamma);
+  const boostRichPenalty =
+    params.cycleType === 'diesel_4s'
+      ? 1.0
+      : 1 / (1 + 0.08 * Math.max(0, params.boostBar) * (0.35 + 0.65 * u));
+  const svRatio =
+    (2 / Math.max(30, params.strokeMm) + 4 / Math.max(40, params.boreMm)) / (6 / 85);
+  const heatFactor =
+    liveRpm === 0
+      ? 1
+      : Math.max(
+          0.84,
+          Math.min(
+            1.03,
+            1.0 - (0.045 * Math.max(0.7, svRatio)) / Math.max(0.45, Math.sqrt(meanPistonSpeedMs / 12))
+          )
+        );
+  const etaIndicated =
+    (params.cycleType === 'otto_2s' ? 0.68 : 0.82) * etaIdeal * boostRichPenalty * heatFactor;
 
   const imepBar =
     liveRpm === 0
@@ -1801,7 +2011,8 @@ function evaluatePistonStateAtRpm(
 
   // Chen-Flynn FMEP + Throttle Vacuum & Turbo Exhaust Backpressure PMEP
   const pmepTurbo = 0.45 * activeBoostBar * (0.65 + 0.65 * rpmRatio * rpmRatio);
-  const pmepThrottle = 0.85 * Math.max(0, 1.01325 - mapBar);
+  const pmepThrottle =
+    params.cycleType === 'diesel_4s' ? 0 : 0.85 * Math.max(0, 1.01325 - mapBar);
   const fmepBar =
     0.29 +
     0.0038 * pMaxBar +
@@ -2039,8 +2250,17 @@ function iceCheck(opts: {
   };
 }
 
-export function evaluatePistonEngineHealth(params: PistonEngineParams): SystemDesignHealth {
+export function evaluatePistonEngineHealth(
+  params: PistonEngineParams,
+  lang: AppLanguage = 'en'
+): SystemDesignHealth {
   const full = computePistonEngineOperatingPoint(params, 100);
+  const nCylHealth = clampCylinders(params.layout, params.cylinderCount);
+  const dispM3Health =
+    (Math.PI * 0.25 * params.boreMm * params.boreMm * params.strokeMm * nCylHealth) / 1e9;
+  const revPerCycle = params.cycleType === 'otto_2s' ? 1 : 2;
+  const peakBmepBar =
+    (2 * Math.PI * revPerCycle * full.peakTorqueNm) / Math.max(1e-6, dispM3Health) / 1e5;
   const fields: Record<string, ParameterHealthCheck> = {};
 
   fields.compressionRatio = iceCheck({
@@ -2087,7 +2307,7 @@ export function evaluatePistonEngineHealth(params: PistonEngineParams): SystemDe
     iceCheck({
       key: 'ice_bmep',
       label: 'Peak BMEP',
-      value: Number(full.bmepBar.toFixed(1)),
+      value: Number(peakBmepBar.toFixed(1)),
       unit: 'bar',
       optMin: 6,
       optMax: 28,
@@ -2125,9 +2345,16 @@ export function evaluatePistonEngineHealth(params: PistonEngineParams): SystemDe
       currentValue: params.compressionRatio,
       suggestedValue: recCr,
       unit: ':1',
-      actionText: `Turunkan Compression Ratio dari ${params.compressionRatio.toFixed(1)}:1 ke ${recCr.toFixed(1)}:1 untuk Boost ${params.boostBar.toFixed(1)} bar`,
-      rationale:
-        'Kombinasi rasio kompresi tinggi dengan boost turbo memperbesar risiko knocking/detonasi saat beban penuh.',
+      actionText: pickLang(
+        lang,
+        `Lower Compression Ratio from ${params.compressionRatio.toFixed(1)}:1 to ${recCr.toFixed(1)}:1 for ${params.boostBar.toFixed(1)} bar Boost`,
+        `Turunkan Compression Ratio dari ${params.compressionRatio.toFixed(1)}:1 ke ${recCr.toFixed(1)}:1 untuk Boost ${params.boostBar.toFixed(1)} bar`
+      ),
+      rationale: pickLang(
+        lang,
+        'Combining high compression ratio with turbocharger boost raises full-load knock and detonation risk.',
+        'Kombinasi rasio kompresi tinggi dengan boost turbo memperbesar risiko knocking/detonasi saat beban penuh.'
+      ),
       journalReference: 'Heywood Ch. 9 Knock-Limited SI Turbo Compression Envelope',
     });
   }
@@ -2137,15 +2364,23 @@ export function evaluatePistonEngineHealth(params: PistonEngineParams): SystemDe
       Math.floor(((24.5 * 60) / (2 * (params.strokeMm / 1000))) / 100) * 100;
     rawRecommendations.push({
       id: 'ice-sp-redline',
-      sourceKey: 'compressionRatio',
+      sourceKey: 'redlineRpm',
       sourceLabel: 'Mean Piston Speed (Sp)',
       targetKey: 'redlineRpm',
       targetLabel: 'Redline Speed',
       currentValue: params.redlineRpm,
       suggestedValue: Math.max(2000, safeRedline),
       unit: 'RPM',
-      actionText: `Turunkan Redline Speed dari ${params.redlineRpm} RPM ke ${Math.max(2000, safeRedline)} RPM`,
-      rationale: `Mean piston speed ${full.meanPistonSpeedMs.toFixed(1)} m/s melampaui batas aman cincin piston/choke intake 25.5 m/s.`,
+      actionText: pickLang(
+        lang,
+        `Lower Redline Speed from ${params.redlineRpm} RPM to ${Math.max(2000, safeRedline)} RPM`,
+        `Turunkan Redline Speed dari ${params.redlineRpm} RPM ke ${Math.max(2000, safeRedline)} RPM`
+      ),
+      rationale: pickLang(
+        lang,
+        `Mean piston speed ${full.meanPistonSpeedMs.toFixed(1)} m/s exceeds the 25.5 m/s ring/intake choke limit.`,
+        `Mean piston speed ${full.meanPistonSpeedMs.toFixed(1)} m/s melampaui batas aman cincin piston/choke intake 25.5 m/s.`
+      ),
       journalReference: 'Heywood / Bosch Mean Piston Speed Limit (<= 25 m/s)',
     });
   }
@@ -2154,32 +2389,48 @@ export function evaluatePistonEngineHealth(params: PistonEngineParams): SystemDe
     const recRod = Math.round(params.strokeMm * 1.65);
     rawRecommendations.push({
       id: 'ice-rod-stroke',
-      sourceKey: 'compressionRatio',
+      sourceKey: 'conRodLengthMm',
       sourceLabel: 'Con-Rod / Stroke Ratio',
       targetKey: 'conRodLengthMm',
       targetLabel: 'Connecting Rod Length',
       currentValue: params.conRodLengthMm,
       suggestedValue: recRod,
       unit: 'mm',
-      actionText: `Panjangkan Connecting Rod dari ${params.conRodLengthMm} mm ke ${recRod} mm`,
-      rationale: `Rasio L/S ${full.rodStrokeRatio.toFixed(2)} terlalu pendek (< 1.45) sehingga menimbulkan gaya dorong samping piston tinggi.`,
+      actionText: pickLang(
+        lang,
+        `Lengthen Connecting Rod from ${params.conRodLengthMm} mm to ${recRod} mm`,
+        `Panjangkan Connecting Rod dari ${params.conRodLengthMm} mm ke ${recRod} mm`
+      ),
+      rationale: pickLang(
+        lang,
+        `Rod/stroke ratio L/S = ${full.rodStrokeRatio.toFixed(2)} is overly short (< 1.45), increasing cylinder wall side thrust.`,
+        `Rasio L/S ${full.rodStrokeRatio.toFixed(2)} terlalu pendek (< 1.45) sehingga menimbulkan gaya dorong samping piston tinggi.`
+      ),
       journalReference: 'Taylor Internal Combustion Engine (L/S = 1.5 - 2.1)',
     });
   }
 
-  if (full.bmepBar > 28) {
+  if (peakBmepBar > 28) {
     const recBoost = 1.4;
     rawRecommendations.push({
       id: 'ice-bmep-boost',
-      sourceKey: 'compressionRatio',
+      sourceKey: 'boostBar',
       sourceLabel: 'Peak BMEP',
       targetKey: 'boostBar',
       targetLabel: 'Turbo / Supercharger Boost',
       currentValue: params.boostBar,
       suggestedValue: recBoost,
       unit: 'bar',
-      actionText: `Kurangi Boost dari ${params.boostBar.toFixed(1)} bar ke ${recBoost.toFixed(1)} bar`,
-      rationale: `Peak BMEP ${full.bmepBar.toFixed(1)} bar melewati batas blok produksi standar (28 bar).`,
+      actionText: pickLang(
+        lang,
+        `Reduce Boost from ${params.boostBar.toFixed(1)} bar to ${recBoost.toFixed(1)} bar`,
+        `Kurangi Boost dari ${params.boostBar.toFixed(1)} bar ke ${recBoost.toFixed(1)} bar`
+      ),
+      rationale: pickLang(
+        lang,
+        `Peak BMEP ${peakBmepBar.toFixed(1)} bar exceeds typical production engine block limits (28 bar).`,
+        `Peak BMEP ${peakBmepBar.toFixed(1)} bar melewati batas blok produksi standar (28 bar).`
+      ),
       journalReference: 'Heywood Ch. 2 Production BMEP Limit',
     });
   }
@@ -2251,7 +2502,7 @@ export function verifyPiston3DHeadGeometry(params: PistonEngineParams): Piston3D
   const adjacentFinClearanceMm =
     n > 1 && !isRadial ? borePitchMm - 2 * finOuterRMm : finOuterRMm * 0.5;
 
-  const rBoreSafeMm = Math.min(rBoreMm * 0.94, rBoreMm - 1.5);
+  const rBoreSafeMm = Math.min(rBoreMm * 0.939, rBoreMm - 1.5);
   const minBridgeTargetMm = Math.max(1.8, Math.min(3.5, bore * 0.032));
   const sohcLobeOffsetXMm = isSohc ? rBoreMm * 0.18 : 0;
   const ohvPedestalRMm = isOhvValley
@@ -2269,8 +2520,8 @@ export function verifyPiston3DHeadGeometry(params: PistonEngineParams): Piston3D
   let visualExValveRMm = 0;
   let inGroupXMm = 0;
   let exGroupXMm = 0;
-  let pairHalfInXMm = 0;
-  let pairHalfExXMm = 0;
+  let pairHalfInXMm: number;
+  let pairHalfExXMm: number;
   let zSeatInMm = 0;
   let zSeatExMm = 0;
 
@@ -2550,5 +2801,412 @@ export function verifyPiston3DHeadGeometry(params: PistonEngineParams): Piston3D
     sohcLobeOffsetXScene: sohcLobeOffsetXMm * PISTON_MM_TO_SCENE,
     ohvPedestalRScene: ohvPedestalRMm * PISTON_MM_TO_SCENE,
     injectorBodyRScene: injectorBodyRMm * PISTON_MM_TO_SCENE,
+  };
+}
+
+export interface Piston3DAssemblyClearanceReport {
+  allCylindersFireAtTdc: boolean;
+  maxTdcPhaseErrorDeg: number;
+  pistonBottomInsideLinerAtBdc: boolean;
+  bdcLinerMarginMm: number;
+  ohvCamClearOfLinersMm: number;
+  ohvCamInsideBlockValleyMarginMm: number;
+  dohcCamInsideCoverMarginMm: number;
+  dohcCamRoofMarginMm: number;
+  crankInsideCrankcaseMarginMm: number;
+  vPlenumClearanceMm: number;
+  vHeadInnerClearanceMm: number;
+  allClear: boolean;
+}
+
+/**
+ * Pure compact flat-engine Boxer FEAD pulley placement (mm) keeping alternator, A/C compressor,
+ * water pump, idler, and tensioner tucked closely above the horizontal crankcase deck.
+ */
+export function computeBoxerFeadLayout(
+  dims: PistonPartDimensions,
+  boreMm: number
+): BoxerFeadLayoutResult {
+  const ax = dims.layout;
+  const B = Math.max(30, boreMm) * 0.5;
+  const rCrk = ax.crankPulleyDiaMm * 0.5;
+  const rWp = ax.waterPumpPulleyDiaMm * 0.5;
+  const rAc = ax.acCompressorPulleyDiaMm * 0.5;
+  const rAlt = ax.alternatorPulleyDiaMm * 0.5;
+  const rIdl = ax.idlerPulleyDiaMm * 0.5;
+  const rTens = ax.tensionerPulleyDiaMm * 0.5;
+
+  const wpY = B * 0.04;
+  const wpZ = rCrk + rWp + B * 0.52;
+  const acY = rCrk + rAc * 0.58 + B * 0.28;
+  const acZ = rIdl + rAc + B * 0.62;
+  const idlY = rCrk + rIdl + B * 0.26;
+  const idlZ = 0;
+  const altY = acY - B * 0.04;
+  const altZ = -(rIdl + rAlt + B * 0.88);
+  const tensY = B * 0.36;
+  const tensZ = -(rCrk + rTens + B * 0.42);
+
+  const nodes: BoxerFeadNodeMm[] = [
+    { id: 'wp', kind: 'water_pump', yMm: wpY, zMm: wpZ, rMm: rWp, dir: 1, smooth: false },
+    { id: 'ac', kind: 'ac_compressor', yMm: acY, zMm: acZ, rMm: rAc, dir: 1, smooth: false },
+    { id: 'idl', kind: 'idler', yMm: idlY, zMm: idlZ, rMm: rIdl, dir: -1, smooth: true },
+    { id: 'alt', kind: 'alternator', yMm: altY, zMm: altZ, rMm: rAlt, dir: 1, smooth: false },
+    { id: 'tens', kind: 'tensioner', yMm: tensY, zMm: tensZ, rMm: rTens, dir: -1, smooth: true },
+  ];
+
+  const allStops = [{ yMm: 0, zMm: 0, rMm: rCrk, dir: 1 as const }, ...nodes];
+  let minPulleyGapMm = Infinity;
+  for (let i = 0; i < allStops.length; i++) {
+    for (let j = i + 1; j < allStops.length; j++) {
+      const gap =
+        Math.hypot(allStops[i].yMm - allStops[j].yMm, allStops[i].zMm - allStops[j].zMm) -
+        (allStops[i].rMm + allStops[j].rMm);
+      minPulleyGapMm = Math.min(minPulleyGapMm, gap);
+    }
+  }
+
+  let maxBeltCosT = 0;
+  const beltHalfT = ax.serpentineBeltThicknessMm * 0.5;
+  for (let i = 0; i < allStops.length; i++) {
+    const a = allStops[i];
+    const b = allStops[(i + 1) % allStops.length];
+    const dist = Math.hypot(b.zMm - a.zMm, b.yMm - a.yMm);
+    const cosT =
+      Math.abs((a.rMm + beltHalfT - a.dir * b.dir * (b.rMm + beltHalfT)) / Math.max(1e-4, dist));
+    maxBeltCosT = Math.max(maxBeltCosT, cosT);
+  }
+
+  const maxTopYMm = allStops.reduce((acc, s) => Math.max(acc, s.yMm + s.rMm), rCrk);
+  return { nodes, maxTopYMm, minPulleyGapMm, maxBeltCosT };
+}
+
+/**
+ * Compute exact 2D in-plane radial Master Connecting Rod + articulated Link Rod kinematics (mm)
+ * with Cylinder 0 as the forged master rod holding n - 1 knuckle pins at radius rKnuckleMm.
+ */
+export function computeRadialMasterLinkKinematics(
+  params: PistonEngineParams,
+  crankAngleRad: number
+): {
+  rKnuckleMm: number;
+  lLinkMm: number;
+  masterAngleRad: number;
+  crankPinYMm: number;
+  crankPinZMm: number;
+  cylinders: RadialCylinderRodKinematics[];
+} {
+  const kin = computePistonKinematics(params);
+  const dims = computePistonPartDimensions(params);
+  const crankRMm = kin.crankRadiusMm;
+  const lRodMm = Math.max(50, params.conRodLengthMm);
+  const rCrankPinMm = Math.min(crankRMm * 0.45, dims.crankPinDiaMm * 0.5);
+  const rKnuckleMm = Math.max(rCrankPinMm * 1.65, Math.min(lRodMm * 0.26, crankRMm * 0.88));
+  const lLinkMm = Math.max(20, lRodMm - rKnuckleMm);
+
+  const crankPinYMm = crankRMm * Math.cos(crankAngleRad);
+  const crankPinZMm = crankRMm * Math.sin(crankAngleRad);
+  const wrist0YMm =
+    crankPinYMm + Math.sqrt(Math.max(1e-4, lRodMm * lRodMm - crankPinZMm * crankPinZMm));
+  const masterAngleRad = Math.atan2(-crankPinZMm, wrist0YMm - crankPinYMm);
+
+  const cylinders: RadialCylinderRodKinematics[] = kin.cylinders.map((c, idx) => {
+    const uy = Math.cos(c.bankAngleRad);
+    const uz = Math.sin(c.bankAngleRad);
+    let startYMm: number;
+    let startZMm: number;
+    let wristDistMm: number;
+    let expectedRodLengthMm: number;
+    const isMasterRod = idx === 0;
+
+    if (isMasterRod) {
+      startYMm = crankPinYMm;
+      startZMm = crankPinZMm;
+      wristDistMm = wrist0YMm;
+      expectedRodLengthMm = lRodMm;
+    } else {
+      const knuckleAng = masterAngleRad + c.bankAngleRad;
+      startYMm = crankPinYMm + rKnuckleMm * Math.cos(knuckleAng);
+      startZMm = crankPinZMm + rKnuckleMm * Math.sin(knuckleAng);
+      const proj = startYMm * uy + startZMm * uz;
+      const perp = -startYMm * uz + startZMm * uy;
+      wristDistMm = proj + Math.sqrt(Math.max(1e-4, lLinkMm * lLinkMm - perp * perp));
+      expectedRodLengthMm = lLinkMm;
+    }
+
+    const wristYMm = wristDistMm * uy;
+    const wristZMm = wristDistMm * uz;
+    const dY = wristYMm - startYMm;
+    const dZ = wristZMm - startZMm;
+    return {
+      cylinderIndex: c.index,
+      bankAngleRad: c.bankAngleRad,
+      isMasterRod,
+      startYMm,
+      startZMm,
+      wristYMm,
+      wristZMm,
+      wristDistMm,
+      rodAngleRad: Math.atan2(dZ, dY),
+      rodLengthMm: Math.hypot(dY, dZ),
+      expectedRodLengthMm,
+    };
+  });
+
+  return {
+    rKnuckleMm,
+    lLinkMm,
+    masterAngleRad,
+    crankPinYMm,
+    crankPinZMm,
+    cylinders,
+  };
+}
+
+/** Sweep a full 360 deg crank rotation to quantify radial link-rod stroke bounds and skirt clearances. */
+export function computeRadialMasterLinkEnvelope(
+  params: PistonEngineParams
+): RadialMasterLinkEnvelope {
+  const dims = computePistonPartDimensions(params);
+  const bore = Math.max(30, params.boreMm);
+  const rSkirtMm = bore * 0.5 * 0.87;
+  const skirtHMm = dims.pistonSkirtHeightMm;
+  let rKnuckleMm = 0;
+  let lLinkMm = 0;
+  let cylCount = 7;
+  let minWristDistMm = Infinity;
+  let maxWristDistMm = 0;
+  let minAdjPistonSkirtGapMm = Infinity;
+  let maxRodLengthErrMm = 0;
+
+  for (let deg = 0; deg < 360; deg += 5) {
+    const step = computeRadialMasterLinkKinematics(params, (deg * Math.PI) / 180);
+    rKnuckleMm = step.rKnuckleMm;
+    lLinkMm = step.lLinkMm;
+    cylCount = step.cylinders.length;
+    for (const cy of step.cylinders) {
+      minWristDistMm = Math.min(minWristDistMm, cy.wristDistMm);
+      maxWristDistMm = Math.max(maxWristDistMm, cy.wristDistMm);
+      maxRodLengthErrMm = Math.max(
+        maxRodLengthErrMm,
+        Math.abs(cy.rodLengthMm - cy.expectedRodLengthMm)
+      );
+    }
+    const halfStepAng = Math.PI / Math.max(3, cylCount);
+    for (let k = 0; k < step.cylinders.length; k++) {
+      const a = step.cylinders[k];
+      const b = step.cylinders[(k + 1) % step.cylinders.length];
+      const rMin = Math.min(a.wristDistMm - skirtHMm, b.wristDistMm - skirtHMm);
+      const adjGap = 2 * rMin * Math.sin(halfStepAng) - 2 * rSkirtMm;
+      minAdjPistonSkirtGapMm = Math.min(minAdjPistonSkirtGapMm, adjGap);
+    }
+  }
+
+  const knucklePitchMm = 2 * rKnuckleMm * Math.sin(Math.PI / Math.max(3, cylCount));
+  return {
+    rKnuckleMm,
+    lLinkMm,
+    minWristDistMm,
+    maxWristDistMm,
+    minAdjPistonSkirtGapMm,
+    knucklePitchMm,
+    maxRodLengthErrMm,
+  };
+}
+
+/**
+ * Pure 3D scene spatial & timing clearance verifier shared identically between
+ * PistonEngineModel.tsx and Vitest regression tests across all presets and Camshaft syncs.
+ */
+export function verifyPiston3DAssemblyClearances(
+  params: PistonEngineParams
+): Piston3DAssemblyClearanceReport {
+  const s = PISTON_MM_TO_SCENE;
+  const kin = computePistonKinematics(params);
+  const dims = computePistonPartDimensions(params);
+  const head = verifyPiston3DHeadGeometry(params);
+
+  let maxTdcPhaseErrorDeg = 0;
+  for (const c of kin.cylinders) {
+    const thetaRad = (c.firingPhaseDeg * Math.PI) / 180;
+    const pinAng = thetaRad + c.crankThrowRad;
+    const cosProj = Math.cos(pinAng - c.bankAngleRad);
+    const errDeg = (Math.acos(Math.max(-1, Math.min(1, cosProj))) * 180) / Math.PI;
+    maxTdcPhaseErrorDeg = Math.max(maxTdcPhaseErrorDeg, errDeg);
+  }
+
+  const isRadial = params.layout === 'radial';
+  const rBore = head.rBoreScene;
+  const rCrank = kin.crankRadiusMm * s;
+  const lRod = params.conRodLengthMm * s;
+  const pistonSkirtH = dims.pistonSkirtHeightMm * s;
+  const deckDist = dims.deckHeightMm * s;
+  const cylTop = deckDist;
+  const radialEnv = isRadial ? computeRadialMasterLinkEnvelope(params) : null;
+  const bdcWristDist = radialEnv ? radialEnv.minWristDistMm * s : lRod - rCrank;
+  const minSafeCylBottom = radialEnv ? rCrank + radialEnv.rKnuckleMm * s * 1.15 : rCrank * 1.08;
+  const bdcSkirtBottom = bdcWristDist - pistonSkirtH - rBore * 0.025;
+  const cylBottom = Math.max(minSafeCylBottom, Math.min(cylTop - 0.04, bdcSkirtBottom));
+  const bdcLinerMarginMm = (bdcWristDist - pistonSkirtH - cylBottom) / s;
+  const isOhv = !isRadial && head.valvetrainArch === 'ohv_pushrod';
+  const isSohc = !isRadial && head.valvetrainArch === 'sohc';
+  const isDohc = !isRadial && head.valvetrainArch === 'dohc';
+  const isDohcDirectBucket = isDohc && dims.followerStyle === 'direct_bucket';
+
+  const rCamBase = dims.camBaseCircleDiaMm * 0.5 * s;
+  const camLobeLift = dims.camLobeLiftMm * s;
+  const exCamLobeLift = (dims.exhaustCamLobeLiftMm ?? dims.camLobeLiftMm) * s;
+  const maxCamLobeLift = Math.max(camLobeLift, exCamLobeLift);
+  const rCamOuter = rCamBase + maxCamLobeLift;
+  const rCrankSpr = dims.layout.crankSprocketDiaMm * 0.5 * s;
+  const rCamSpr = dims.layout.camSprocketDiaMm * 0.5 * s;
+
+  let ohvCamClearOfLinersMm = 999;
+  let ohvCamInsideBlockValleyMarginMm = 999;
+  if (isOhv) {
+    if (params.layout === 'v_angle') {
+      const halfVRad = ((Math.max(15, Math.min(180, params.bankAngleDeg || 90)) * 0.5) * Math.PI) / 180;
+      const minValleyCamY = (head.cylOuterRScene + rCamOuter + 0.008) / Math.max(0.35, Math.sin(halfVRad));
+      const yOhvCam = Math.max(rCrank * 1.62, (rCrankSpr + rCamSpr) * 1.18, minValleyCamY);
+      ohvCamClearOfLinersMm = (yOhvCam * Math.sin(halfVRad) - head.cylOuterRScene - rCamOuter) / s;
+      const cylInnerDeckY = deckDist * Math.cos(halfVRad) + head.cylOuterRScene * Math.sin(halfVRad);
+      const ohvValleyDeckY = Math.min(
+        cylInnerDeckY - 0.022,
+        Math.max(yOhvCam + rCamOuter + 0.048, cylInnerDeckY * 0.9)
+      );
+      ohvCamInsideBlockValleyMarginMm = (ohvValleyDeckY - (yOhvCam + rCamOuter)) / s;
+    } else {
+      const zOhvCam = head.cylOuterRScene + rCamOuter + 0.012;
+      ohvCamClearOfLinersMm = (zOhvCam - head.cylOuterRScene - rCamOuter) / s;
+    }
+  }
+
+  const headCastingH = Math.max(0.05, dims.headHeightMm * s * 0.44);
+  const chamberRecess = Math.max(0.007, Math.min(headCastingH * 0.28, dims.combustionChamberHeightMm * s * 0.6));
+  const ySeatLocal = -headCastingH * 0.5 + chamberRecess;
+  const headDist = deckDist + headCastingH * 0.5 + 0.002;
+  const valveHalfRad =
+    head.isDiesel || dims.valveIncludedAngleDeg <= 0.5
+      ? 0
+      : isOhv
+        ? (Math.min(11, dims.valveIncludedAngleDeg * 0.5) * Math.PI) / 180
+        : ((dims.valveIncludedAngleDeg * 0.5) * Math.PI) / 180;
+  const valveLen = dims.valveLengthMm * s;
+  const yTipLocal = ySeatLocal + valveLen * Math.cos(valveHalfRad);
+  const zTipInAbs = head.zSeatInScene + valveLen * Math.sin(valveHalfRad);
+  const zTipExAbs = head.zSeatExScene + valveLen * Math.sin(valveHalfRad);
+  const zTipAbs = Math.max(zTipInAbs, zTipExAbs);
+  const rRoller = dims.rollerFollowerDiaMm * 0.5 * s;
+  const bucketH = Math.max(0.012, rCamBase * 0.56);
+  const camZAbs = (dims.layout.camCenterSpacingMm > 0 ? dims.layout.camCenterSpacingMm : params.boreMm * 1.46) * 0.5 * s;
+  const zGapFingerMin = Math.max(rRoller * 0.72, rBore * 0.14);
+  const bucketCamAxisDist = valveLen + bucketH * 0.45 + rCamBase;
+  const minDohcPlugCamZ = (head.isDiesel ? head.injectorBodyRScene : rBore * 0.095) + rCamOuter + 0.008;
+  const zCamInAbs = Math.max(
+    minDohcPlugCamZ,
+    isDohcDirectBucket
+      ? Math.max(rCamBase + 0.004, head.zSeatInScene + bucketCamAxisDist * Math.sin(valveHalfRad))
+      : Math.max(zTipInAbs + zGapFingerMin, camZAbs)
+  );
+  const zCamExAbs = Math.max(
+    minDohcPlugCamZ,
+    isDohcDirectBucket
+      ? Math.max(rCamBase + 0.004, head.zSeatExScene + bucketCamAxisDist * Math.sin(valveHalfRad))
+      : Math.max(zTipExAbs + zGapFingerMin, camZAbs)
+  );
+  const fingerRatio = Math.max(1.15, Math.min(1.65, dims.rockerArmRatio));
+  const rockerLCamIn = Math.min(rBore * 0.55, Math.max(rRoller * 0.9, (zCamInAbs - zTipInAbs) / Math.max(0.25, fingerRatio - 1)));
+  const rockerLCamEx = Math.min(rBore * 0.55, Math.max(rRoller * 0.9, (zCamExAbs - zTipExAbs) / Math.max(0.25, fingerRatio - 1)));
+  const zPivotAbs = Math.max(zCamInAbs + rockerLCamIn, zCamExAbs + rockerLCamEx);
+  const zHeadDohcEdge = Math.max(
+    isDohcDirectBucket ? Math.max(zCamInAbs, zCamExAbs) + Math.max(rBore * 0.25, rBore * 0.14) : zPivotAbs + rBore * 0.18,
+    (Math.max(zCamInAbs, zCamExAbs) + rCamOuter + 0.012) / 0.92
+  );
+  const headHalfW = isRadial
+    ? rBore * 1.18
+    : isOhv
+      ? Math.max(rBore * 0.94, zTipAbs + rBore * 0.28)
+      : isSohc
+        ? Math.max(rBore * 1.04, zTipAbs + rBore * 0.24)
+        : Math.max(rBore * 1.08, zHeadDohcEdge);
+
+  const rCrankPin = Math.min(rCrank * 0.55, dims.crankPinDiaMm * 0.5 * s);
+  const rCrankSweep = Math.max(rCrank + Math.max(rCrankPin * 1.5, rCrank * 0.4), rCrank * 1.56);
+  const isVOrBoxer = params.layout === 'v_angle' || params.layout === 'boxer';
+  const crankcaseHalfW = Math.max(rBore * (isVOrBoxer ? 1.34 : 1.2), rCrankSweep + 0.032);
+  const crankInsideCrankcaseMarginMm = isRadial ? 999 : (crankcaseHalfW - rCrankSweep) / s;
+
+  const yCamLocalDohc = isDohcDirectBucket
+    ? ySeatLocal + bucketCamAxisDist * Math.cos(valveHalfRad)
+    : yTipLocal + rRoller + rCamBase;
+  const coverBaseHeadY = headCastingH * 0.46;
+  const coverHeightDohc = Math.max(0.056, yCamLocalDohc - coverBaseHeadY + rCamOuter + 0.028);
+  const dohcCamRoofMarginMm = isDohc
+    ? (coverHeightDohc - (yCamLocalDohc - coverBaseHeadY + rCamOuter)) / s
+    : 999;
+
+  const dohcHw = Math.max(
+    rBore * 1.16,
+    headHalfW * 0.98,
+    (Math.max(zCamInAbs, zCamExAbs) + rCamOuter + 0.018) / 0.94
+  );
+  const dohcInnerShoulder = Math.max(
+    head.isDiesel ? head.injectorBodyRScene + 0.002 : rBore * 0.095,
+    Math.min(Math.max(rBore * 0.28, dohcHw * 0.28), Math.min(zCamInAbs, zCamExAbs) - rCamOuter - 0.012)
+  );
+  const dohcCamInsideCoverMarginMm = isDohc
+    ? Math.min(
+        dohcHw * 0.94 - (Math.max(zCamInAbs, zCamExAbs) + rCamOuter),
+        Math.min(zCamInAbs, zCamExAbs) - rCamOuter - dohcInnerShoulder
+      ) / s
+    : 999;
+
+  let vHeadInnerClearanceMm = 999;
+  let vPlenumClearanceMm = 999;
+  if (params.layout === 'v_angle') {
+    const halfRad = ((Math.max(15, Math.min(180, params.bankAngleDeg || 90)) * 0.5) * Math.PI) / 180;
+    const uy = Math.cos(halfRad);
+    const uz = Math.sin(halfRad);
+    const wz = uy;
+    const headInnerZ0 = -(headDist - headCastingH * 0.5) * uz + headHalfW * wz;
+    vHeadInnerClearanceMm = (-headInnerZ0 * 2) / s;
+    const activeCam = isOhv
+      ? headDist + yTipLocal
+      : isSohc
+        ? headDist + yTipLocal - (rRoller + rCamBase)
+        : headDist + yCamLocalDohc;
+    const vPlenumY = Math.max(
+      headDist + rBore * 0.65,
+      activeCam * uy + rBore * 0.28
+    );
+    const bankCamTopY = (activeCam + rBore * 0.4) * uy - headHalfW * uz;
+    vPlenumClearanceMm = Math.min((-headInnerZ0 * 2) / s, (vPlenumY - bankCamTopY + 0.05) / s);
+  }
+
+  const allCylindersFireAtTdc = maxTdcPhaseErrorDeg < 0.05;
+  const pistonBottomInsideLinerAtBdc = bdcLinerMarginMm >= 0;
+  const allClear =
+    allCylindersFireAtTdc &&
+    pistonBottomInsideLinerAtBdc &&
+    ohvCamClearOfLinersMm >= 2.0 &&
+    ohvCamInsideBlockValleyMarginMm >= 5.0 &&
+    dohcCamInsideCoverMarginMm >= 1.2 &&
+    dohcCamRoofMarginMm >= 2.0 &&
+    crankInsideCrankcaseMarginMm >= 2.0 &&
+    vHeadInnerClearanceMm >= 0;
+
+  return {
+    allCylindersFireAtTdc,
+    maxTdcPhaseErrorDeg,
+    pistonBottomInsideLinerAtBdc,
+    bdcLinerMarginMm,
+    ohvCamClearOfLinersMm,
+    ohvCamInsideBlockValleyMarginMm,
+    dohcCamInsideCoverMarginMm,
+    dohcCamRoofMarginMm,
+    crankInsideCrankcaseMarginMm,
+    vPlenumClearanceMm,
+    vHeadInnerClearanceMm,
+    allClear,
   };
 }

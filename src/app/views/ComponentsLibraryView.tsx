@@ -5,12 +5,14 @@ import {
   type ComponentCategory,
   type LibraryComponent,
 } from '@/types/component';
+import { useLanguage } from '@/core/i18n';
 import { useAppStore } from '@/stores/useAppStore';
 import { Modal, Panel, ProvenanceTag } from '@/components/ui/CadPrimitives';
 
 export function ComponentsLibraryView() {
   const { components, materials, addComponent, deleteComponent, updateActiveAircraft } =
     useAppStore();
+  const { t } = useLanguage();
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState<ComponentCategory | 'all'>('all');
   const [modalOpen, setModalOpen] = useState(false);
@@ -62,18 +64,18 @@ export function ComponentsLibraryView() {
     setManufacturer('');
     setModel('');
     setModalOpen(false);
-    setFeedback(`Added "${comp.name}" to library.`);
+    setFeedback(t(`Added "${comp.name}" to library.`, `Menambahkan "${comp.name}" ke pustaka.`));
   };
 
   const handleDuplicate = async (src: LibraryComponent) => {
     const copy: LibraryComponent = {
       ...structuredClone(src),
       id: `comp_copy_${Date.now()}`,
-      name: `${src.name} (Copy)`,
+      name: `${src.name} (${t('Copy', 'Salinan')})`,
       isCustom: true,
     };
     await addComponent(copy);
-    setFeedback(`Duplicated "${src.name}".`);
+    setFeedback(t(`Duplicated "${src.name}".`, `Menduplikasi "${src.name}".`));
   };
 
   const handleExportJson = () => {
@@ -82,8 +84,10 @@ export function ComponentsLibraryView() {
     const a = document.createElement('a');
     a.href = url;
     a.download = 'craftlab-components-library.json';
+    document.body.appendChild(a);
     a.click();
-    URL.revokeObjectURL(url);
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const handleImportJson = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -91,22 +95,99 @@ export function ComponentsLibraryView() {
     if (!file) return;
     try {
       const text = await file.text();
-      const parsed = JSON.parse(text) as LibraryComponent[];
-      if (!Array.isArray(parsed)) throw new Error('Expected JSON array of components.');
-      let imported = 0;
-      for (const item of parsed) {
-        if (item.name && typeof item.massGrams === 'number') {
-          await addComponent({
-            ...item,
-            id: `comp_imp_${Date.now()}_${imported}`,
-            isCustom: true,
-          });
-          imported++;
-        }
+      const parsed = JSON.parse(text) as unknown;
+      if (!Array.isArray(parsed)) {
+        throw new Error(
+          t('Expected JSON array of components.', 'Format harus berupa larik JSON komponen.')
+        );
       }
-      setFeedback(`Imported ${imported} component(s) into local library.`);
+      let imported = 0;
+      for (const rawItem of parsed) {
+        const item = rawItem as Partial<LibraryComponent> | null;
+        if (
+          !item ||
+          typeof item.name !== 'string' ||
+          !item.name.trim() ||
+          typeof item.massGrams !== 'number' ||
+          !Number.isFinite(item.massGrams) ||
+          item.massGrams <= 0
+        ) {
+          continue;
+        }
+        const dims = item.dimensionsMm;
+        const safeDims = {
+          length:
+            dims && typeof dims.length === 'number' && Number.isFinite(dims.length) && dims.length > 0
+              ? dims.length
+              : 40,
+          width:
+            dims && typeof dims.width === 'number' && Number.isFinite(dims.width) && dims.width > 0
+              ? dims.width
+              : 25,
+          height:
+            dims && typeof dims.height === 'number' && Number.isFinite(dims.height) && dims.height > 0
+              ? dims.height
+              : 20,
+        };
+        const pos = item.positionMm;
+        const safePos = {
+          x: pos && typeof pos.x === 'number' && Number.isFinite(pos.x) ? pos.x : 0,
+          y: pos && typeof pos.y === 'number' && Number.isFinite(pos.y) ? pos.y : 0,
+          z: pos && typeof pos.z === 'number' && Number.isFinite(pos.z) ? pos.z : 0,
+        };
+        const rot = item.rotationDeg;
+        const safeRot = {
+          x: rot && typeof rot.x === 'number' && Number.isFinite(rot.x) ? rot.x : 0,
+          y: rot && typeof rot.y === 'number' && Number.isFinite(rot.y) ? rot.y : 0,
+          z: rot && typeof rot.z === 'number' && Number.isFinite(rot.z) ? rot.z : 0,
+        };
+        const safeShape: LibraryComponent['shape'] =
+          item.shape === 'box' || item.shape === 'cylinder' || item.shape === 'capsule'
+            ? item.shape
+            : 'box';
+        await addComponent({
+          id: `comp_imp_${Date.now()}_${imported}_${Math.random().toString(36).slice(2, 5)}`,
+          name: item.name.trim(),
+          category:
+            item.category && item.category in COMPONENT_CATEGORY_LABELS
+              ? item.category
+              : 'mechanical',
+          manufacturer:
+            typeof item.manufacturer === 'string' && item.manufacturer.trim()
+              ? item.manufacturer.trim()
+              : 'User Defined',
+          model: typeof item.model === 'string' && item.model.trim() ? item.model.trim() : 'Custom',
+          materialId:
+            typeof item.materialId === 'string' && item.materialId.trim()
+              ? item.materialId
+              : materials[0]?.id ?? 'al_6061_t6',
+          shape: safeShape,
+          dimensionsMm: safeDims,
+          massGrams: item.massGrams,
+          positionMm: safePos,
+          rotationDeg: safeRot,
+          provenance: item.provenance ?? 'empirical',
+          source:
+            typeof item.source === 'string' && item.source.trim()
+              ? item.source
+              : 'Imported JSON component',
+          notes: typeof item.notes === 'string' ? item.notes : '',
+          isCustom: true,
+        });
+        imported++;
+      }
+      setFeedback(
+        t(
+          `Imported ${imported} component(s) into local library.`,
+          `Mengimpor ${imported} komponen ke pustaka lokal.`
+        )
+      );
     } catch (err) {
-      setFeedback(err instanceof Error ? err.message : 'Failed to parse component JSON.');
+      setFeedback(
+        err instanceof Error
+          ? err.message
+          : t('Failed to parse component JSON.', 'Gagal membaca JSON komponen.')
+      );
     }
     e.target.value = '';
   };
@@ -117,7 +198,7 @@ export function ComponentsLibraryView() {
       massItems: [
         ...curr.massItems,
         {
-          id: `mass_lib_${Date.now()}`,
+          id: `mass_lib_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
           name: comp.name,
           category:
             comp.category === 'propulsion'
@@ -141,7 +222,12 @@ export function ComponentsLibraryView() {
         },
       ],
     }));
-    setFeedback(`Assigned "${comp.name}" (${comp.massGrams} g) to active aircraft mass table.`);
+    setFeedback(
+      t(
+        `Assigned "${comp.name}" (${comp.massGrams} g) to active aircraft mass table.`,
+        `Menambahkan "${comp.name}" (${comp.massGrams} g) ke tabel massa pesawat aktif.`
+      )
+    );
   };
 
   return (
@@ -149,10 +235,13 @@ export function ComponentsLibraryView() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#292929] pb-3">
         <div>
           <h1 className="text-lg sm:text-xl font-semibold text-[#F5F5F5]">
-            Reusable Components Library
+            {t('Reusable Components Library', 'Pustaka Komponen Pakai Ulang')}
           </h1>
           <p className="text-xs text-[#A1A1AA] mt-0.5">
-            Define, duplicate, assign materials, import/export, and reuse 3D-bounded engineering components across projects.
+            {t(
+              'Define, duplicate, assign materials, import/export, and reuse 3D-bounded engineering components across projects.',
+              'Definisikan, duplikasikan, tetapkan material, impor/ekspor, dan gunakan ulang komponen rekayasa berdimensi 3D antar proyek.'
+            )}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -162,11 +251,11 @@ export function ComponentsLibraryView() {
             className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#171717] border border-[#292929] text-xs text-[#F5F5F5] rounded-[2px] hover:border-[#00D9FF]"
           >
             <Download className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Export JSON</span>
+            <span>{t('Export JSON', 'Ekspor JSON')}</span>
           </button>
           <label className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#171717] border border-[#292929] text-xs text-[#F5F5F5] rounded-[2px] hover:border-[#00D9FF]">
             <Upload className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Import JSON</span>
+            <span>{t('Import JSON', 'Impor JSON')}</span>
             <input type="file" accept="application/json" onChange={handleImportJson} className="sr-only" />
           </label>
           <button
@@ -175,7 +264,7 @@ export function ComponentsLibraryView() {
             className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#00D9FF] text-[#080808] font-semibold text-xs rounded-[2px]"
           >
             <Plus className="w-4 h-4" aria-hidden="true" />
-            <span>New Component</span>
+            <span>{t('New Component', 'Komponen Baru')}</span>
           </button>
         </div>
       </div>
@@ -190,24 +279,27 @@ export function ComponentsLibraryView() {
         <div className="relative flex-1">
           <Search className="w-4 h-4 text-[#A1A1AA] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
           <label htmlFor="comp-search" className="sr-only">
-            Search components
+            {t('Search components', 'Cari komponen')}
           </label>
           <input
             id="comp-search"
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search components by name, manufacturer, or model..."
+            placeholder={t(
+              'Search components by name, manufacturer, or model...',
+              'Cari komponen berdasarkan nama, pabrikan, atau model...'
+            )}
             className="w-full min-h-[36px] bg-[#080808] border border-[#292929] rounded-[2px] pl-8 pr-3 text-xs text-[#F5F5F5]"
           />
         </div>
         <select
-          aria-label="Filter component category"
+          aria-label={t('Filter component category', 'Filter kategori komponen')}
           value={category}
           onChange={(e) => setCategory(e.target.value as ComponentCategory | 'all')}
           className="min-h-[36px] bg-[#080808] border border-[#292929] rounded-[2px] px-2.5 text-xs text-[#F5F5F5]"
         >
-          <option value="all">All Categories ({components.length})</option>
+          <option value="all">{t('All Categories', 'Semua Kategori')} ({components.length})</option>
           {(Object.keys(COMPONENT_CATEGORY_LABELS) as ComponentCategory[]).map((k) => (
             <option key={k} value={k}>
               {COMPONENT_CATEGORY_LABELS[k]}
@@ -228,18 +320,18 @@ export function ComponentsLibraryView() {
             >
               <dl className="grid grid-cols-2 gap-2 font-mono-num text-caption mb-2.5">
                 <div className="bg-[#171717] border border-[#292929] p-1.5 rounded-[2px]">
-                  <dt className="text-[#A1A1AA] font-sans text-2xs">Mass</dt>
+                  <dt className="text-[#A1A1AA] font-sans text-2xs">{t('Mass', 'Massa')}</dt>
                   <dd className="text-[#F5F5F5]">{c.massGrams} g</dd>
                 </div>
                 <div className="bg-[#171717] border border-[#292929] p-1.5 rounded-[2px]">
-                  <dt className="text-[#A1A1AA] font-sans text-2xs">Bounding Box</dt>
+                  <dt className="text-[#A1A1AA] font-sans text-2xs">{t('Bounding Box', 'Dimensi Kotak')}</dt>
                   <dd className="text-[#F5F5F5]">
                     {c.dimensionsMm.length}x{c.dimensionsMm.width}x{c.dimensionsMm.height} mm
                   </dd>
                 </div>
               </dl>
               <div className="text-caption text-[#A1A1AA] mb-2">
-                Material: <span className="text-[#D4D4D4]">{mat?.name ?? c.materialId}</span>
+                {t('Material:', 'Material:')} <span className="text-[#D4D4D4]">{mat?.name ?? c.materialId}</span>
               </div>
               <p className="text-caption text-[#A1A1AA] leading-relaxed">{c.notes}</p>
               <div className="mt-3 pt-2 border-t border-[#292929] flex items-center justify-between gap-2">
@@ -248,13 +340,13 @@ export function ComponentsLibraryView() {
                   onClick={() => handleAddToActiveProject(c)}
                   className="min-h-[34px] px-2.5 py-1 bg-[#171717] border border-[#00D9FF]/50 text-[#00D9FF] text-xs rounded-[2px] hover:bg-[#1E1E1E]"
                 >
-                  Add to Active Aircraft
+                  {t('Add to Active Aircraft', 'Tambah ke Pesawat Aktif')}
                 </button>
                 <div className="flex items-center gap-1">
                   <button
                     type="button"
                     onClick={() => void handleDuplicate(c)}
-                    aria-label={`Duplicate ${c.name}`}
+                    aria-label={`${t('Duplicate', 'Duplikat')} ${c.name}`}
                     className="min-h-[34px] min-w-[34px] inline-flex items-center justify-center bg-[#171717] border border-[#292929] rounded-[2px] text-[#D4D4D4] hover:border-[#00D9FF]"
                   >
                     <Copy className="w-3.5 h-3.5" aria-hidden="true" />
@@ -263,7 +355,7 @@ export function ComponentsLibraryView() {
                     <button
                       type="button"
                       onClick={() => void deleteComponent(c.id)}
-                      aria-label={`Delete ${c.name}`}
+                      aria-label={`${t('Delete', 'Hapus')} ${c.name}`}
                       className="min-h-[34px] min-w-[34px] inline-flex items-center justify-center bg-[#171717] border border-[#292929] rounded-[2px] text-[#EF5350]"
                     >
                       <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
@@ -276,11 +368,15 @@ export function ComponentsLibraryView() {
         })}
       </div>
 
-      <Modal open={modalOpen} onClose={() => setModalOpen(false)} title="Create Reusable Component">
+      <Modal
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        title={t('Create Reusable Component', 'Buat Komponen Pakai Ulang')}
+      >
         <form onSubmit={handleCreate} className="space-y-3 text-xs">
           <div>
             <label htmlFor="c-name" className="block text-[#D4D4D4] mb-1">
-              Component Name
+              {t('Component Name', 'Nama Komponen')}
             </label>
             <input
               id="c-name"
@@ -295,7 +391,7 @@ export function ComponentsLibraryView() {
           <div className="grid grid-cols-2 gap-2">
             <div>
               <label htmlFor="c-cat" className="block text-[#D4D4D4] mb-1">
-                Category
+                {t('Category', 'Kategori')}
               </label>
               <select
                 id="c-cat"
@@ -312,7 +408,7 @@ export function ComponentsLibraryView() {
             </div>
             <div>
               <label htmlFor="c-mat" className="block text-[#D4D4D4] mb-1">
-                Assigned Material
+                {t('Assigned Material', 'Material Terpilih')}
               </label>
               <select
                 id="c-mat"
@@ -331,7 +427,7 @@ export function ComponentsLibraryView() {
           <div className="grid grid-cols-2 gap-2">
             <div>
               <label htmlFor="c-mfg" className="block text-[#D4D4D4] mb-1">
-                Manufacturer
+                {t('Manufacturer', 'Pabrikan')}
               </label>
               <input
                 id="c-mfg"
@@ -343,7 +439,7 @@ export function ComponentsLibraryView() {
             </div>
             <div>
               <label htmlFor="c-model" className="block text-[#D4D4D4] mb-1">
-                Model
+                {t('Model', 'Model')}
               </label>
               <input
                 id="c-model"
@@ -368,13 +464,17 @@ export function ComponentsLibraryView() {
               <input id="c-h" type="number" value={heightMm} onChange={(e) => setHeightMm(Number(e.target.value))} className="w-full bg-[#080808] border border-[#292929] rounded-[2px] px-2 py-1.5 font-mono-num text-[#F5F5F5]" />
             </div>
             <div>
-              <label htmlFor="c-m" className="block text-[#D4D4D4] mb-1">Mass (g)</label>
+              <label htmlFor="c-m" className="block text-[#D4D4D4] mb-1">{t('Mass (g)', 'Massa (g)')}</label>
               <input id="c-m" type="number" value={massGrams} onChange={(e) => setMassGrams(Number(e.target.value))} className="w-full bg-[#080808] border border-[#292929] rounded-[2px] px-2 py-1.5 font-mono-num text-[#F5F5F5]" />
             </div>
           </div>
           <div className="flex justify-end gap-2 pt-2">
-            <button type="button" onClick={() => setModalOpen(false)} className="min-h-[38px] px-3 py-1.5 bg-[#171717] border border-[#292929] text-[#D4D4D4] rounded-[2px]">Cancel</button>
-            <button type="submit" className="min-h-[38px] px-3 py-1.5 bg-[#00D9FF] text-[#080808] font-semibold rounded-[2px]">Save Component</button>
+            <button type="button" onClick={() => setModalOpen(false)} className="min-h-[38px] px-3 py-1.5 bg-[#171717] border border-[#292929] text-[#D4D4D4] rounded-[2px]">
+              {t('Cancel', 'Batal')}
+            </button>
+            <button type="submit" className="min-h-[38px] px-3 py-1.5 bg-[#00D9FF] text-[#080808] font-semibold rounded-[2px]">
+              {t('Save Component', 'Simpan Komponen')}
+            </button>
           </div>
         </form>
       </Modal>

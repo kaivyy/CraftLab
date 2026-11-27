@@ -20,8 +20,9 @@ import {
 } from '@/types/project';
 import { EXAMPLE_PROJECT_TEMPLATES } from '@/core/project/project-manager/defaults';
 import { computeEngineDisplacementCc } from '@/modules/camshaft/camEngineLayout';
+import { resolveEffectiveRockerRatio } from '@/modules/camshaft/camValvetrainKinematics';
+import { getCreateProjectTooltipContent, useLanguage } from '@/core/i18n';
 import {
-  CREATE_PROJECT_TOOLTIP_CONTENT,
   EmptyState,
   InfoTooltipButton,
   Modal,
@@ -30,6 +31,7 @@ import {
 import { ExampleProjectsGallery } from '@/components/ExampleProjectsGallery';
 
 export function ProjectsView() {
+  const { language, t } = useLanguage();
   const {
     projects,
     activeProjectId,
@@ -79,7 +81,7 @@ export function ProjectsView() {
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newName.trim()) {
-      setCreateErr('Project name is required.');
+      setCreateErr(t('Project name is required.', 'Nama proyek wajib diisi.'));
       return;
     }
     setCreateErr('');
@@ -103,13 +105,20 @@ export function ProjectsView() {
     }
   };
 
+  const createTooltipContent = getCreateProjectTooltipContent(language);
+
   return (
     <div className="p-3 sm:p-4 lg:p-5 space-y-4 max-w-[1600px] w-full mx-auto">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#292929] pb-3">
         <div>
-          <h1 className="text-lg sm:text-xl font-semibold text-[#F5F5F5]">Projects Registry</h1>
+          <h1 className="text-lg sm:text-xl font-semibold text-[#F5F5F5]">
+            {t('Projects Registry', 'Registri Proyek')}
+          </h1>
           <p className="text-xs text-[#A1A1AA] mt-0.5">
-            Manage IndexedDB projects, snapshots, archives, and launch standalone 3D scientific templates.
+            {t(
+              'Manage IndexedDB projects, snapshots, archives, and launch standalone 3D scientific templates.',
+              'Kelola proyek IndexedDB, snapshot, arsip, serta buka templat ilmiah 3D mandiri.'
+            )}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -117,13 +126,19 @@ export function ProjectsView() {
             <button
               type="button"
               onClick={() => setCreateOpen(true)}
-              title="Buat proyek baru di IndexedDB lokal dan kelola snapshot versinya"
+              title={t(
+                'Create a new isolated project in local IndexedDB with version snapshot support',
+                'Buat proyek baru di IndexedDB lokal dan kelola snapshot versinya'
+              )}
               className="min-h-[40px] cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#00D9FF] text-[#080808] font-semibold text-xs rounded-[2px] hover:bg-[#33E1FF] transition-colors"
             >
               <Plus className="w-4 h-4" aria-hidden="true" />
-              <span>Create Project</span>
+              <span>{t('Create Project', 'Buat Proyek')}</span>
             </button>
-            <InfoTooltipButton label="Info Create Project" {...CREATE_PROJECT_TOOLTIP_CONTENT} />
+            <InfoTooltipButton
+              label={t('About Create Project', 'Info Buat Proyek')}
+              {...createTooltipContent}
+            />
           </div>
         </div>
       </div>
@@ -131,7 +146,7 @@ export function ProjectsView() {
       {/* Section Switcher: Saved IndexedDB Projects vs 3D Templates Catalog */}
       <div
         role="tablist"
-        aria-label="Projects Registry Sections"
+        aria-label={t('Projects Registry Sections', 'Bagian Registri Proyek')}
         className="flex flex-wrap items-center gap-2 border-b border-[#292929] pb-2"
       >
         <button
@@ -149,7 +164,7 @@ export function ProjectsView() {
           }`}
         >
           <FolderKanban className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-          <span>My Projects</span>
+          <span>{t('My Projects', 'Proyek Saya')}</span>
           <span
             className={`font-mono-num text-2xs px-1.5 py-0.5 rounded-[2px] ${
               projectsSubTab === 'my_projects'
@@ -176,7 +191,7 @@ export function ProjectsView() {
           }`}
         >
           <Layers className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-          <span>3D Templates &amp; Examples</span>
+          <span>{t('3D Templates & Examples', 'Templat & Contoh 3D')}</span>
           <span
             className={`font-mono-num text-2xs px-1.5 py-0.5 rounded-[2px] ${
               projectsSubTab === 'templates'
@@ -204,21 +219,24 @@ export function ProjectsView() {
                 aria-hidden="true"
               />
               <label htmlFor="project-search" className="sr-only">
-                Search projects
+                {t('Search projects', 'Cari proyek')}
               </label>
               <input
                 id="project-search"
                 type="search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search by project name, tag, or description..."
+                placeholder={t(
+                  'Search by project name, tag, or description...',
+                  'Cari berdasarkan nama proyek, tag, atau deskripsi...'
+                )}
                 className="w-full min-h-[38px] bg-[#080808] border border-[#292929] rounded-[2px] pl-8 pr-3 py-1.5 text-xs text-[#F5F5F5]"
               />
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
               <label htmlFor="project-cat-filter" className="sr-only">
-                Filter by category
+                {t('Filter by category', 'Filter berdasarkan kategori')}
               </label>
               <select
                 id="project-cat-filter"
@@ -226,7 +244,7 @@ export function ProjectsView() {
                 onChange={(e) => setCategoryFilter(e.target.value as ProjectCategory | 'all')}
                 className="min-h-[38px] cursor-pointer bg-[#080808] border border-[#292929] rounded-[2px] px-2.5 text-xs text-[#F5F5F5]"
               >
-                <option value="all">All Categories</option>
+                <option value="all">{t('All Categories', 'Semua Kategori')}</option>
                 {(Object.keys(PROJECT_CATEGORY_LABELS) as ProjectCategory[]).map((k) => (
                   <option key={k} value={k}>
                     {PROJECT_CATEGORY_LABELS[k]}
@@ -241,12 +259,14 @@ export function ProjectsView() {
                   onChange={(e) => setShowArchived(e.target.checked)}
                   className="accent-[#00D9FF]"
                 />
-                <span>Include Archived</span>
+                <span>{t('Include Archived', 'Sertakan Arsip')}</span>
               </label>
 
               <span className="font-mono-num text-caption text-[#A1A1AA] px-2 border-l border-[#292929]">
-                Showing {filtered.length} of {projects.length}
-                {archivedCount > 0 && !showArchived ? ` (${archivedCount} archived)` : ''}
+                {t(`Showing ${filtered.length} of ${projects.length}`, `Menampilkan ${filtered.length} dari ${projects.length}`)}
+                {archivedCount > 0 && !showArchived
+                  ? ` (${archivedCount} ${t('archived', 'diarsipkan')})`
+                  : ''}
               </span>
             </div>
           </div>
@@ -254,8 +274,11 @@ export function ProjectsView() {
           {/* Project List */}
           {filtered.length === 0 ? (
             <EmptyState
-              title="No matching projects found"
-              description="Adjust your search query or category filter, create a new engineering project, or start from a verified 3D template."
+              title={t('No matching projects found', 'Tidak ada proyek yang cocok')}
+              description={t(
+                'Adjust your search query or category filter, create a new engineering project, or start from a verified 3D template.',
+                'Sesuaikan pencarian atau filter kategori, buat proyek rekayasa baru, atau mulai dari templat 3D terverifikasi.'
+              )}
               action={
                 <div className="flex flex-wrap items-center justify-center gap-2">
                   <button
@@ -267,14 +290,14 @@ export function ProjectsView() {
                     }}
                     className="min-h-[40px] cursor-pointer px-3 py-1.5 bg-[#171717] border border-[#292929] text-xs text-[#F5F5F5] rounded-[2px] hover:border-[#00D9FF]/60"
                   >
-                    Reset Filters
+                    {t('Reset Filters', 'Reset Filter')}
                   </button>
                   <button
                     type="button"
                     onClick={() => setProjectsSubTab('templates')}
                     className="min-h-[40px] cursor-pointer px-3 py-1.5 bg-[#00D9FF] text-[#080808] font-semibold text-xs rounded-[2px] hover:bg-[#33E1FF]"
                   >
-                    Browse 3D Templates
+                    {t('Browse 3D Templates', 'Jelajahi Templat 3D')}
                   </button>
                 </div>
               }
@@ -288,27 +311,27 @@ export function ProjectsView() {
                     key={proj.id}
                     className={isActive ? 'border-[#00D9FF]/60' : ''}
                     title={proj.name}
-                    subtitle={`${PROJECT_CATEGORY_LABELS[proj.category]} | Module: ${proj.moduleId}`}
+                    subtitle={`${PROJECT_CATEGORY_LABELS[proj.category]} | ${t('Module', 'Modul')}: ${proj.moduleId}`}
                     action={
                       <div className="flex items-center gap-1.5 flex-wrap justify-end">
                         {isActive && (
                           <span className="border border-[#00D9FF]/50 bg-[#00D9FF]/10 text-[#00D9FF] text-2xs px-1.5 py-0.5 rounded-[2px]">
-                            Active
+                            {t('Active', 'Aktif')}
                           </span>
                         )}
                         {proj.isExample && (
                           <span className="border border-[#F2B84B]/40 bg-[#F2B84B]/10 text-[#F2B84B] text-2xs px-1.5 py-0.5 rounded-[2px]">
-                            Example
+                            {t('Example', 'Contoh')}
                           </span>
                         )}
                         {proj.linkedCamToPiston && (
                           <span className="border border-[#28C78A]/40 bg-[#28C78A]/10 text-[#28C78A] text-2xs px-1.5 py-0.5 rounded-[2px]">
-                            Linked
+                            {t('Linked', 'Terhubung')}
                           </span>
                         )}
                         {proj.archived && (
                           <span className="border border-[#8A8A8A]/40 bg-[#171717] text-[#A1A1AA] text-2xs px-1.5 py-0.5 rounded-[2px]">
-                            Archived
+                            {t('Archived', 'Diarsipkan')}
                           </span>
                         )}
                       </div>
@@ -319,13 +342,13 @@ export function ProjectsView() {
                     {proj.customParameters?.keySpec ? (
                       <div className="mt-2.5 grid grid-cols-2 gap-2 font-mono-num text-caption">
                         <div className="bg-[#171717] border border-[#292929] px-2 py-1.5 rounded-[2px]">
-                          <span className="block text-[#A1A1AA] text-2xs">Configuration</span>
+                          <span className="block text-[#A1A1AA] text-2xs">{t('Configuration', 'Konfigurasi')}</span>
                           <span className="text-[#00D9FF] truncate block">
                             {proj.customParameters.keySpec}
                           </span>
                         </div>
                         <div className="bg-[#171717] border border-[#292929] px-2 py-1.5 rounded-[2px]">
-                          <span className="block text-[#A1A1AA] text-2xs">Snapshots</span>
+                          <span className="block text-[#A1A1AA] text-2xs">{t('Snapshots', 'Snapshot')}</span>
                           <span className="text-[#00D9FF]">{proj.versions.length}</span>
                         </div>
                       </div>
@@ -338,26 +361,26 @@ export function ProjectsView() {
                         const cylCount = cam?.cylinderCount ?? pis?.cylinderCount ?? 1;
                         const dispCc = computeEngineDisplacementCc(boreMm, strokeMm, cylCount);
                         const specLabel = cam
-                          ? `${cam.intakeDurationAtCheckDegCA}/${cam.exhaustDurationAtCheckDegCA} CA | ${(cam.intakeCamLiftMm * cam.rockerArmRatio).toFixed(1)} mm`
+                          ? `${cam.intakeDurationAtCheckDegCA}/${cam.exhaustDurationAtCheckDegCA} CA | ${Math.max(0, cam.intakeCamLiftMm * resolveEffectiveRockerRatio(cam) - cam.valveLashMm).toFixed(1)} mm`
                           : pis
                             ? `CR ${pis.compressionRatio.toFixed(1)}:1 | ${pis.valvesPerCyl}V ${pis.layout}`
                             : 'Workshop Build';
                         return (
                           <div className="mt-2.5 grid grid-cols-1 sm:grid-cols-3 gap-2 font-mono-num text-caption">
                             <div className="bg-[#171717] border border-[#292929] px-2 py-1.5 rounded-[2px]">
-                              <span className="block text-[#A1A1AA] text-2xs">Displacement</span>
+                              <span className="block text-[#A1A1AA] text-2xs">{t('Displacement', 'Kapasitas')}</span>
                               <span className="text-[#F5F5F5]">
                                 {dispCc.toFixed(1)} cc ({boreMm.toFixed(1)}x{strokeMm.toFixed(1)})
                               </span>
                             </div>
                             <div className="bg-[#171717] border border-[#292929] px-2 py-1.5 rounded-[2px]">
                               <span className="block text-[#A1A1AA] text-2xs">
-                                {cam ? 'Cam Spec' : 'Engine Spec'}
+                                {cam ? t('Cam Spec', 'Spek Cam') : t('Engine Spec', 'Spek Mesin')}
                               </span>
                               <span className="text-[#28C78A] truncate block">{specLabel}</span>
                             </div>
                             <div className="bg-[#171717] border border-[#292929] px-2 py-1.5 rounded-[2px]">
-                              <span className="block text-[#A1A1AA] text-2xs">Snapshots</span>
+                              <span className="block text-[#A1A1AA] text-2xs">{t('Snapshots', 'Snapshot')}</span>
                               <span className="text-[#00D9FF]">{proj.versions.length}</span>
                             </div>
                           </div>
@@ -369,7 +392,7 @@ export function ProjectsView() {
                         return (
                           <div className="mt-2.5 grid grid-cols-1 sm:grid-cols-3 gap-2 font-mono-num text-caption">
                             <div className="bg-[#171717] border border-[#292929] px-2 py-1.5 rounded-[2px]">
-                              <span className="block text-[#A1A1AA] text-2xs">Motor Topology</span>
+                              <span className="block text-[#A1A1AA] text-2xs">{t('Motor Topology', 'Topologi Motor')}</span>
                               <span className="text-[#F5F5F5] truncate block">
                                 {em.statorSlots}s{em.poleCount}p {em.topology}
                               </span>
@@ -381,7 +404,7 @@ export function ProjectsView() {
                               </span>
                             </div>
                             <div className="bg-[#171717] border border-[#292929] px-2 py-1.5 rounded-[2px]">
-                              <span className="block text-[#A1A1AA] text-2xs">Snapshots</span>
+                              <span className="block text-[#A1A1AA] text-2xs">{t('Snapshots', 'Snapshot')}</span>
                               <span className="text-[#00D9FF]">{proj.versions.length}</span>
                             </div>
                           </div>
@@ -390,32 +413,32 @@ export function ProjectsView() {
                     ) : proj.aircraftData ? (
                       <div className="mt-2.5 grid grid-cols-3 gap-2 font-mono-num text-caption">
                         <div className="bg-[#171717] border border-[#292929] px-2 py-1.5 rounded-[2px]">
-                          <span className="block text-[#A1A1AA] text-2xs">Wingspan</span>
+                          <span className="block text-[#A1A1AA] text-2xs">{t('Wingspan', 'Rentang Sayap')}</span>
                           <span className="text-[#F5F5F5]">
                             {proj.aircraftData.geometry.wingspanMm} mm
                           </span>
                         </div>
                         <div className="bg-[#171717] border border-[#292929] px-2 py-1.5 rounded-[2px]">
-                          <span className="block text-[#A1A1AA] text-2xs">Length</span>
+                          <span className="block text-[#A1A1AA] text-2xs">{t('Length', 'Panjang')}</span>
                           <span className="text-[#F5F5F5]">
                             {proj.aircraftData.geometry.overallLengthMm} mm
                           </span>
                         </div>
                         <div className="bg-[#171717] border border-[#292929] px-2 py-1.5 rounded-[2px]">
-                          <span className="block text-[#A1A1AA] text-2xs">Snapshots</span>
+                          <span className="block text-[#A1A1AA] text-2xs">{t('Snapshots', 'Snapshot')}</span>
                           <span className="text-[#00D9FF]">{proj.versions.length}</span>
                         </div>
                       </div>
                     ) : (
                       <div className="mt-2.5 grid grid-cols-2 gap-2 font-mono-num text-caption">
                         <div className="bg-[#171717] border border-[#292929] px-2 py-1.5 rounded-[2px]">
-                          <span className="block text-[#A1A1AA] text-2xs">Updated</span>
+                          <span className="block text-[#A1A1AA] text-2xs">{t('Updated', 'Diperbarui')}</span>
                           <span className="text-[#F5F5F5]">
                             {new Date(proj.updatedAt).toLocaleDateString()}
                           </span>
                         </div>
                         <div className="bg-[#171717] border border-[#292929] px-2 py-1.5 rounded-[2px]">
-                          <span className="block text-[#A1A1AA] text-2xs">Snapshots</span>
+                          <span className="block text-[#A1A1AA] text-2xs">{t('Snapshots', 'Snapshot')}</span>
                           <span className="text-[#00D9FF]">{proj.versions.length}</span>
                         </div>
                       </div>
@@ -423,7 +446,7 @@ export function ProjectsView() {
 
                     {proj.versions.length > 0 && (
                       <div className="mt-2.5 text-caption text-[#A1A1AA] border-t border-[#292929] pt-2">
-                        Latest snapshot:{' '}
+                        {t('Latest snapshot:', 'Snapshot terbaru:')}{' '}
                         <span className="text-[#F5F5F5] font-medium">{proj.versions[0].label}</span> (
                         {new Date(proj.versions[0].createdAt).toLocaleDateString()})
                       </div>
@@ -438,7 +461,7 @@ export function ProjectsView() {
                         }}
                         className="cursor-pointer min-h-[40px] sm:min-h-[38px] px-3 py-1 bg-[#00D9FF] text-[#080808] font-semibold text-xs rounded-[2px] hover:bg-[#33E1FF] transition-colors"
                       >
-                        Open Workspace
+                        {t('Open Workspace', 'Buka Ruang Kerja')}
                       </button>
 
                       <div className="flex flex-wrap items-center gap-1.5">
@@ -449,11 +472,11 @@ export function ProjectsView() {
                             setVersionLabel(`v${proj.versions.length + 1}.0`);
                             setVersionNotes('');
                           }}
-                          title="Save Version Snapshot"
+                          title={t('Save Version Snapshot', 'Simpan Snapshot Versi')}
                           className="min-h-[40px] sm:min-h-[36px] cursor-pointer inline-flex items-center gap-1 px-2.5 py-1 bg-[#171717] border border-[#292929] hover:border-[#00D9FF] text-xs text-[#D4D4D4] rounded-[2px]"
                         >
                           <GitBranch className="w-3.5 h-3.5" aria-hidden="true" />
-                          <span>Snapshot</span>
+                          <span>{t('Snapshot', 'Snapshot')}</span>
                         </button>
                         <button
                           type="button"
@@ -461,8 +484,8 @@ export function ProjectsView() {
                             setRenameTarget(proj);
                             setRenameValue(proj.name);
                           }}
-                          aria-label={`Rename ${proj.name}`}
-                          title="Rename Project"
+                          aria-label={`${t('Rename', 'Ubah nama')} ${proj.name}`}
+                          title={t('Rename Project', 'Ubah Nama Proyek')}
                           className="min-h-[40px] min-w-[40px] sm:min-h-[36px] sm:min-w-[36px] cursor-pointer inline-flex items-center justify-center bg-[#171717] border border-[#292929] hover:border-[#00D9FF] text-[#D4D4D4] rounded-[2px]"
                         >
                           <Edit3 className="w-3.5 h-3.5" aria-hidden="true" />
@@ -470,8 +493,8 @@ export function ProjectsView() {
                         <button
                           type="button"
                           onClick={() => void duplicateProject(proj.id)}
-                          aria-label={`Duplicate ${proj.name}`}
-                          title="Duplicate Project"
+                          aria-label={`${t('Duplicate', 'Duplikat')} ${proj.name}`}
+                          title={t('Duplicate Project', 'Duplikat Proyek')}
                           className="min-h-[40px] min-w-[40px] sm:min-h-[36px] sm:min-w-[36px] cursor-pointer inline-flex items-center justify-center bg-[#171717] border border-[#292929] hover:border-[#00D9FF] text-[#D4D4D4] rounded-[2px]"
                         >
                           <Copy className="w-3.5 h-3.5" aria-hidden="true" />
@@ -479,8 +502,8 @@ export function ProjectsView() {
                         <button
                           type="button"
                           onClick={() => void toggleArchiveProject(proj.id)}
-                          aria-label={proj.archived ? `Restore ${proj.name}` : `Archive ${proj.name}`}
-                          title={proj.archived ? 'Restore Project' : 'Archive Project'}
+                          aria-label={proj.archived ? `${t('Restore', 'Pulihkan')} ${proj.name}` : `${t('Archive', 'Arsipkan')} ${proj.name}`}
+                          title={proj.archived ? t('Restore Project', 'Pulihkan Proyek') : t('Archive Project', 'Arsipkan Proyek')}
                           className="min-h-[40px] min-w-[40px] sm:min-h-[36px] sm:min-w-[36px] cursor-pointer inline-flex items-center justify-center bg-[#171717] border border-[#292929] hover:border-[#F2B84B] text-[#D4D4D4] rounded-[2px]"
                         >
                           {proj.archived ? (
@@ -492,8 +515,8 @@ export function ProjectsView() {
                         <button
                           type="button"
                           onClick={() => void deleteProject(proj.id)}
-                          aria-label={`Delete ${proj.name}`}
-                          title="Delete Project"
+                          aria-label={`${t('Delete', 'Hapus')} ${proj.name}`}
+                          title={t('Delete Project', 'Hapus Proyek')}
                           className="min-h-[40px] min-w-[40px] sm:min-h-[36px] sm:min-w-[36px] cursor-pointer inline-flex items-center justify-center bg-[#171717] border border-[#292929] hover:border-[#EF5350] text-[#EF5350] rounded-[2px]"
                         >
                           <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
@@ -518,27 +541,34 @@ export function ProjectsView() {
       )}
 
       {/* Create Modal */}
-      <Modal open={createOpen} onClose={() => setCreateOpen(false)} title="Create Project">
+      <Modal
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        title={t('Create Project', 'Buat Proyek')}
+      >
         <form onSubmit={handleCreate} className="space-y-3">
           <div className="bg-[#0D0D0D] border border-[#00D9FF]/35 rounded-[2px] px-2.5 py-2 text-caption text-[#D4D4D4] leading-relaxed">
-            Setiap proyek menyimpan parameter studionya sendiri di IndexedDB lokal serta mendukung pencatatan Snapshot versi.
+            {t(
+              'Each project stores its own domain parameters in local IndexedDB and supports versioned Snapshot history.',
+              'Setiap proyek menyimpan parameter studionya sendiri di IndexedDB lokal serta mendukung pencatatan Snapshot versi.'
+            )}
           </div>
           <div>
             <label htmlFor="p-new-name" className="block text-xs text-[#D4D4D4] mb-1">
-              Project Name
+              {t('Project Name', 'Nama Proyek')}
             </label>
             <input
               id="p-new-name"
               type="text"
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
-              placeholder="Enter engineering project title"
+              placeholder={t('Enter engineering project title', 'Masukkan judul proyek rekayasa')}
               className="w-full bg-[#080808] border border-[#292929] rounded-[2px] px-3 py-2 text-xs text-[#F5F5F5]"
             />
           </div>
           <div>
             <label htmlFor="p-new-cat" className="block text-xs text-[#D4D4D4] mb-1">
-              Category
+              {t('Category', 'Kategori')}
             </label>
             <select
               id="p-new-cat"
@@ -555,14 +585,17 @@ export function ProjectsView() {
           </div>
           <div>
             <label htmlFor="p-new-desc" className="block text-xs text-[#D4D4D4] mb-1">
-              Description
+              {t('Description', 'Deskripsi')}
             </label>
             <textarea
               id="p-new-desc"
               rows={3}
               value={newDesc}
               onChange={(e) => setNewDesc(e.target.value)}
-              placeholder="Project scope, target mass, or design notes"
+              placeholder={t(
+                'Project scope, target mass, or design notes',
+                'Lingkup proyek, target massa, atau catatan desain'
+              )}
               className="w-full bg-[#080808] border border-[#292929] rounded-[2px] px-3 py-2 text-xs text-[#F5F5F5]"
             />
           </div>
@@ -573,20 +606,24 @@ export function ProjectsView() {
               onClick={() => setCreateOpen(false)}
               className="min-h-[38px] cursor-pointer px-3 py-1.5 bg-[#171717] border border-[#292929] text-xs text-[#D4D4D4] rounded-[2px]"
             >
-              Cancel
+              {t('Cancel', 'Batal')}
             </button>
             <button
               type="submit"
               className="min-h-[38px] cursor-pointer px-3 py-1.5 bg-[#00D9FF] text-[#080808] font-semibold text-xs rounded-[2px]"
             >
-              Create
+              {t('Create', 'Buat')}
             </button>
           </div>
         </form>
       </Modal>
 
       {/* Rename Modal */}
-      <Modal open={!!renameTarget} onClose={() => setRenameTarget(null)} title="Rename Project">
+      <Modal
+        open={!!renameTarget}
+        onClose={() => setRenameTarget(null)}
+        title={t('Rename Project', 'Ubah Nama Proyek')}
+      >
         <form
           onSubmit={async (e) => {
             e.preventDefault();
@@ -599,7 +636,7 @@ export function ProjectsView() {
         >
           <div>
             <label htmlFor="rename-input" className="block text-xs text-[#D4D4D4] mb-1">
-              New Project Name
+              {t('New Project Name', 'Nama Proyek Baru')}
             </label>
             <input
               id="rename-input"
@@ -615,13 +652,13 @@ export function ProjectsView() {
               onClick={() => setRenameTarget(null)}
               className="min-h-[38px] cursor-pointer px-3 py-1.5 bg-[#171717] border border-[#292929] text-xs text-[#D4D4D4] rounded-[2px]"
             >
-              Cancel
+              {t('Cancel', 'Batal')}
             </button>
             <button
               type="submit"
               className="min-h-[38px] cursor-pointer px-3 py-1.5 bg-[#00D9FF] text-[#080808] font-semibold text-xs rounded-[2px]"
             >
-              Save Name
+              {t('Save Name', 'Simpan Nama')}
             </button>
           </div>
         </form>
@@ -631,7 +668,7 @@ export function ProjectsView() {
       <Modal
         open={!!versionTarget}
         onClose={() => setVersionTarget(null)}
-        title="Save Engineering Version Snapshot"
+        title={t('Save Engineering Version Snapshot', 'Simpan Snapshot Versi Rekayasa')}
       >
         <form
           onSubmit={async (e) => {
@@ -645,7 +682,7 @@ export function ProjectsView() {
         >
           <div>
             <label htmlFor="ver-label" className="block text-xs text-[#D4D4D4] mb-1">
-              Version Tag
+              {t('Version Tag', 'Tag Versi')}
             </label>
             <input
               id="ver-label"
@@ -657,14 +694,17 @@ export function ProjectsView() {
           </div>
           <div>
             <label htmlFor="ver-notes" className="block text-xs text-[#D4D4D4] mb-1">
-              Revision Notes
+              {t('Revision Notes', 'Catatan Revisi')}
             </label>
             <textarea
               id="ver-notes"
               rows={3}
               value={versionNotes}
               onChange={(e) => setVersionNotes(e.target.value)}
-              placeholder="Summarize geometry, CG, or propulsion changes..."
+              placeholder={t(
+                'Summarize geometry, CG, or propulsion changes...',
+                'Ringkas perubahan geometri, CG, atau propulsi...'
+              )}
               className="w-full bg-[#080808] border border-[#292929] rounded-[2px] px-3 py-2 text-xs text-[#F5F5F5]"
             />
           </div>
@@ -674,13 +714,13 @@ export function ProjectsView() {
               onClick={() => setVersionTarget(null)}
               className="min-h-[38px] cursor-pointer px-3 py-1.5 bg-[#171717] border border-[#292929] text-xs text-[#D4D4D4] rounded-[2px]"
             >
-              Cancel
+              {t('Cancel', 'Batal')}
             </button>
             <button
               type="submit"
               className="min-h-[38px] cursor-pointer px-3 py-1.5 bg-[#00D9FF] text-[#080808] font-semibold text-xs rounded-[2px]"
             >
-              Save Snapshot
+              {t('Save Snapshot', 'Simpan Snapshot')}
             </button>
           </div>
         </form>

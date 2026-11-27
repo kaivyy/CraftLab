@@ -218,10 +218,11 @@ export function generateCamshaftCSV(
   const ivcStr = (snap.events.ivc.relativeDegCA ?? tc.ivcAtCheckDegCA).toFixed(1);
   const evoStr = (snap.events.evo.relativeDegCA ?? tc.evoAtCheckDegCA).toFixed(1);
   const evcStr = (snap.events.evc.relativeDegCA ?? tc.evcAtCheckDegCA).toFixed(1);
+  const threshStr = (vt.thresholdMm * lenScale).toFixed(unitSystem === 'imperial' ? 4 : 2);
   const lines: string[] = [
     `# CRAFTLAB Camshaft Engineering Report (${unitSystem.toUpperCase()})`,
     `# Engine,${params.engineConfig},${params.valvetrainArch.toUpperCase()},Follower,${params.followerType},MotionLaw,${params.motionLaw}`,
-    `# LSA (degCam),${lsaStr},ICL (degCA),${iclStr},ECL (degCA),${eclStr},Overlap@${vt.thresholdMm.toFixed(2)}mm (degCA),${ovlStr}`,
+    `# LSA (degCam),${lsaStr},ICL (degCA),${iclStr},ECL (degCA),${eclStr},Overlap@${threshStr}${lenUnit} (degCA),${ovlStr}`,
     `# IVO BTDC (degCA),${ivoStr},IVC ABDC (degCA),${ivcStr},EVO BBDC (degCA),${evoStr},EVC ATDC (degCA),${evcStr}`,
     `cam_angle_degCam,crank_offset_degCA,intake_cam_lift_${lenUnit},intake_valve_lift_${lenUnit},intake_vel_${lenUnit}_per_deg,intake_accel_g,intake_pressure_angle_deg,intake_cam_X_${lenUnit},intake_cam_Y_${lenUnit},intake_hertz_MPa,exhaust_cam_lift_${lenUnit},exhaust_valve_lift_${lenUnit}`,
   ];

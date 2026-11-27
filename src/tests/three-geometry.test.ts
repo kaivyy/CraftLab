@@ -12,6 +12,15 @@ import {
   getAssemblyStageLabel,
 } from '@/modules/aircraft/geometry/assemblyConfig';
 import { createCurvedAirfoilBladeGeometry } from '@/three/geometry/SimpleMicroJetModel';
+import {
+  createCombustionFireballMaterial,
+  createFlamePlumeGeometry,
+  createFlowRibbonMaterial,
+  createHelicalSwirlMaterial,
+  createSmokePuffMaterial,
+  createTaperedStreakGeometry,
+  createVolumetricFlameMaterial,
+} from '@/three/effects/volumetricFxShaders';
 import * as THREE from 'three';
 
 describe('Three.js Parametric Aircraft Geometry & Symmetry Validation', () => {
@@ -165,5 +174,70 @@ describe('Three.js Parametric Aircraft Geometry & Symmetry Validation', () => {
       expect(Math.hypot(rotated.y, rotated.z)).toBeCloseTo(rTip, 5);
     }
     geo.dispose();
+  });
+
+  it('builds valid tapered flame plume, aerodynamic streak, and GLSL volumetric FX materials with zero boxGeometry', () => {
+    const flame = createFlamePlumeGeometry(0.12, 1.4, 24, 16);
+    const fPos = flame.getAttribute('position');
+    const fUv = flame.getAttribute('uv');
+    const fNorm = flame.getAttribute('normal');
+    expect(fPos.count).toBeGreaterThan(100);
+    expect(fUv).toBeDefined();
+    expect(fNorm).toBeDefined();
+
+    flame.computeBoundingBox();
+    expect(flame.boundingBox!.min.y).toBeCloseTo(0, 4);
+    expect(flame.boundingBox!.max.y).toBeCloseTo(1.4, 4);
+    for (let i = 0; i < fPos.count; i++) {
+      expect(Number.isFinite(fPos.getX(i))).toBe(true);
+      expect(Number.isFinite(fPos.getY(i))).toBe(true);
+      expect(Number.isFinite(fPos.getZ(i))).toBe(true);
+    }
+    flame.dispose();
+
+    const streak = createTaperedStreakGeometry(0.8, 0.25, 10);
+    streak.computeBoundingBox();
+    expect(streak.boundingBox!.min.x).toBeCloseTo(-0.4, 4);
+    expect(streak.boundingBox!.max.x).toBeCloseTo(0.4, 4);
+    expect(streak.getAttribute('normal')).toBeDefined();
+    streak.dispose();
+
+    const flameMatScaled = createVolumetricFlameMaterial({
+      innerCore: false,
+      shockDiamonds: true,
+      dispScale: 0.012,
+    });
+    expect(flameMatScaled.uniforms.uDispAmp.value).toBeCloseTo(0.012, 5);
+    flameMatScaled.dispose();
+
+    const mats = [
+      createVolumetricFlameMaterial({ innerCore: false, shockDiamonds: true }),
+      createVolumetricFlameMaterial({ innerCore: true, shockDiamonds: true }),
+      createFlowRibbonMaterial({ closedLoop: true }),
+      createSmokePuffMaterial(),
+      createCombustionFireballMaterial(),
+      createHelicalSwirlMaterial(),
+    ];
+    for (const mat of mats) {
+      expect(mat).toBeInstanceOf(THREE.ShaderMaterial);
+      expect(mat.transparent).toBe(true);
+      expect(mat.depthWrite).toBe(false);
+      expect(mat.uniforms.uTime).toBeDefined();
+      expect(mat.vertexShader.length).toBeGreaterThan(50);
+      expect(mat.fragmentShader.length).toBeGreaterThan(80);
+      mat.dispose();
+    }
+
+    for (const rel of [
+      'src/three/effects/volumetricFxShaders.ts',
+      'src/three/effects/WindFlowEffects.tsx',
+      'src/three/effects/JetEngineEffects.tsx',
+      'src/three/geometry/EngineCombustionEffects.tsx',
+    ]) {
+      const src = fs.readFileSync(path.resolve(process.cwd(), rel), 'utf-8');
+      expect(src).not.toContain('boxGeometry');
+      expect(src).not.toContain('BoxGeometry');
+      expect(src.includes('\u2014')).toBe(false);
+    }
   });
 });

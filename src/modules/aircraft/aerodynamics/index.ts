@@ -51,9 +51,17 @@ export function computeAircraftAerodynamics(
   const rhoRes = evaluateFormula('aero_isa_density', {
     h: { value: cond.altitudeM, unit: 'm' },
   });
-  const isaTempK =
+  const altM = Math.max(0, Math.min(32000, cond.altitudeM));
+  const t11K =
     SCIENTIFIC_CONSTANTS.ISA_SEA_LEVEL_TEMP.value -
-    SCIENTIFIC_CONSTANTS.ISA_LAPSE_RATE.value * Math.min(11000, Math.max(0, cond.altitudeM));
+    SCIENTIFIC_CONSTANTS.ISA_LAPSE_RATE.value * 11000;
+  const isaTempK =
+    altM <= 11000
+      ? SCIENTIFIC_CONSTANTS.ISA_SEA_LEVEL_TEMP.value -
+        SCIENTIFIC_CONSTANTS.ISA_LAPSE_RATE.value * altM
+      : altM <= 20000
+        ? t11K
+        : t11K + 0.001 * (altM - 20000);
   const muRes = evaluateFormula('fluid_sutherland_viscosity', {
     T: { value: isaTempK, unit: 'K' },
   });

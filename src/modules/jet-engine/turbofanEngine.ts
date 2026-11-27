@@ -4,6 +4,7 @@ import {
   type ParameterHealthCheck,
   type SystemDesignHealth,
 } from '@/core/engineering/validation/designHealth';
+import { pickLang, type AppLanguage } from '@/core/i18n/lang';
 
 export type TurbofanPresetId = 'f110_ge_129' | 'f119_pw_100';
 
@@ -186,31 +187,36 @@ export interface TurbofanCycleSummary {
 
 const R_AIR = 287.052874;
 const G0 = 9.80665;
-const _CP_A4 = 1.216428e-10;
-const _CP_A3 = -5.616647e-7;
-const _CP_A2 = 8.489141e-4;
-const _CP_A1 = -2.986003e-1;
-const _CP_A0 = 1.030663e3;
+// McBride, Zehe & Gordon (NASA/TP-2002-211556) dry air mixture (78.084% N2, 20.9476% O2, 0.9365% Ar, 0.0319% CO2)
+const _AIR_LO = [3.56839620, -6.78729429e-4, 1.55371476e-6, -3.29937060e-12, -4.66395387e-13] as const;
+const _AIR_HI = [3.08792717, 1.24597184e-3, -4.23718945e-7, 6.74774789e-11, -3.97076972e-15] as const;
 const _H_DATUM_T = 300.0;
 
 function cpAir(T: number): number {
-  const t = Math.max(200, Math.min(2400, T));
-  return (((_CP_A4 * t + _CP_A3) * t + _CP_A2) * t + _CP_A1) * t + _CP_A0;
+  const t = Math.max(200, Math.min(2600, T));
+  const c = t <= 1000 ? _AIR_LO : _AIR_HI;
+  return R_AIR * (c[0] + c[1] * t + c[2] * t * t + c[3] * t * t * t + c[4] * t * t * t * t);
 }
 
-function hIndefinite(t: number): number {
+function hPoly(t: number, c: readonly number[]): number {
   return (
-    (_CP_A4 / 5) * Math.pow(t, 5) +
-    (_CP_A3 / 4) * Math.pow(t, 4) +
-    (_CP_A2 / 3) * Math.pow(t, 3) +
-    (_CP_A1 / 2) * Math.pow(t, 2) +
-    _CP_A0 * t
+    R_AIR *
+    (c[0] * t +
+      (c[1] / 2) * t * t +
+      (c[2] / 3) * t * t * t +
+      (c[3] / 4) * t * t * t * t +
+      (c[4] / 5) * t * t * t * t * t)
   );
 }
 
 function hAir(T: number): number {
-  const t = Math.max(200, Math.min(2400, T));
-  return hIndefinite(t) - hIndefinite(_H_DATUM_T);
+  const t = Math.max(200, Math.min(2600, T));
+  const hDatum = hPoly(_H_DATUM_T, _AIR_LO);
+  if (t <= 1000) {
+    return hPoly(t, _AIR_LO) - hDatum;
+  }
+  const h1000 = hPoly(1000, _AIR_LO) - hDatum;
+  return h1000 + (hPoly(t, _AIR_HI) - hPoly(1000, _AIR_HI));
 }
 
 function hProducts(T: number, far: number): number {
@@ -219,7 +225,7 @@ function hProducts(T: number, far: number): number {
 
 function tempFromEnthalpy(hTarget: number, far = 0): number {
   let lo = 200.0;
-  let hi = 2400.0;
+  let hi = 2600.0;
   for (let i = 0; i < 48; i++) {
     const mid = 0.5 * (lo + hi);
     if (hProducts(mid, far) < hTarget) lo = mid;
@@ -237,8 +243,15 @@ function isaAtmosphere(altM: number): { tAmb: number; pAmb: number } {
   }
   const t11 = 216.65;
   const p11 = 22632.06;
-  const p = p11 * Math.exp((-G0 * (h - 11000)) / (R_AIR * t11));
-  return { tAmb: t11, pAmb: p };
+  if (h <= 20000) {
+    const p = p11 * Math.exp((-G0 * (h - 11000)) / (R_AIR * t11));
+    return { tAmb: t11, pAmb: p };
+  }
+  const p20 = p11 * Math.exp((-G0 * (20000 - 11000)) / (R_AIR * t11));
+  const l2 = 0.001;
+  const t = t11 + l2 * (h - 20000);
+  const p = p20 * Math.pow(t / t11, -G0 / (R_AIR * l2));
+  return { tAmb: t, pAmb: p };
 }
 
 /**
@@ -394,13 +407,15 @@ export function computeTurbofanOperatingPoint(
   const compressorExitTempK = tempFromEnthalpy(hAir(t013) + dhHpc, 0);
   const p03 = p02 * effectiveOpr;
 
-  // Main Combustor (St. 3 -> 4)
-  const dryT04Schedule =
+  // Main Combustor (St. 3 -> 4, capped at FADEC rated TIT limit)
+  const dryT04Schedule = Math.min(
+    params.turbineInletTempK,
     t02 +
-    Math.max(250, params.turbineInletTempK - 288.15) *
-      (n2Spool >= idleN2
-        ? 0.56 + 0.44 * Math.pow((n2Spool - idleN2) / Math.max(0.05, 1 - idleN2), 1.25)
-        : 0.56 * (n2Spool / idleN2));
+      Math.max(250, params.turbineInletTempK - 288.15) *
+        (n2Spool >= idleN2
+          ? 0.56 + 0.44 * Math.pow((n2Spool - idleN2) / Math.max(0.05, 1 - idleN2), 1.25)
+          : 0.56 * (n2Spool / idleN2))
+  );
   const turbineInletTempK = Math.max(compressorExitTempK + 60, dryT04Schedule);
   const p04 = p03 * 0.96;
   const lhv = 43.15e6;
@@ -435,37 +450,46 @@ export function computeTurbofanOperatingPoint(
   const p05 = p045 * Math.pow(Math.max(0.1, t05s / t045), gamLpt / (gamLpt - 1));
   const egtCelsius = Math.round(t05 - 273.15);
 
-  // Constant-area Bypass + Core Mixer (St. 6)
+  // Constant-area Bypass + Core Mixer (St. 6) with mass-flow-weighted total pressure
   const mCoreGas = coreMassFlowKgS * (1 + farCore);
   const mTotalGas = mCoreGas + bypassMassFlowKgS;
   const h06 = (mCoreGas * hProducts(t05, farCore) + bypassMassFlowKgS * hAir(t013)) / mTotalGas;
-  const farMixed = (coreFuelKgS) / mTotalGas;
+  const farMixed = coreFuelKgS / Math.max(1e-6, airMassFlowKgS);
   const t06 = tempFromEnthalpy(h06, farMixed);
-  const p06 = 0.97 * Math.min(p05, p013);
+  const p06 = 0.97 * ((mCoreGas * p05 + bypassMassFlowKgS * p013) / Math.max(1e-6, mTotalGas));
 
-  // Afterburner / Augmentor (St. 6 -> 7)
+  // Afterburner / Augmentor (St. 6 -> 7, energy balance with stoichiometric ceiling far <= 0.0686)
+  // Rayleigh heating + flameholder total-pressure loss (~12% at max AB per Mattingly Table 4.4)
   const afterburnerActive = afterburnerFrac > 0.01;
   const afterburnerTempK = afterburnerActive
     ? t06 + Math.max(150, params.afterburnerTempK - t06) * afterburnerFrac
     : t06;
-  const p07 = afterburnerActive ? p06 * (1 - 0.06 * afterburnerFrac) : p06 * 0.99;
+  const p07 = afterburnerActive ? p06 * (1 - 0.12 * afterburnerFrac) : p06 * 0.99;
   let abFuelKgS = 0;
   let farFinal = farMixed;
   if (afterburnerActive) {
     const etaAb = 0.92;
-    const dHAb = Math.max(0, hProducts(afterburnerTempK, farMixed * 1.8) - hProducts(t06, farMixed));
-    abFuelKgS = (mTotalGas * dHAb) / Math.max(1e6, etaAb * lhv);
-    farFinal = (coreFuelKgS + abFuelKgS) / airMassFlowKgS;
+    const h6Mix = hProducts(t06, farMixed);
+    let farAb = farMixed;
+    for (let i = 0; i < 4; i++) {
+      const h7 = hProducts(afterburnerTempK, farAb);
+      const abMass = (mTotalGas * Math.max(0, h7 - h6Mix)) / Math.max(1e6, etaAb * lhv - h7);
+      const maxAbFuel = Math.max(0, airMassFlowKgS * 0.0686 - coreFuelKgS);
+      abFuelKgS = Math.min(maxAbFuel, Math.max(0, abMass));
+      farAb = (coreFuelKgS + abFuelKgS) / Math.max(1e-6, airMassFlowKgS);
+    }
+    farFinal = farAb;
   }
   const totalFuelKgS = coreFuelKgS + abFuelKgS;
   const mExitGas = airMassFlowKgS + totalFuelKgS;
 
-  // Variable Convergent-Divergent Nozzle (St. 7 -> 9, fully expanded ideally with Cv = 0.97)
+  // Variable Convergent-Divergent Nozzle (St. 7 -> 9; dry Cv = 0.97, wet C-D flap/seal leakage Cv = 0.94)
   const cpNoz = cpAir(afterburnerTempK * 0.88) * (1 + 0.75 * farFinal);
   const gamNoz = cpNoz / (cpNoz - R_AIR);
   const nozzlePressureRatio = p07 / pAmb;
-  const nozzleCv = 0.97;
+  const nozzleCv = afterburnerActive ? 0.94 : 0.97;
   const t9s = afterburnerTempK * Math.pow(Math.min(1, pAmb / Math.max(pAmb, p07)), (gamNoz - 1) / gamNoz);
+  const t9 = afterburnerTempK - nozzleCv * nozzleCv * (afterburnerTempK - t9s);
   const exhaustVelocityMs =
     nozzleCv * Math.sqrt(Math.max(0, 2 * cpNoz * (afterburnerTempK - t9s)));
 
@@ -475,22 +499,18 @@ export function computeTurbofanOperatingPoint(
   const tsfcGKnS = netThrustKn > 0.1 ? (totalFuelKgS * 1000) / netThrustKn : 0;
   const thrustToWeightRatio = netThrustN / Math.max(1, params.dryMassKg * G0);
 
-  // Representative mean-line HPC de Haller & HPT Zweifel indices scaled by stage count & speed
+  // Representative mean-line HPC de Haller & HPT Zweifel indices scaled by stage pressure/loading
+  const piHpcStage = Math.pow(Math.max(1, piHpc), 1 / Math.max(1, params.hpcStages));
   const deHallerHpc = Math.max(
     0.58,
     Math.min(
       0.9,
-      0.86 - 0.011 * (piHpc / Math.max(1, params.hpcStages)) - 0.04 * (1 - n2Spool)
+      0.86 - 0.14 * Math.max(0, piHpcStage - 1) - 0.04 * (1 - n2Spool)
     )
   );
-  const zweifelHpt = Math.max(
-    0.72,
-    Math.min(
-      1.2,
-      (0.89 * (dhHpt / Math.max(1e4, 0.5 * (380 * n2Spool) * (380 * n2Spool)))) /
-        Math.max(1, params.hptStages)
-    )
-  );
+  const uBladeHpt = Math.max(120, 445 * n2Spool);
+  const stageLoadPsi = dhHpt / (Math.max(1, params.hptStages) * uBladeHpt * uBladeHpt);
+  const zweifelHpt = Math.max(0.72, Math.min(1.18, 0.42 * stageLoadPsi));
 
   const stations: TurbofanStationState[] = [
     { code: '0', name: 'Ambient (ISA)', tempK: tAmb, pressureKPa: pAmb / 1000, velocityMs: v0 },
@@ -503,7 +523,7 @@ export function computeTurbofanOperatingPoint(
     {
       code: '9',
       name: afterburnerActive ? 'AB + C-D Nozzle Exit' : 'C-D Nozzle Exit',
-      tempK: t9s,
+      tempK: t9,
       pressureKPa: pAmb / 1000,
       velocityMs: exhaustVelocityMs,
     },
@@ -611,7 +631,10 @@ function tfCheck(opts: {
   };
 }
 
-export function evaluateTurbofanHealth(params: TurbofanDesignParams): SystemDesignHealth {
+export function evaluateTurbofanHealth(
+  params: TurbofanDesignParams,
+  lang: AppLanguage = 'en'
+): SystemDesignHealth {
   const wet = computeTurbofanOperatingPoint(params, 100);
   const fields: Record<string, ParameterHealthCheck> = {};
 
@@ -723,8 +746,16 @@ export function evaluateTurbofanHealth(params: TurbofanDesignParams): SystemDesi
       currentValue: params.overallPressureRatio,
       suggestedValue: 32,
       unit: ':1',
-      actionText: `Turunkan OPR dari ${params.overallPressureRatio} ke 32:1`,
-      rationale: `T03 mencapai ${wet.compressorExitTempK.toFixed(0)} K (> 960 K); menurunkan OPR menjaga margin termal cakram belakang HPC.`,
+      actionText: pickLang(
+        lang,
+        `Lower OPR from ${params.overallPressureRatio} to 32:1`,
+        `Turunkan OPR dari ${params.overallPressureRatio} ke 32:1`
+      ),
+      rationale: pickLang(
+        lang,
+        `T03 reaches ${wet.compressorExitTempK.toFixed(0)} K (> 960 K); reducing OPR preserves aft HPC disk thermal margin.`,
+        `T03 mencapai ${wet.compressorExitTempK.toFixed(0)} K (> 960 K); menurunkan OPR menjaga margin termal cakram belakang HPC.`
+      ),
       journalReference: 'Saravanamuttoo Ch. 5 Compressor Discharge Limit',
     });
   }

@@ -1,5 +1,6 @@
 import type { AircraftDesignState, AircraftGeometryParams } from '@/types/aircraft';
 import type { FormulaVariable } from '@/types/engineering';
+import { pickLang, type AppLanguage } from '@/core/i18n/lang';
 import type { WeightBalanceResult } from '@/modules/aircraft/weight-balance';
 import type { AircraftAeroSummary } from '@/modules/aircraft/aerodynamics';
 import type { PropulsionAnalysisSummary } from '@/modules/aircraft/propulsion';
@@ -145,7 +146,8 @@ export function evaluateAircraftDesignHealth(
   aero: AircraftAeroSummary,
   propulsion: PropulsionAnalysisSummary,
   electrical: ElectricalSystemSummary,
-  structures: StructuralBeamEstimate
+  structures: StructuralBeamEstimate,
+  lang: AppLanguage = 'en'
 ): SystemDesignHealth {
   const g: AircraftGeometryParams = aircraft.geometry;
   const c = aircraft.aeroTestConditions;
@@ -532,7 +534,7 @@ export function evaluateAircraftDesignHealth(
       badgeText:
         structures.safetyFactor < 1.5
           ? 'CRITICAL LOW'
-          : structures.safetyFactor < 2.0
+          : structures.safetyFactor < 2.0 || structures.deflectionRatioPct > 5
             ? 'MARGINAL'
             : 'OPTIMAL',
       reason:
@@ -552,11 +554,9 @@ export function evaluateAircraftDesignHealth(
   // Coupled Aerospace Scaling & Tail Volume Recommendations
   if (Math.abs(g.wingspanMm - 1450) >= 20) {
     const sweepRec = clampNum(
-      Math.round(
-        42 + 4.5 * Math.log(g.wingspanMm / 1350) + 2.2 * ((g.wingspanMm / Math.max(200, g.wingRootChordMm) - 2.5) / 2.5)
-      ),
-      36,
-      48
+      Math.round(42 - 18 * Math.log(g.wingspanMm / 1450)),
+      34,
+      46
     );
     if (Math.abs(g.wingSweepDeg - sweepRec) >= 1) {
       rawRecommendations.push({
@@ -568,9 +568,18 @@ export function evaluateAircraftDesignHealth(
         currentValue: g.wingSweepDeg,
         suggestedValue: sweepRec,
         unit: 'deg',
-        actionText: `${sweepRec > g.wingSweepDeg ? 'Naikkan' : 'Sesuaikan'} Wing Sweep Angle dari ${g.wingSweepDeg} ke ${sweepRec} deg`,
-        rationale: `Dengan wingspan ${g.wingspanMm} mm (AR ${aero.aspectRatio.toFixed(2)}), sudut sapuan ${sweepRec} deg menjaga batas pitch-up swept wing dan stabilitas lintasan aliran vortex tepi depan.`,
-        journalReference: 'Polhamus (1966) NASA TR R-241 & Raymer Ch. 4 Fig. 4.19 AR-Sweep Boundary',
+        actionText: pickLang(
+          lang,
+          `${sweepRec < g.wingSweepDeg ? 'Reduce' : 'Increase'} Wing Sweep Angle from ${g.wingSweepDeg} to ${sweepRec} deg`,
+          `${sweepRec < g.wingSweepDeg ? 'Kurangi' : 'Tingkatkan'} Wing Sweep Angle dari ${g.wingSweepDeg} ke ${sweepRec} deg`
+        ),
+        rationale: pickLang(
+          lang,
+          `With wingspan ${g.wingspanMm} mm (AR ${aero.aspectRatio.toFixed(2)}), a ${sweepRec} deg sweep preserves swept-wing pitch-up margin and leading-edge vortex stability.`,
+          `Dengan wingspan ${g.wingspanMm} mm (AR ${aero.aspectRatio.toFixed(2)}), sudut sapuan ${sweepRec} deg menjaga batas pitch-up swept wing dan stabilitas lintasan aliran vortex tepi depan.`
+        ),
+        journalReference:
+          'Polhamus (1966) NASA TN D-3767 & Raymer Ch. 4 Fig. 4.19 AR-Sweep Pitch-Up Boundary',
       });
     }
 
@@ -585,9 +594,17 @@ export function evaluateAircraftDesignHealth(
         currentValue: g.overallLengthMm,
         suggestedValue: lengthRec,
         unit: 'mm',
-        actionText: `${lengthRec > g.overallLengthMm ? 'Panjangkan' : 'Sesuaikan'} Overall Length dari ${g.overallLengthMm} ke ${lengthRec} mm`,
-        rationale: `Menjaga rasio proporsional F-22A (b/L = 0.74) serta lengan momen ekor longitudinal terhadap perubahan bentang sayap ${g.wingspanMm} mm.`,
-        journalReference: 'Raymer (2018) Ch. 6 Tail Moment Arm & NASA TP-1919 F-22 Planform',
+        actionText: pickLang(
+          lang,
+          `${lengthRec > g.overallLengthMm ? 'Extend' : 'Adjust'} Overall Length from ${g.overallLengthMm} to ${lengthRec} mm`,
+          `${lengthRec > g.overallLengthMm ? 'Panjangkan' : 'Sesuaikan'} Overall Length dari ${g.overallLengthMm} ke ${lengthRec} mm`
+        ),
+        rationale: pickLang(
+          lang,
+          `Maintains F-22A planform fineness ratio (b/L = 0.74) and longitudinal tail moment arm for ${g.wingspanMm} mm wingspan.`,
+          `Menjaga rasio proporsional F-22A (b/L = 0.74) serta lengan momen ekor longitudinal terhadap perubahan bentang sayap ${g.wingspanMm} mm.`
+        ),
+        journalReference: 'Raymer (2018) Ch. 6 Tail Moment Arm & RC F-22 Planform Ratio',
       });
     }
 
@@ -602,8 +619,16 @@ export function evaluateAircraftDesignHealth(
         currentValue: g.hStabSpanMm,
         suggestedValue: hStabRec,
         unit: 'mm',
-        actionText: `${hStabRec > g.hStabSpanMm ? 'Lebarkan' : 'Sesuaikan'} Horizontal Stab Span dari ${g.hStabSpanMm} ke ${hStabRec} mm`,
-        rationale: `Mempertahankan koefisien volume ekor horizontal V_H = 0.42 untuk otoritas pitch dan trim saat pendekatan mendarat.`,
+        actionText: pickLang(
+          lang,
+          `${hStabRec > g.hStabSpanMm ? 'Widen' : 'Adjust'} Horizontal Stab Span from ${g.hStabSpanMm} to ${hStabRec} mm`,
+          `${hStabRec > g.hStabSpanMm ? 'Lebarkan' : 'Sesuaikan'} Horizontal Stab Span dari ${g.hStabSpanMm} ke ${hStabRec} mm`
+        ),
+        rationale: pickLang(
+          lang,
+          'Preserves horizontal tail volume coefficient V_H = 0.42 for pitch authority and landing trim.',
+          'Mempertahankan koefisien volume ekor horizontal V_H = 0.42 untuk otoritas pitch dan trim saat pendekatan mendarat.'
+        ),
         journalReference: 'Raymer Eq. 6.26 (V_H = 0.42) & Roskam Airplane Design Part II Ch. 8',
       });
     }
@@ -619,8 +644,16 @@ export function evaluateAircraftDesignHealth(
         currentValue: g.vStabHeightMm,
         suggestedValue: vStabRec,
         unit: 'mm',
-        actionText: `${vStabRec > g.vStabHeightMm ? 'Naikkan' : 'Sesuaikan'} Vertical Stab Height dari ${g.vStabHeightMm} ke ${vStabRec} mm`,
-        rationale: `Bentang sayap ${g.wingspanMm} mm meningkatkan momen inersia yaw; tinggi fin ${vStabRec} mm menjaga koefisien volume ekor vertikal V_V = 0.078 dan stabilitas direksional Cn_beta.`,
+        actionText: pickLang(
+          lang,
+          `${vStabRec > g.vStabHeightMm ? 'Increase' : 'Adjust'} Vertical Stab Height from ${g.vStabHeightMm} to ${vStabRec} mm`,
+          `${vStabRec > g.vStabHeightMm ? 'Naikkan' : 'Sesuaikan'} Vertical Stab Height dari ${g.vStabHeightMm} ke ${vStabRec} mm`
+        ),
+        rationale: pickLang(
+          lang,
+          `A ${g.wingspanMm} mm wingspan raises yaw inertia; fin height ${vStabRec} mm maintains vertical tail volume V_V = 0.078 and directional stability Cn_beta.`,
+          `Bentang sayap ${g.wingspanMm} mm meningkatkan momen inersia yaw; tinggi fin ${vStabRec} mm menjaga koefisien volume ekor vertikal V_V = 0.078 dan stabilitas direksional Cn_beta.`
+        ),
         journalReference: 'Raymer Eq. 6.27 (V_V = 0.078) & Twin-Tail Directional Stability Cn_beta',
       });
     }
@@ -636,8 +669,16 @@ export function evaluateAircraftDesignHealth(
         currentValue: g.wingRootChordMm,
         suggestedValue: rootChordRec,
         unit: 'mm',
-        actionText: `${rootChordRec > g.wingRootChordMm ? 'Naikkan' : 'Sesuaikan'} Wing Root Chord dari ${g.wingRootChordMm} ke ${rootChordRec} mm`,
-        rationale: `Menambah kedalaman spar pangkal sayap (ketebalan 8% chord) agar tegangan lentur akar tetap aman terhadap tambahan momen lentur bentang ${g.wingspanMm} mm.`,
+        actionText: pickLang(
+          lang,
+          `${rootChordRec > g.wingRootChordMm ? 'Increase' : 'Adjust'} Wing Root Chord from ${g.wingRootChordMm} to ${rootChordRec} mm`,
+          `${rootChordRec > g.wingRootChordMm ? 'Naikkan' : 'Sesuaikan'} Wing Root Chord dari ${g.wingRootChordMm} ke ${rootChordRec} mm`
+        ),
+        rationale: pickLang(
+          lang,
+          `Increases wing root spar depth (8% chord thickness) so root bending stress remains safe under ${g.wingspanMm} mm span loading.`,
+          `Menambah kedalaman spar pangkal sayap (ketebalan 8% chord) agar tegangan lentur akar tetap aman terhadap tambahan momen lentur bentang ${g.wingspanMm} mm.`
+        ),
         journalReference: 'Anderson (2015) Intro to Flight Ch. 5 & Shigley Wing-Root Spar Bending',
       });
     }
@@ -655,8 +696,16 @@ export function evaluateAircraftDesignHealth(
         currentValue: g.noseLengthMm,
         suggestedValue: noseRec,
         unit: 'mm',
-        actionText: `Sesuaikan Nose Cone Length dari ${g.noseLengthMm} ke ${noseRec} mm`,
-        rationale: `Menjaga rasio kehalusan hidung F-22A (~21.4% panjang total) dan ruang keseimbangan baterai CG depan.`,
+        actionText: pickLang(
+          lang,
+          `Adjust Nose Cone Length from ${g.noseLengthMm} to ${noseRec} mm`,
+          `Sesuaikan Nose Cone Length dari ${g.noseLengthMm} ke ${noseRec} mm`
+        ),
+        rationale: pickLang(
+          lang,
+          'Maintains F-22A forebody fineness ratio (~21.4% overall length) and forward battery CG trim bay.',
+          'Menjaga rasio kehalusan hidung F-22A (~21.4% panjang total) dan ruang keseimbangan baterai CG depan.'
+        ),
         journalReference: 'Raymer Ch. 7 Forebody Fineness Ratio (21.4% Overall Length)',
       });
     }
@@ -671,8 +720,16 @@ export function evaluateAircraftDesignHealth(
         currentValue: g.canopyLengthMm,
         suggestedValue: canopyRec,
         unit: 'mm',
-        actionText: `Sesuaikan Canopy Length dari ${g.canopyLengthMm} ke ${canopyRec} mm`,
-        rationale: `Mempertahankan proporsi kokpit ~23.5% panjang bodi agar tidak menabrak carry-through spar sayap utama.`,
+        actionText: pickLang(
+          lang,
+          `Adjust Canopy Length from ${g.canopyLengthMm} to ${canopyRec} mm`,
+          `Sesuaikan Canopy Length dari ${g.canopyLengthMm} ke ${canopyRec} mm`
+        ),
+        rationale: pickLang(
+          lang,
+          'Preserves cockpit proportion at ~23.5% fuselage length without interfering with main wing carry-through spar.',
+          'Mempertahankan proporsi kokpit ~23.5% panjang bodi agar tidak menabrak carry-through spar sayap utama.'
+        ),
         journalReference: 'Raymer Ch. 7 Forebody Fineness Ratio & F-22A Canopy Layout',
       });
     }
@@ -690,8 +747,16 @@ export function evaluateAircraftDesignHealth(
         currentValue: g.wingTipChordMm,
         suggestedValue: tipChordRec,
         unit: 'mm',
-        actionText: `Sesuaikan Wing Tip Chord dari ${g.wingTipChordMm} ke ${tipChordRec} mm`,
-        rationale: `Menjaga taper ratio lambda = 0.284 agar distribusi angkat mendekati eliptis dan mencegah tip stall.`,
+        actionText: pickLang(
+          lang,
+          `Adjust Wing Tip Chord from ${g.wingTipChordMm} to ${tipChordRec} mm`,
+          `Sesuaikan Wing Tip Chord dari ${g.wingTipChordMm} ke ${tipChordRec} mm`
+        ),
+        rationale: pickLang(
+          lang,
+          'Maintains taper ratio lambda = 0.284 for near-elliptic lift distribution and tip-stall margin.',
+          'Menjaga taper ratio lambda = 0.284 agar distribusi angkat mendekati eliptis dan mencegah tip stall.'
+        ),
         journalReference: 'Anderson Ch. 5 Planform Taper Ratio (lambda = 0.25 to 0.35)',
       });
     }
@@ -708,8 +773,16 @@ export function evaluateAircraftDesignHealth(
       currentValue: g.wingDihedralDeg,
       suggestedValue: dihedralRec,
       unit: 'deg',
-      actionText: `Turunkan Wing Dihedral dari ${g.wingDihedralDeg} ke ${dihedralRec} deg`,
-      rationale: `Sudut sapuan tinggi (${g.wingSweepDeg} deg) sudah menghasilkan efek dihedral efektif positif; sedikit anhedral ${dihedralRec} deg mencegah osilasi Dutch-roll.`,
+      actionText: pickLang(
+        lang,
+        `Lower Wing Dihedral from ${g.wingDihedralDeg} to ${dihedralRec} deg`,
+        `Turunkan Wing Dihedral dari ${g.wingDihedralDeg} ke ${dihedralRec} deg`
+      ),
+      rationale: pickLang(
+        lang,
+        `High wing sweep (${g.wingSweepDeg} deg) already creates positive effective dihedral; mild anhedral ${dihedralRec} deg suppresses Dutch-roll oscillation.`,
+        `Sudut sapuan tinggi (${g.wingSweepDeg} deg) sudah menghasilkan efek dihedral efektif positif; sedikit anhedral ${dihedralRec} deg mencegah osilasi Dutch-roll.`
+      ),
       journalReference: 'Raymer Ch. 4 Swept-Wing Effective Dihedral & Dutch-Roll Guideline',
     });
   }

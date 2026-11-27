@@ -17,7 +17,7 @@ export const ENGINEERING_MODULES: EngineeringModuleManifest[] = [
     name: 'RC Jet Aircraft Design Module',
     category: 'rc_aircraft',
     status: 'active',
-    version: '1.0.0',
+    version: '0.1.0',
     description:
       'Parametric F-22 Raptor-inspired twin-engine RC jet design workspace with live 3D geometry, symmetry validation, aerodynamics, weight & balance, propulsion integration, fuel mass scenarios, electrical architecture, and preliminary structural estimation.',
     capabilities: [
@@ -43,7 +43,7 @@ export const ENGINEERING_MODULES: EngineeringModuleManifest[] = [
     name: 'Propulsion & Ducted Systems Module',
     category: 'jet_propulsion',
     status: 'active',
-    version: '1.0.0',
+    version: '0.1.0',
     description:
       'Manufacturer specification comparison, installation envelope clearance verification, and thrust-to-weight analysis for certified micro turbojet and EDF systems.',
     capabilities: [
@@ -58,7 +58,7 @@ export const ENGINEERING_MODULES: EngineeringModuleManifest[] = [
     name: 'Automotive Engine & Drivetrain Module',
     category: 'automotive_engine',
     status: 'active',
-    version: '1.0.0',
+    version: '0.1.0',
     description:
       'Parametric ICE piston/crankshaft CAD, Chen-Flynn friction, and FEAD/timing architecture solver across 1-Cyl through V12, Boxer, and Radial engines.',
     capabilities: [
@@ -73,7 +73,7 @@ export const ENGINEERING_MODULES: EngineeringModuleManifest[] = [
     name: 'Camshaft Designer & Valvetrain Engineering Module',
     category: 'automotive_engine',
     status: 'active',
-    version: '1.0.0',
+    version: '0.1.0',
     description:
       'Conjugate cam lobe profile synthesis (Cycloidal, SHM, Modified Sine, 3-4-5, 4-5-6-7 Polynomial, Monotone Hermite Spline), timing cards, Hertzian stress, EHL film, spring float RPM, and STL/OBJ/GLB/DXF/CSV export.',
     capabilities: [
@@ -102,7 +102,7 @@ export const ENGINEERING_MODULES: EngineeringModuleManifest[] = [
     name: 'Electrical Systems Module',
     category: 'electrical_system',
     status: 'active',
-    version: '1.0.0',
+    version: '0.1.0',
     description:
       'DC bus architecture, voltage compatibility verification, continuous/peak current budgets, and battery energy estimation.',
     capabilities: [
@@ -117,7 +117,7 @@ export const ENGINEERING_MODULES: EngineeringModuleManifest[] = [
     name: 'Material Engineering Module',
     category: 'material_engineering',
     status: 'active',
-    version: '1.0.0',
+    version: '0.1.0',
     description:
       'Property comparison, thermal expansion, stress/strain analysis, and custom material specification management with provenance tracking.',
     capabilities: [
@@ -132,7 +132,7 @@ export const ENGINEERING_MODULES: EngineeringModuleManifest[] = [
     name: 'Custom DIY Engineering Workspace',
     category: 'custom_diy',
     status: 'active',
-    version: '1.0.0',
+    version: '0.1.0',
     description:
       'General-purpose engineering project container connected to the Scientific Formula Engine, Component Library, Material Database, and Simulation Center.',
     capabilities: [

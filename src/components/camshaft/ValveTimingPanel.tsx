@@ -16,6 +16,7 @@ import {
 } from '@/modules/camshaft/valveTiming';
 import { MetrologyTooltipButton } from '@/components/camshaft/CamshaftMeasurementTools';
 import { SafeRangeSlider } from '@/components/ui/CadPrimitives';
+import { useLanguage } from '@/core/i18n';
 import type {
   CamshaftAnalysisResult,
   CamshaftDesignParams,
@@ -356,6 +357,9 @@ export function LinearTimingDiagram720Svg({
           draggingRef.current = false;
         }}
         onPointerCancel={() => {
+          draggingRef.current = false;
+        }}
+        onLostPointerCapture={() => {
           draggingRef.current = false;
         }}
         onKeyDown={(e) => {
@@ -838,6 +842,7 @@ export function ValveTimingPanel({
   onChangePhaseTrimDegCam,
   onExportTimingReport,
 }: ValveTimingPanelProps) {
+  const { language, t } = useLanguage();
   const valveTiming = valveTimingProp ?? analysis.valveTiming;
   const [customInputText, setCustomInputText] = useState<string>(() =>
     String(Number(customThresholdMm.toFixed(4)))
@@ -903,20 +908,44 @@ export function ValveTimingPanel({
               {valveTiming.validationStatus}
             </span>
             <span className="text-xs font-medium text-[#F5F5F5]">
-              Curve-Derived Timing @ {formatThresholdDisplay(valveTiming.thresholdMm, unitSystem)}
+              {t('Curve-Derived Timing @', 'Timing Terhitung Kurva @')}{' '}
+              {formatThresholdDisplay(valveTiming.thresholdMm, unitSystem)}
             </span>
             <MetrologyTooltipButton
-              title="Pembacaan Timing Kurva Katup & Peringatan Multi-Puncak"
-              summary="Menghitung IVO/IVC/EVO/EVC, durasi bersih (degCA), overlap, ICL/ECL, serta menandai bila kurva cam memiliki lebih dari satu puncak (MULTI_PEAK_PROFILE) di atas ketinggian cek."
+              title={t(
+                'Valve Curve Timing & Multi-Peak Detection',
+                'Pembacaan Timing Kurva Katup & Peringatan Multi-Puncak'
+              )}
+              summary={t(
+                'Computes IVO/IVC/EVO/EVC, net duration (degCA), overlap, ICL/ECL, and flags multi-peak lobes (MULTI_PEAK_PROFILE) above the checking lift.',
+                'Menghitung IVO/IVC/EVO/EVC, durasi bersih (degCA), overlap, ICL/ECL, serta menandai bila kurva cam memiliki lebih dari satu puncak (MULTI_PEAK_PROFILE) di atas ketinggian cek.'
+              )}
               diagramId="piston_cam_live_link"
-              recommendedTool="Dial Gauge 0.01 mm + Busur Derajat >= 180 mm + Piston Stop (atau ekspor Timing .md / .json)."
-              howToUse="Pilih standar cek (SAE J604, Euro 0.10, JIS 1.00, SAE 0.050 in), ubah geseran fase Cam Trim bila perlu, dan perhatikan badge Warning bila muncul profil dua-puncak atau melewati batas cek."
-              implementationSteps={[
-                'Pilih standar cek yang sesuai manual pabrikan motor/mobil Anda (umumnya 1.00 mm untuk motor Jepang atau 1.27 mm / 0.050 in untuk mesin balap/mobil).',
-                'Pastikan status menunjukkan Valid; bila muncul INTAKE_MULTI_PEAK_PROFILE atau EXHAUST_MULTI_PEAK_PROFILE, haluskan kembali kurva spline atau ubah bentuk nose.',
-                'Ekspor laporan Timing .md atau .json untuk arsip dial kartu spesifikasi di bengkel.',
-              ]}
-              fallbackSingleTool="Gunakan bilah feeler gauge setebal 1.00 mm di celah pelatuk pada nol-lash sebagai pengganti dial indicator untuk menentukan sudut awal buka/tutup."
+              recommendedTool={t(
+                '0.01 mm Dial Gauge + >= 180 mm Degree Wheel + Piston Stop (or export Timing .md / .json).',
+                'Dial Gauge 0.01 mm + Busur Derajat >= 180 mm + Piston Stop (atau ekspor Timing .md / .json).'
+              )}
+              howToUse={t(
+                'Pick your checking lift standard (SAE J604, Euro 0.10, JIS 1.00, SAE 0.050 in), adjust Cam Trim phase if needed, and watch for double-peak or threshold warnings.',
+                'Pilih standar cek (SAE J604, Euro 0.10, JIS 1.00, SAE 0.050 in), ubah geseran fase Cam Trim bila perlu, dan perhatikan badge Warning bila muncul profil dua-puncak atau melewati batas cek.'
+              )}
+              implementationSteps={
+                language === 'id'
+                  ? [
+                      'Pilih standar cek yang sesuai manual pabrikan motor/mobil Anda (umumnya 1.00 mm untuk motor Jepang atau 1.27 mm / 0.050 in untuk mesin balap/mobil).',
+                      'Pastikan status menunjukkan Valid; bila muncul INTAKE_MULTI_PEAK_PROFILE atau EXHAUST_MULTI_PEAK_PROFILE, haluskan kembali kurva spline atau ubah bentuk nose.',
+                      'Ekspor laporan Timing .md atau .json untuk arsip dial kartu spesifikasi di bengkel.',
+                    ]
+                  : [
+                      'Select the checking threshold specified in your OEM service manual (typically 1.00 mm for Japanese motorcycles or 1.27 mm / 0.050 in for automotive/racing).',
+                      'Verify Valid status; if INTAKE_MULTI_PEAK_PROFILE or EXHAUST_MULTI_PEAK_PROFILE triggers, smooth your spline points or nose radius.',
+                      'Export Timing .md or .json specification sheets for workshop degreeing logs.',
+                    ]
+              }
+              fallbackSingleTool={t(
+                'Clamp a 1.00 mm feeler strip at zero lash under the rocker/tappet instead of a dial indicator to read opening/closing angles.',
+                'Gunakan bilah feeler gauge setebal 1.00 mm di celah pelatuk pada nol-lash sebagai pengganti dial indicator untuk menentukan sudut awal buka/tutup.'
+              )}
               sourceCitation="SAE J604 Valve Timing Convention & Blair SAE R-186"
             />
           </div>
@@ -1032,16 +1061,24 @@ export function ValveTimingPanel({
                   ? customInputText
                   : valveTiming.thresholdMm.toFixed(valveTiming.thresholdMm < 0.2 ? 4 : 2)
               }
+              onFocus={() => {
+                if (valveTiming.detectionMode !== 'custom_threshold') {
+                  setCustomInputText(
+                    valveTiming.thresholdMm.toFixed(valveTiming.thresholdMm < 0.2 ? 4 : 2)
+                  );
+                  onChangeTimingMode('custom_threshold');
+                }
+              }}
               onChange={(e) => {
                 const raw = e.target.value;
                 setCustomInputText(raw);
+                if (valveTiming.detectionMode !== 'custom_threshold') {
+                  onChangeTimingMode('custom_threshold');
+                }
                 const parsed = parseFloat(raw);
                 if (Number.isFinite(parsed) && parsed > 0) {
                   setCustomInputInvalid(false);
                   onChangeCustomThresholdMm(parsed);
-                  if (valveTiming.detectionMode !== 'custom_threshold') {
-                    onChangeTimingMode('custom_threshold');
-                  }
                 } else {
                   setCustomInputInvalid(true);
                 }

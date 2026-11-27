@@ -12,6 +12,11 @@ import type {
 } from '@/modules/jet-engine/parametricEngine';
 import type { TurbofanDesignParams } from '@/modules/jet-engine/turbofanEngine';
 import { animationRuntime } from '../animationRuntime';
+import {
+  createFlamePlumeGeometry,
+  createTaperedStreakGeometry,
+  createVolumetricFlameMaterial,
+} from '../effects/volumetricFxShaders';
 
 const F110_GLB_URL = '/models/f110-turbofan.glb';
 const F110_PARTS_URL = '/models/f110-parts.json';
@@ -169,8 +174,45 @@ export function F110TurbofanModel({
   const abInnerRef = useRef<THREE.Mesh>(null);
   const abGroupRef = useRef<THREE.Group>(null);
   const uiSyncRef = useRef(0);
+  const flowPhaseRef = useRef(0);
+  const smoothFlowSpeedRef = useRef(0.5);
+  const abTimeRef = useRef(0);
   const dummy = useMemo(() => new THREE.Object3D(), []);
   const colorObj = useMemo(() => new THREE.Color(), []);
+  const colIn = useMemo(() => new THREE.Color('#0284C7'), []);
+  const colComp = useMemo(() => new THREE.Color('#0EA5E9'), []);
+  const colComb = useMemo(() => new THREE.Color('#F97316'), []);
+  const colExh = useMemo(() => new THREE.Color('#DC2626'), []);
+  const colColdExh = useMemo(() => new THREE.Color('#0369A1'), []);
+
+  const { gasStreakGeom, abOuterGeom, abInnerGeom, abOuterMat, abInnerMat } = useMemo(
+    () => ({
+      gasStreakGeom: createTaperedStreakGeometry(1, 0.45, 8),
+      abOuterGeom: createFlamePlumeGeometry(0.38, 1.0, 28, 22),
+      abInnerGeom: createFlamePlumeGeometry(0.25, 1.0, 22, 18),
+      abOuterMat: createVolumetricFlameMaterial({
+        innerCore: false,
+        shockDiamonds: true,
+        dispScale: 0.038,
+      }),
+      abInnerMat: createVolumetricFlameMaterial({
+        innerCore: true,
+        shockDiamonds: true,
+        dispScale: 0.025,
+      }),
+    }),
+    []
+  );
+
+  useEffect(() => {
+    return () => {
+      gasStreakGeom.dispose();
+      abOuterGeom.dispose();
+      abInnerGeom.dispose();
+      abOuterMat.dispose();
+      abInnerMat.dispose();
+    };
+  }, [gasStreakGeom, abOuterGeom, abInnerGeom, abOuterMat, abInnerMat]);
 
   useEffect(() => {
     let active = true;
@@ -325,23 +367,32 @@ export function F110TurbofanModel({
     if (gasParticlesRef.current) {
       gasParticlesRef.current.visible = showFlow;
       if (showFlow) {
-        const speed = 0.35 + spool * 1.15 + (windEnabled ? 0.35 : 0);
+        const targetSpeed = 0.35 + spool * 1.15 + (windEnabled ? 0.35 : 0);
+        smoothFlowSpeedRef.current +=
+          (targetSpeed - smoothFlowSpeedRef.current) * (1 - Math.exp(-6.0 * dt));
+        flowPhaseRef.current += dt * smoothFlowSpeedRef.current;
         for (let i = 0; i < GAS_PARTICLE_COUNT; i++) {
           const s = gasSeeds[i];
-          const u = (s.phase + t * speed * s.speedMul) % 1;
+          const u = (s.phase + flowPhaseRef.current * s.speedMul) % 1;
           const x = -0.85 + u * 5.6;
           const rMax = u < 0.25 ? 0.46 : u < 0.72 ? 0.33 : 0.36;
           const r = rMax * s.radiusFrac;
           const swirl = s.angle + u * (spool > 0.1 ? 5.0 : 1.2);
+          const fade = Math.sin(u * Math.PI);
           dummy.position.set(x, Math.sin(swirl) * r, Math.cos(swirl) * r);
-          dummy.scale.set(0.18 + spool * 0.14, 0.018, 0.018);
+          dummy.scale.set((0.18 + spool * 0.16) * (0.45 + 0.55 * fade), 0.026 * fade, 0.026 * fade);
           dummy.updateMatrix();
           gasParticlesRef.current.setMatrixAt(i, dummy.matrix);
 
-          if (u < 0.28) colorObj.set('#0284C7');
-          else if (u < 0.45) colorObj.set('#0EA5E9');
-          else if (u < 0.65) colorObj.set(spool > 0.1 ? '#F97316' : '#0284C7');
-          else colorObj.set(spool > 0.1 ? '#EF4444' : '#0369A1');
+          if (spool <= 0.1) {
+            colorObj.lerpColors(colIn, colColdExh, u);
+          } else if (u < 0.32) {
+            colorObj.lerpColors(colIn, colComp, u / 0.32);
+          } else if (u < 0.62) {
+            colorObj.lerpColors(colComp, colComb, (u - 0.32) / 0.3);
+          } else {
+            colorObj.lerpColors(colComb, colExh, (u - 0.62) / 0.38);
+          }
           gasParticlesRef.current.setColorAt(i, colorObj);
         }
         gasParticlesRef.current.instanceMatrix.needsUpdate = true;
@@ -362,13 +413,25 @@ export function F110TurbofanModel({
       );
       abGroupRef.current.position.set(4.22 + nozOff[0], 0, 0);
       if (showAb && abOuterRef.current && abInnerRef.current) {
-        const flicker = 0.94 + 0.06 * Math.sin(t * 52);
-        const lenOuter = (0.65 + 1.85 * spool) * abBoost * flicker;
-        const lenInner = (0.4 + 1.25 * spool) * abBoost * flicker;
-        abOuterRef.current.scale.set((0.9 + spool * 0.2) * (abBoost > 1 ? 1.15 : 1), lenOuter, (0.9 + spool * 0.2) * (abBoost > 1 ? 1.15 : 1));
-        abOuterRef.current.position.x = lenOuter * 0.5;
-        abInnerRef.current.scale.set((0.55 + spool * 0.15) * (abBoost > 1 ? 1.15 : 1), lenInner, (0.55 + spool * 0.15) * (abBoost > 1 ? 1.15 : 1));
-        abInnerRef.current.position.x = lenInner * 0.48;
+        abTimeRef.current += dt * (0.85 + spool * 1.45);
+        const tAb = abTimeRef.current;
+        const flicker = 0.94 + 0.06 * Math.sin(tAb * 28);
+        const lenOuter = (0.72 + 1.95 * spool) * abBoost * flicker;
+        const lenInner = (0.46 + 1.38 * spool) * abBoost * flicker;
+        const rScaleAb = abBoost > 1 ? 1.15 : 1;
+        abOuterRef.current.scale.set((0.92 + spool * 0.22) * rScaleAb, lenOuter, (0.92 + spool * 0.22) * rScaleAb);
+        abInnerRef.current.scale.set((0.68 + spool * 0.18) * rScaleAb, lenInner, (0.68 + spool * 0.18) * rScaleAb);
+
+        const abFrac = THREE.MathUtils.smoothstep(abBoost > 1 ? 0.55 + spool * 0.45 : spool, 0.42, 0.9);
+        abOuterMat.uniforms.uTime.value = tAb;
+        abOuterMat.uniforms.uIntensity.value = Math.min(1.25, 0.45 + spool * 0.8);
+        abOuterMat.uniforms.uAfterburner.value = abFrac;
+        abOuterMat.uniforms.uShockStrength.value = THREE.MathUtils.smoothstep(spool, 0.38, 0.85);
+
+        abInnerMat.uniforms.uTime.value = tAb * 1.15;
+        abInnerMat.uniforms.uIntensity.value = Math.min(1.3, 0.52 + spool * 0.82);
+        abInnerMat.uniforms.uAfterburner.value = abFrac;
+        abInnerMat.uniforms.uShockStrength.value = THREE.MathUtils.smoothstep(spool, 0.35, 0.82);
       }
     }
 
@@ -547,10 +610,14 @@ export function F110TurbofanModel({
         gapSize={0.07}
       />
 
-      {/* Animated Gas-Path Thermal Particles */}
-      <instancedMesh ref={gasParticlesRef} args={[undefined, undefined, GAS_PARTICLE_COUNT]} visible={false}>
-        <boxGeometry args={[1, 1, 1]} />
-        <meshBasicMaterial color="#FFFFFF" transparent opacity={0.82} />
+      {/* Animated Gas-Path Thermal Tapered Streaks */}
+      <instancedMesh
+        ref={gasParticlesRef}
+        args={[gasStreakGeom, undefined, GAS_PARTICLE_COUNT]}
+        visible={false}
+        raycast={() => null}
+      >
+        <meshBasicMaterial color="#FFFFFF" transparent opacity={0.86} depthWrite={false} />
       </instancedMesh>
 
       {/* Combustor Fuel Spray Ring & Start-Up Ignition Spark Particles */}
@@ -559,16 +626,22 @@ export function F110TurbofanModel({
         <meshBasicMaterial color="#FFFFFF" transparent opacity={0.9} />
       </instancedMesh>
 
-      {/* Afterburner Exhaust Plume */}
+      {/* Volumetric GLSL Afterburner Exhaust Plume */}
       <group ref={abGroupRef} visible={false}>
-        <mesh ref={abOuterRef} rotation={[0, 0, -Math.PI / 2]}>
-          <coneGeometry args={[0.38, 1, 20, 1, true]} />
-          <meshBasicMaterial color="#FF6B00" transparent opacity={0.68} side={THREE.DoubleSide} depthWrite={false} />
-        </mesh>
-        <mesh ref={abInnerRef} rotation={[0, 0, -Math.PI / 2]}>
-          <coneGeometry args={[0.25, 1, 16, 1, true]} />
-          <meshBasicMaterial color="#38BDF8" transparent opacity={0.82} side={THREE.DoubleSide} depthWrite={false} />
-        </mesh>
+        <mesh
+          ref={abOuterRef}
+          geometry={abOuterGeom}
+          material={abOuterMat}
+          rotation={[0, 0, -Math.PI / 2]}
+          raycast={() => null}
+        />
+        <mesh
+          ref={abInnerRef}
+          geometry={abInnerGeom}
+          material={abInnerMat}
+          rotation={[0, 0, -Math.PI / 2]}
+          raycast={() => null}
+        />
       </group>
     </group>
   );
