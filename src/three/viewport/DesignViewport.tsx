@@ -1102,14 +1102,14 @@ export function DesignViewport({
         </div>
 
         {controlsDockOpen && (
-          <div className="p-2.5 grid grid-cols-1 xl:grid-cols-12 gap-2.5 items-center">
-            {/* Assembly / Disassembly Controls */}
-            <div className="xl:col-span-7 flex flex-col sm:flex-row sm:items-center gap-2">
-              <div className="grid grid-cols-5 sm:flex sm:flex-wrap items-center gap-1.5 shrink-0">
+          <div className="p-2.5 flex flex-col gap-2">
+            {/* Row 1: Assembly / Disassembly Timeline & Progress Slider */}
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2 min-w-0">
+              <div className="grid grid-cols-5 sm:inline-flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
                   onClick={startDisassembly}
-                  className={`min-h-[38px] md:min-h-[32px] px-1.5 sm:px-2.5 py-1 text-caption sm:text-xs font-medium rounded-[2px] border text-center truncate transition-colors ${
+                  className={`min-h-[38px] md:min-h-[30px] px-1.5 sm:px-2.5 py-1 text-caption sm:text-xs font-medium rounded-[2px] border text-center truncate transition-colors ${
                     viewport.assemblyPlaying && viewport.assemblyDirection === 'disassemble'
                       ? 'bg-[#00D9FF] text-[#080808] border-[#00D9FF] font-semibold'
                       : 'bg-[#171717] text-[#F5F5F5] border-[#292929] hover:border-[#00D9FF]'
@@ -1120,7 +1120,7 @@ export function DesignViewport({
                 <button
                   type="button"
                   onClick={startAssembly}
-                  className={`min-h-[38px] md:min-h-[32px] px-1.5 sm:px-2.5 py-1 text-caption sm:text-xs font-medium rounded-[2px] border text-center truncate transition-colors ${
+                  className={`min-h-[38px] md:min-h-[30px] px-1.5 sm:px-2.5 py-1 text-caption sm:text-xs font-medium rounded-[2px] border text-center truncate transition-colors ${
                     viewport.assemblyPlaying && viewport.assemblyDirection === 'assemble'
                       ? 'bg-[#00D9FF] text-[#080808] border-[#00D9FF] font-semibold'
                       : 'bg-[#171717] text-[#F5F5F5] border-[#292929] hover:border-[#00D9FF]'
@@ -1136,7 +1136,7 @@ export function DesignViewport({
                       ? t('Stop animation', 'Hentikan animasi')
                       : t('Start animation', 'Mulai animasi')
                   }
-                  className={`min-h-[38px] md:min-h-[32px] inline-flex items-center justify-center gap-1 px-1.5 sm:px-2.5 py-1 text-caption sm:text-xs font-medium rounded-[2px] border ${
+                  className={`min-h-[38px] md:min-h-[30px] inline-flex items-center justify-center gap-1 px-1.5 sm:px-2.5 py-1 text-caption sm:text-xs font-medium rounded-[2px] border ${
                     viewport.assemblyPlaying
                       ? 'border-[#EF5350]/70 bg-[#EF5350]/15 text-[#EF5350]'
                       : 'border-[#28C78A]/60 bg-[#28C78A]/10 text-[#28C78A]'
@@ -1159,7 +1159,7 @@ export function DesignViewport({
                   onClick={() => setViewport({ assemblyLoop: !viewport.assemblyLoop })}
                   aria-pressed={viewport.assemblyLoop}
                   title={t('Toggle Auto-Loop Assembly Cycle', 'Putar Ulang Siklus Perakitan Otomatis')}
-                  className={`min-h-[38px] md:min-h-[32px] inline-flex items-center justify-center gap-1 px-1.5 sm:px-2 text-caption sm:text-xs rounded-[2px] border ${
+                  className={`min-h-[38px] md:min-h-[30px] inline-flex items-center justify-center gap-1 px-1.5 sm:px-2 text-caption sm:text-xs rounded-[2px] border ${
                     viewport.assemblyLoop
                       ? 'border-[#00D9FF] bg-[#171717] text-[#00D9FF]'
                       : 'border-[#292929] bg-[#111111] text-[#A1A1AA]'
@@ -1177,12 +1177,12 @@ export function DesignViewport({
                     { value: 2, label: t('Speed: 2x', 'Kecepatan: 2x'), shortLabel: '2x' },
                   ]}
                   onChange={(val) => setViewport({ assemblySpeed: Number(val) })}
-                  className="w-full sm:w-[66px]"
+                  className="w-full sm:w-[64px]"
                   menuAlign="right"
                 />
               </div>
 
-              <div className="flex-1 flex items-center gap-2 min-w-[140px]">
+              <div className="flex-1 min-w-0 flex items-center gap-2 bg-[#0D0D0D] sm:bg-transparent border border-[#292929] sm:border-0 rounded-[2px] px-2 sm:px-0 min-h-[34px] sm:min-h-0">
                 <label htmlFor="assembly-progress-slider" className="sr-only">
                   {t('Assembly Disassembly Progress', 'Progres Pembongkaran Rakitan')}
                 </label>
@@ -1193,7 +1193,7 @@ export function DesignViewport({
                   step={1}
                   value={assemblyPct}
                   onChange={(val) => setAssemblyProgress(val / 100)}
-                  className="flex-1 h-1.5 bg-[#292929] accent-[#00D9FF]"
+                  className="flex-1 min-w-0 h-1.5 bg-[#292929] accent-[#00D9FF]"
                 />
                 <span className="font-mono-num text-caption text-[#00D9FF] w-9 text-right shrink-0">
                   {assemblyPct}%
@@ -1201,161 +1201,167 @@ export function DesignViewport({
               </div>
             </div>
 
-            {/* Jet Engine, Wind Tunnel & Gear Controls (Aligned Uniform Mobile Grid) */}
-            <div className="xl:col-span-5 grid grid-cols-2 sm:flex sm:flex-wrap items-center justify-start xl:justify-end gap-1.5">
-              <button
-                type="button"
-                onClick={toggleEngine}
-                aria-pressed={viewport.engineRunning}
-                className={`min-h-[38px] md:min-h-[32px] inline-flex items-center justify-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-[2px] border transition-colors ${
-                  viewport.engineRunning
-                    ? 'bg-[#FF9B45] text-[#080808] border-[#FF9B45] font-semibold'
-                    : 'bg-[#171717] text-[#F5F5F5] border-[#292929] hover:border-[#FF9B45]'
-                }`}
-              >
-                {viewport.engineRunning ? (
-                  <Pause className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                ) : (
-                  <Flame className="w-3.5 h-3.5 text-[#FF9B45] shrink-0" aria-hidden="true" />
-                )}
-                <span className="truncate">
-                  {viewport.engineRunning
-                    ? t('Stop Jet Engine', 'Matikan Mesin Jet')
-                    : t('Start Jet Engine', 'Nyalakan Mesin Jet')}
-                </span>
-              </button>
-
-              {isEngineView && (
+            {/* Row 2: Propulsion / Airflow Controls (Left) + Viewport / Focus / Reset (Right) */}
+            <div className="pt-2 border-t border-[#292929]/70 flex flex-wrap items-center justify-between gap-2 min-w-0">
+              <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-1.5 w-full sm:w-auto min-w-0">
                 <button
                   type="button"
-                  aria-label={t('Trigger Electric Start Spark', 'Picu Percikan Starter Listrik')}
-                  onClick={() => {
-                    animationRuntime.startSparkTimer = 4.5;
-                    animationRuntime.wasRunning = true;
-                    if (!viewport.engineRunning) toggleEngine();
-                  }}
-                  title={t(
-                    'Trigger electrical ignition spark and combustor fuel spray sequence',
-                    'Picu urutan percikan busi elektrik dan semprotan bahan bakar pembakar'
-                  )}
-                  className="min-h-[38px] md:min-h-[32px] inline-flex items-center justify-center gap-1 px-2.5 py-1 text-xs font-medium rounded-[2px] border border-[#00D9FF]/50 bg-[#0D0D0D] text-[#00D9FF] hover:bg-[#00D9FF]/15"
+                  onClick={toggleEngine}
+                  aria-pressed={viewport.engineRunning}
+                  className={`min-h-[38px] md:min-h-[30px] inline-flex items-center justify-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-[2px] border transition-colors ${
+                    viewport.engineRunning
+                      ? 'bg-[#FF9B45] text-[#080808] border-[#FF9B45] font-semibold'
+                      : 'bg-[#171717] text-[#F5F5F5] border-[#292929] hover:border-[#FF9B45]'
+                  }`}
                 >
-                  <Zap className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  <span className="truncate">{t('Spark Start', 'Percik Starter')}</span>
+                  {viewport.engineRunning ? (
+                    <Pause className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  ) : (
+                    <Flame className="w-3.5 h-3.5 text-[#FF9B45] shrink-0" aria-hidden="true" />
+                  )}
+                  <span className="truncate">
+                    {viewport.engineRunning
+                      ? t('Stop Jet Engine', 'Matikan Mesin Jet')
+                      : t('Start Jet Engine', 'Nyalakan Mesin Jet')}
+                  </span>
                 </button>
-              )}
 
-              <div className="col-span-2 sm:col-span-1 flex items-center gap-1.5 bg-[#0D0D0D] border border-[#292929] rounded-[2px] px-2 py-1 min-h-[38px] md:min-h-[32px]">
-                <label htmlFor="jet-throttle-slider" className="text-caption text-[#A1A1AA]">
-                  Thr
-                </label>
-                <SafeRangeSlider
-                  id="jet-throttle-slider"
-                  min={0}
-                  max={100}
-                  step={5}
-                  value={viewport.engineThrottlePct}
-                  onChange={(val) => setViewport({ engineThrottlePct: val })}
-                  className="flex-1 sm:w-20 h-1.5 bg-[#292929] accent-[#FF9B45]"
-                />
-                <span className="font-mono-num text-caption text-[#FF9B45] w-8 text-right">
-                  {viewport.engineThrottlePct}%
-                </span>
-              </div>
-
-              <button
-                type="button"
-                onClick={toggleWind}
-                aria-pressed={viewport.windEnabled}
-                className={`min-h-[38px] md:min-h-[32px] inline-flex items-center justify-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-[2px] border transition-colors ${
-                  viewport.windEnabled
-                    ? 'bg-[#00D9FF] text-[#080808] border-[#00D9FF] font-semibold'
-                    : 'bg-[#171717] text-[#F5F5F5] border-[#292929] hover:border-[#00D9FF]'
-                }`}
-              >
-                <Wind className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span className="truncate">
-                  {viewport.windEnabled
-                    ? t('Stop Wind Flow', 'Hentikan Aliran Angin')
-                    : t('Start Wind Flow', 'Mulai Aliran Angin')}
-                </span>
-              </button>
-
-              {isStandalonePropulsionView ? (
-                <>
+                {isEngineView && (
                   <button
                     type="button"
-                    onClick={() =>
-                      setViewport({
-                        engineCoverMode:
-                          viewport.engineCoverMode === 'no_cover' ? 'full_cover' : 'no_cover',
-                      })
-                    }
-                    aria-pressed={viewport.engineCoverMode !== 'full_cover'}
-                    className={`min-h-[38px] md:min-h-[32px] px-2.5 py-1 text-xs rounded-[2px] border text-center truncate ${
-                      viewport.engineCoverMode !== 'full_cover'
-                        ? 'border-[#00D9FF] bg-[#00D9FF]/15 text-[#00D9FF] font-semibold'
-                        : 'border-[#292929] bg-[#171717] text-[#D4D4D4]'
-                    }`}
+                    aria-label={t('Trigger Electric Start Spark', 'Picu Percikan Starter Listrik')}
+                    onClick={() => {
+                      animationRuntime.startSparkTimer = 4.5;
+                      animationRuntime.wasRunning = true;
+                      if (!viewport.engineRunning) toggleEngine();
+                    }}
+                    title={t(
+                      'Trigger electrical ignition spark and combustor fuel spray sequence',
+                      'Picu urutan percikan busi elektrik dan semprotan bahan bakar pembakar'
+                    )}
+                    className="min-h-[38px] md:min-h-[30px] inline-flex items-center justify-center gap-1 px-2.5 py-1 text-xs font-medium rounded-[2px] border border-[#00D9FF]/50 bg-[#0D0D0D] text-[#00D9FF] hover:bg-[#00D9FF]/15"
                   >
-                    Cutaway: {viewport.engineCoverMode === 'full_cover' ? t('Off', 'Mati') : t('On', 'Nyala')}
+                    <Zap className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span className="truncate">{t('Spark Start', 'Percik Starter')}</span>
                   </button>
-                  {isEngineView && (
-                    <CadDropdown
-                      ariaLabel={t('Engine Subsystem Focus', 'Fokus Subsistem Mesin')}
-                      value={viewport.engineSystemFocus}
-                      options={[
-                        {
-                          value: 'all',
-                          label: t('System: All Parts', 'Sistem: Semua Bagian'),
-                          shortLabel: t('All Parts', 'Semua'),
-                        },
-                        {
-                          value: 'rotating',
-                          label: t('Focus: Rotating Spools', 'Fokus: Spool Berputar'),
-                          shortLabel: t('Spools', 'Rotor'),
-                        },
-                        {
-                          value: 'fuel',
-                          label: t('Focus: Fuel System', 'Fokus: Sistem Bahan Bakar'),
-                          shortLabel: t('Fuel', 'BBM'),
-                        },
-                        {
-                          value: 'electrical',
-                          label: t('Focus: Electrical & ECU', 'Fokus: Kelistrikan & ECU'),
-                          shortLabel: t('Electrical', 'Listrik'),
-                        },
-                        {
-                          value: 'casings',
-                          label: t('Focus: Outer Casings', 'Fokus: Casing Luar'),
-                          shortLabel: t('Casings', 'Casing'),
-                        },
-                      ]}
-                      onChange={(val) => setViewport({ engineSystemFocus: val as EngineSystemFocus })}
-                      className="w-full sm:w-[148px]"
-                      menuAlign="right"
-                    />
-                  )}
-                </>
-              ) : (
+                )}
+
+                <div className="col-span-2 sm:col-span-1 flex items-center gap-1.5 bg-[#0D0D0D] border border-[#292929] rounded-[2px] px-2 py-1 min-h-[38px] md:min-h-[30px] min-w-0">
+                  <label htmlFor="jet-throttle-slider" className="text-caption text-[#A1A1AA] shrink-0">
+                    Thr
+                  </label>
+                  <SafeRangeSlider
+                    id="jet-throttle-slider"
+                    min={0}
+                    max={100}
+                    step={5}
+                    value={viewport.engineThrottlePct}
+                    onChange={(val) => setViewport({ engineThrottlePct: val })}
+                    className="flex-1 min-w-0 sm:w-20 h-1.5 bg-[#292929] accent-[#FF9B45]"
+                  />
+                  <span className="font-mono-num text-caption text-[#FF9B45] w-8 text-right shrink-0">
+                    {viewport.engineThrottlePct}%
+                  </span>
+                </div>
+
                 <button
                   type="button"
-                  onClick={() => setViewport({ gearDeployed: !viewport.gearDeployed })}
-                  aria-pressed={viewport.gearDeployed}
-                  className="min-h-[38px] md:min-h-[32px] px-2.5 py-1 text-xs rounded-[2px] border border-[#292929] bg-[#171717] text-[#D4D4D4] hover:border-[#00D9FF] text-center"
+                  onClick={toggleWind}
+                  aria-pressed={viewport.windEnabled}
+                  className={`col-span-2 sm:col-span-1 min-h-[38px] md:min-h-[30px] inline-flex items-center justify-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-[2px] border transition-colors ${
+                    viewport.windEnabled
+                      ? 'bg-[#00D9FF] text-[#080808] border-[#00D9FF] font-semibold'
+                      : 'bg-[#171717] text-[#F5F5F5] border-[#292929] hover:border-[#00D9FF]'
+                  }`}
                 >
-                  {t('Gear', 'Roda')}: {viewport.gearDeployed ? t('Down', 'Turun') : t('Up', 'Naik')}
+                  <Wind className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span className="truncate">
+                    {viewport.windEnabled
+                      ? t('Stop Wind Flow', 'Hentikan Aliran Angin')
+                      : t('Start Wind Flow', 'Mulai Aliran Angin')}
+                  </span>
                 </button>
-              )}
+              </div>
 
-              <button
-                type="button"
-                onClick={resetViewportAndFx}
-                className="min-h-[38px] md:min-h-[32px] px-2.5 py-1 text-xs rounded-[2px] border border-[#292929] bg-[#171717] text-[#A1A1AA] hover:text-[#F5F5F5] hover:border-[#00D9FF] text-center"
-                title={t('Reset 3D view, assembly progress, and FX', 'Reset tampilan 3D, progres rakitan, dan FX')}
-              >
-                Reset 3D
-              </button>
+              <div className="grid grid-cols-2 sm:flex sm:flex-nowrap items-center gap-1.5 w-full sm:w-auto sm:ml-auto shrink-0">
+                {isStandalonePropulsionView ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setViewport({
+                          engineCoverMode:
+                            viewport.engineCoverMode === 'no_cover' ? 'full_cover' : 'no_cover',
+                        })
+                      }
+                      aria-pressed={viewport.engineCoverMode !== 'full_cover'}
+                      className={`${isEngineView ? 'md:hidden ' : ''}min-h-[38px] md:min-h-[30px] px-2.5 py-1 text-xs rounded-[2px] border text-center truncate ${
+                        viewport.engineCoverMode !== 'full_cover'
+                          ? 'border-[#00D9FF] bg-[#00D9FF]/15 text-[#00D9FF] font-semibold'
+                          : 'border-[#292929] bg-[#171717] text-[#D4D4D4]'
+                      }`}
+                    >
+                      Cutaway: {viewport.engineCoverMode === 'full_cover' ? t('Off', 'Mati') : t('On', 'Nyala')}
+                    </button>
+                    {isEngineView && (
+                      <CadDropdown
+                        ariaLabel={t('Engine Subsystem Focus', 'Fokus Subsistem Mesin')}
+                        value={viewport.engineSystemFocus}
+                        options={[
+                          {
+                            value: 'all',
+                            label: t('System: All Parts', 'Sistem: Semua Bagian'),
+                            shortLabel: t('All Parts', 'Semua'),
+                          },
+                          {
+                            value: 'rotating',
+                            label: t('Focus: Rotating Spools', 'Fokus: Spool Berputar'),
+                            shortLabel: t('Spools', 'Rotor'),
+                          },
+                          {
+                            value: 'fuel',
+                            label: t('Focus: Fuel System', 'Fokus: Sistem Bahan Bakar'),
+                            shortLabel: t('Fuel', 'BBM'),
+                          },
+                          {
+                            value: 'electrical',
+                            label: t('Focus: Electrical & ECU', 'Fokus: Kelistrikan & ECU'),
+                            shortLabel: t('Electrical', 'Listrik'),
+                          },
+                          {
+                            value: 'casings',
+                            label: t('Focus: Outer Casings', 'Fokus: Casing Luar'),
+                            shortLabel: t('Casings', 'Casing'),
+                          },
+                        ]}
+                        onChange={(val) => setViewport({ engineSystemFocus: val as EngineSystemFocus })}
+                        className="w-full sm:w-[116px]"
+                        menuAlign="right"
+                      />
+                    )}
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setViewport({ gearDeployed: !viewport.gearDeployed })}
+                    aria-pressed={viewport.gearDeployed}
+                    className="min-h-[38px] md:min-h-[30px] px-2.5 py-1 text-xs rounded-[2px] border border-[#292929] bg-[#171717] text-[#D4D4D4] hover:border-[#00D9FF] text-center"
+                  >
+                    {t('Gear', 'Roda')}: {viewport.gearDeployed ? t('Down', 'Turun') : t('Up', 'Naik')}
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={resetViewportAndFx}
+                  className={`${
+                    isStandalonePropulsionView && isEngineView ? 'col-span-2 sm:col-span-1 ' : ''
+                  }min-h-[38px] md:min-h-[30px] px-2.5 py-1 text-xs rounded-[2px] border border-[#292929] bg-[#171717] text-[#A1A1AA] hover:text-[#F5F5F5] hover:border-[#00D9FF] text-center whitespace-nowrap`}
+                  title={t('Reset 3D view, assembly progress, and FX', 'Reset tampilan 3D, progres rakitan, dan FX')}
+                >
+                  Reset 3D
+                </button>
+              </div>
             </div>
           </div>
         )}
